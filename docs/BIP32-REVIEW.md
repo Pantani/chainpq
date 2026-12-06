@@ -1,0 +1,122 @@
+# Focused review — hand-rolled BIP-32 (`experimental/pqhdv010/bip32.go`)
+
+_Reviewed 2026-12-06 (NEXT-2 assurance). Subject: commit that replaced
+`btcsuite/btcd` + `btcutil/hdkeychain` with a 135-line in-tree CKDpriv
+implementation (root `govulncheck` 26 → 0). This is the **only** hand-rolled
+key-combination code in chainpq, so it carries the project's whole "no
+hand-rolled crypto" caveat and is the one file that materially widens the
+eventual independent-audit surface._
+
+> **Status: EXPERIMENTAL.** This review is an internal assurance artifact, not an
+> independent audit. The hard gate in [ROADMAP.md](ROADMAP.md) (stable PQHD v1.0
+> + third-party audit + dropping the EXPERIMENTAL marker) is unchanged; nothing
+> here implies production readiness.
+
+## 1. Scope and threat model
+
+`bip32.go` implements exactly one BIP-32 operation: **hardened** private-child
+derivation (CKDpriv with a hardened index). PQHD v0.1.0 hardens every level of
+`m/83696968'/505153'/<coin>'/<scheme>'/<account>'/<index>'`, so:
+
+- **No public-key or elliptic-curve point arithmetic is ever performed.** There
+  is no CKDpub, no point addition, no base-point multiplication, no
+  serialization of public keys. Hardened CKDpriv needs only HMAC-SHA512 and one
+  scalar addition modulo the group order `n`.
+- **All scalar arithmetic is delegated** to `decred/dcrd/dcrec/secp256k1/v4`
+  (`ModNScalar`, constant-time). The in-house code contributes the BIP-32
+  *wiring* (HMAC inputs, byte layout, overflow/zero rejection, index guard), not
+  the field/group math.
+
+What an attacker controls at this boundary: the BIP-39 seed (upstream of
+`newMaster`) and the path levels (`coin`/`account`/`index`). The derived leaf
+scalar is secret. The review therefore checks (a) correctness vs BIP-32, (b)
+that no invalid/zero key can escape, (c) that no secret is leaked or left
+un-wiped beyond Go's unavoidable limits.
+
+## 2. Correctness vs BIP-32
+
+| Step | Spec (BIP-32) | Code | Verdict |
+|------|---------------|------|---------|
+| Master key | `I = HMAC-SHA512("Bitcoin seed", S)`; `IL`→key, `IR`→chain code; fail if `IL ≥ n` or `IL = 0` | `newMaster`: `masterKey = "Bitcoin seed"`, `SetByteSlice(sum[:32])` returns overflow (`IL ≥ n`), `IsZero()` checks `IL = 0`; chain code = `sum[32:]` | ✅ matches |
+| Seed length | 128–512 bits | `minSeedBytes=16`, `maxSeedBytes=64`; `errInvalidSeedLen` outside | ✅ matches hdkeychain's prior guard |
+| Hardened data | `0x00 ‖ ser256(k_par) ‖ ser32(i)` with `i ≥ 2³¹` | `data[0]=0x00` (implicit), `data[1:33]=k_par.Bytes()`, `data[33:]=BE32(hardenedKeyStart+index)` | ✅ matches |
+| Child scalar | `k_i = (parse256(IL) + k_par) mod n`; fail if `parse256(IL) ≥ n` or `k_i = 0` | `combine`: `SetByteSlice(il)` overflow ⇒ `errInvalidChild`; `ilNum.Add(kpar)`; `IsZero()` ⇒ `errInvalidChild` | ✅ matches |
+| Index domain | logical hardened index must be `< 2³¹` | `deriveHardened` rejects `index ≥ hardenedKeyStart` **before** the `+hardenedKeyStart` offset, so a wrap into a *non-hardened* child number is impossible | ✅ guard is correct and ordered right |
+
+Byte-exact confirmation: `TestIntermediatePinning` pins **every** intermediate
+layer (seed → path → bip85_entropy → output → xi) against the official vectors,
+and `TestVectorXi` now runs the full oracle for all three schemes — 27/27 cases
+(9 × 3), asserting both `xi` byte-parity **and** `sha256(public key)` against the
+pinned `public_key_sha256`. So the in-house derivation reproduces the pinned
+vectors bit-for-bit, including the keygen that consumes its output.
+
+## 3. The delegated/in-house boundary
+
+- `ModNScalar.SetByteSlice` interprets its input big-endian, truncates to the
+  last 32 bytes if longer, and returns whether the value overflowed `n`. The
+  code uses that return as the `IL ≥ n` reject in both `newMaster` and
+  `combine` — the overflow signal is not ignored.
+- `ModNScalar.Add` and `IsZero`/`Zero` are the only group operations used; all
+  are constant-time per the decred library. No field element, affine/Jacobian
+  point, or modular inverse is touched in-tree.
+- `k.key.Bytes()` yields the canonical 32-byte big-endian scalar, which is both
+  the HMAC input `ser256(k_par)` and the leaf serialization fed to BIP-85 — one
+  representation, no ad-hoc padding.
+
+## 4. Secret handling
+
+- `newMaster` wipes the HMAC output `sum`; chain code is **cloned**
+  (`cloneBytes`) so the source buffer can be wiped independently of the retained
+  node.
+- `deriveHardened` wipes `sum`, the 37-byte `data` block, and the `kpar` byte
+  copy via a single `defer`.
+- `extKey.zero` zeroes the scalar (`ModNScalar.Zero`) and the chain code; the
+  path walk (`deriveHardenedPath`) zeroes each intermediate node as soon as its
+  child is derived, and `deriveXi`/`deriveNode` wipe `k` and the BIP-85 entropy.
+- No `extKey`, scalar, or chain code is logged, formatted, or returned through
+  an exported type; only the 32-byte leaf (itself secret, the caller's to wipe)
+  leaves the package.
+
+**Residual limits (documented, not defects):** Go's GC may copy backing arrays
+before a wipe, immutable `string` inputs (phrase/passphrase upstream) cannot be
+wiped, and `ModNScalar` offers no wipe stronger than `Zero()`. These are
+inherent to the runtime and already called out in the package docs; they are the
+same limits the whole library operates under.
+
+## 5. Test and fuzz coverage
+
+- **Vectors:** `TestIntermediatePinning` (per-layer) + `TestVectorXi` (27/27 full
+  oracle across schemes).
+- **Error branches (unit):** `TestCombineRejectsOverflow` (`IL ≥ n`),
+  `TestCombineRejectsZero` (`IL = -k_par` ⇒ child 0),
+  `TestDeriveHardenedRejectsOutOfRangeIndex`, `TestDeriveHardenedPathPropagatesError`,
+  `TestDeriveNodeRejectsBadSeed`.
+- **Fuzzers (new, this change — `bip32_fuzz_test.go`, white-box):**
+  - `FuzzDeriveNode` drives `newMaster → deriveHardened → combine` over an
+    arbitrary seed and three path levels. Invariants: never panics; never
+    returns bytes alongside an error; on success the leaf is exactly 32 bytes, a
+    `ModNScalar` that does **not** overflow `n` and is **nonzero** (i.e. a valid
+    private key), and derivation is deterministic.
+  - `FuzzCombine` drives the scalar add directly: never panics for any `Il`
+    length or parent scalar; only ever fails with `errInvalidChild`; on success
+    the child is nonzero and equal to an independent recomputation of
+    `parse256(Il) + k_par mod n`.
+  - Both ran clean for 20 s (6.2M and 8.3M executions, 0 crashers); a seed
+    corpus is persisted under
+    `experimental/pqhdv010/testdata/fuzz/FuzzDeriveNode/` and `.../FuzzCombine/`.
+
+## 6. Verdict and audit note
+
+The in-house CKDpriv is a faithful, minimal implementation of hardened-only
+BIP-32: it matches the spec step-for-step, rejects exactly the cases BIP-32
+marks unusable, delegates all arithmetic to a constant-time reviewed library,
+reproduces the pinned vectors bit-for-bit, and now has both error-branch unit
+tests and invariant fuzzers over the scalar path. No correctness or
+secret-leak issue was found in this review.
+
+This does **not** substitute for the independent audit the hard gate requires.
+When that audit happens, `bip32.go` is the single highest-value file to put in
+front of it — it is the only hand-rolled key-combination code in chainpq, and
+the `btcd` removal traded a larger-but-reviewed dependency for a smaller
+in-house surface. Keep this file, its vectors, and its fuzzers in lockstep with
+any PQHD re-pin.

@@ -76,7 +76,10 @@ advisories "in modules you require, but your code doesn't appear to call." All
 None was reachable from chainpq, so this was a supply-chain surface, not an
 active risk. Removing btcd/btcutil in favor of the hardened-only BIP-32
 derivation described above drops that stale `x/crypto` (and the rest of the btcd
-graph) entirely, taking the root module's count from 26 to **0**. The
+graph) entirely, taking the root module's count from 26 to **0**. That in-tree
+BIP-32 is the only hand-rolled key-combination code in chainpq; it has a focused
+correctness/secret-handling review and dedicated scalar-path fuzzers — see
+[BIP32-REVIEW.md](BIP32-REVIEW.md). The
 `adapters/cosmos` entries are unchanged: btcd remains only as a pruned
 transitive `go.sum` hash of `cosmos-sdk`'s module graph (`go mod why` confirms
 no btcd package is imported), confined to that submodule.

@@ -25,6 +25,14 @@ All notable changes to chainpq are recorded here. The format follows
   scheme-generic derivation entry point (`DeriveMLDSA65Seed` is retained and
   delegates to it); `wallet.Create`/`Restore` build a key for the scheme named
   in their `Params`, and `(*Wallet).Scheme()` reports it.
+- **Hand-rolled BIP-32 assurance (fuzzers + focused review).** The in-tree
+  CKDpriv in `experimental/pqhdv010/bip32.go` (which replaced
+  `btcutil/hdkeychain`) now has two white-box fuzzers with a persisted corpus —
+  `FuzzDeriveNode` (full `newMaster → deriveHardened → combine` walk) and
+  `FuzzCombine` (the `parse256(Il) + k_par mod n` scalar add) — asserting it
+  never panics, never emits an invalid/zero/out-of-range child, and is
+  deterministic. A focused correctness and secret-handling review is recorded in
+  [docs/BIP32-REVIEW.md](docs/BIP32-REVIEW.md) and linked from DEPENDENCIES.md.
 - **`(*Wallet).Verify`.** The wallet now has a verify counterpart to `Sign`:
   `w.Verify(message, sig, opts)` checks a signature against the wallet's own
   public key for its scheme, returning `chainpq.ErrWalletDestroyed` on a
