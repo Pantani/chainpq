@@ -21,6 +21,27 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Bitcoin purely-illustrative prototype adapter** (`adapters/bitcoin`). A new
+  isolated Go module signs and verifies ML-DSA-65 (FIPS 204) over a
+  domain-separated 32-byte digest built from a minimal spend-authorization
+  `Operation` (`NetworkMagic`, `PrevTxID`, `PrevVout`, `ScriptHash`, `Amount`,
+  `Sequence`, `LockTime`) with integers little-endian. The digest reuses the real
+  **BIP-340 tagged-hash construction** (`sha256(sha256(tag)||sha256(tag)||m)`)
+  under a chainpq tag `chainpq/bitcoin/op`, computed with the standard library's
+  `crypto/sha256` only — **no** Bitcoin library and **no** third-party
+  dependency, so the core `go.mod` is unchanged. `SignOperation` requires
+  `key.Scheme() == derivation.MLDSA65` (mirroring the Solana/Ethereum guard, as
+  `MLDSA65Key` aliases the multi-scheme `Key`). `EstimateWitnessBytes` illustrates
+  the pubkey+sig footprint (ML-DSA-65 5261 B vs a 64-byte BIP-340 Schnorr
+  signature — a byte count, not a weight). **Brutally honest scope:** Bitcoin
+  Script has **no** ML-DSA opcode and **no** way to verify ML-DSA on any network;
+  on-chain verification would need a new soft-fork opcode (a hypothetical
+  `OP_CHECKMLDSA`) or a nonexistent covenant; the output **cannot be spent**
+  anywhere; the digest is a prototype (**not** a real BIP-143/BIP-341 sighash);
+  fields are opaque (no address/derivation parity); verification is Go-only and
+  implies no consensus compatibility. Full gate passes (coverage 97.4%, 0 lint
+  issues, govulncheck clean); core `go.mod`/`go.sum` unchanged. See
+  `docs/COMPATIBILITY.md`.
 - **Substrate / Polkadot signed-extrinsic prototype adapter** (`adapters/
   substrate`). A new isolated Go module signs and verifies ML-DSA-65 (FIPS 204)
   over a SCALE-ordered signed payload (`GenesisHash`, `SpecVersion`,

@@ -113,8 +113,11 @@ code — never the code alone.
   The Ethereum and Solana adapters are Go-only prototypes; nothing is verified
   on-chain. The Substrate/Polkadot adapter is likewise a Go-only signed-extrinsic
   prototype: `MultiSignature` has no ML-DSA variant, there is no native on-chain
-  ML-DSA verification, and `Signer` is an opaque id with no derivation/SS58 parity
-  (see
+  ML-DSA verification, and `Signer` is an opaque id with no derivation/SS58
+  parity. The Bitcoin adapter is **purely illustrative**: Bitcoin Script has no
+  ML-DSA opcode and no way to verify ML-DSA on any network (it would need a new
+  soft-fork opcode or a nonexistent covenant), so nothing it produces is
+  spendable and its digest is a prototype, not a real sighash (see
   [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)).
 - **PQHD is not ERC-8499.** They are separate specifications with different
   derivations and are not interoperable. See
