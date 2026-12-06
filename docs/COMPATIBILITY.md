@@ -44,14 +44,17 @@ asserted in the test suite (owned by the test-engineer), not in the examples.
 
 Cosmos SDK is **Fase 7** (implemented — signature/key-format parity tested, see
 the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
-(implemented — see the section below), **not** a protocol change. chainpq does
-not make any of these chains natively accept its ML-DSA-65 keys.
+(implemented — see the section below), **not** a protocol change. Solana is a
+Go-only verifier-program prototype (implemented — see the section below),
+likewise **not** a protocol change. chainpq does not make any of these chains
+natively accept its ML-DSA-65 keys.
 
 | Target | SDK / version | Tested? | Notes |
 |--------|---------------|---------|-------|
 | Cosmos SDK | v0.55.2 | ✅ signature/format parity (Fase 7) | cross-verify both directions holds; derivation parity ❌; ADR-28 account addresses out of scope. See below |
 | CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity (Fase 7) | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
 | Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
+| Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
 
 Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
 
@@ -222,3 +225,107 @@ demonstrate domain separation for this prototype.
 `govulncheck ./...` in the `adapters/ethereum` submodule reports **no
 vulnerabilities**. The only dependencies are `golang.org/x/crypto` (keccak256)
 and its transitive `golang.org/x/sys`; **go-ethereum is not pulled in**.
+
+## Solana (prototype)
+
+> **This is a verifier-program PROTOTYPE, verified in Go only. It is NOT a
+> Solana protocol change and NOT an on-chain measurement.** Read every caveat
+> below before citing anything from this section.
+
+The adapter lives in the **separate** Go module `adapters/solana`
+(`github.com/Pantani/chainpq/adapters/solana`). It depends only on the Go
+standard library (`crypto/sha256`) and chainpq's own `signature` package — it
+pulls in **no** Solana SDK and adds **no** third-party dependency. The core
+chainpq `go.mod` is **unchanged** by this adapter.
+
+**Consuming the adapter.** The module is not published and uses a local
+`replace github.com/Pantani/chainpq => ../..`. A consumer outside this
+repository must add its own `replace` directive pointing at a checkout of
+chainpq, or wait for a published version.
+
+### What it does
+
+It signs and verifies an ML-DSA-65 (FIPS 204) signature over a SHA-256,
+domain-separated 32-byte digest built from a minimal verifier-program
+`Operation`:
+
+| Field | Type | Role |
+|-------|------|------|
+| `GenesisHash` | `[32]byte` | **domain** — binds to a cluster (its genesis hash) |
+| `Program` | `[32]byte` | **domain** — binds to the verifier program id |
+| `Signer` | `[32]byte` | signed struct — the acting ML-DSA authority (opaque id) |
+| `Nonce` | `uint64` | signed struct — replay protection (Borsh little-endian) |
+| `MessageHash` | `[32]byte` | signed struct — SHA-256 of the message/instruction payload |
+
+`VerifyOperation` simulates what an on-chain verifier program **would** check:
+recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
+**entirely in Go**.
+
+### Exact digest encoding (PROTOTYPE — not a standard)
+
+```
+digest = sha256( 0x70 || 0x71 || domainSeparator || structHash )
+
+domainSeparator = sha256(
+      sha256("ChainpqSolanaDomain(bytes32 genesisHash,bytes32 program)")
+   || genesisHash                      // 32 bytes
+   || program )                        // 32 bytes
+
+structHash = sha256(
+      sha256("Operation(bytes32 signer,uint64 nonce,bytes32 messageHash)")
+   || signer                           // 32 bytes
+   || nonce                            // 8-byte little-endian (Borsh u64)
+   || messageHash )                    // 32 bytes
+```
+
+SHA-256 is the hash exposed to Solana programs by the `sol_sha256` syscall. The
+`0x70 0x71` (ASCII "pq") envelope marker is a **chainpq prototype**: no program
+or wallet implements this encoding, and it is **not** Solana's off-chain message
+signing format (the `\xffsolana offchain` domain, an ed25519 scheme). It exists
+only to demonstrate domain separation for this prototype.
+
+### Self-check (pinned, xi from `testdata/pqhd-v0.1.0/201.json`)
+
+- **Golden digest:** `Digest(baseOp)` is pinned to an independently computed
+  SHA-256 value (`9d03dfa9…a92358`), so the encoding cannot drift silently. ✅
+- **Verify OK:** a signature from `SignOperation` verifies under
+  `VerifyOperation` across all 9 pinned xi seeds. ✅
+- **Tamper fails:** mutating any of the five fields makes the same signature fail
+  with `chainpq.ErrVerification`; a flipped signature byte or a wrong public key
+  also fails. ✅
+- **Domain separation:** changing any field yields a **different** digest. ✅
+- **Size illustration:** `EstimateInstructionBytes(1952, 3309) = 5261` bytes;
+  `FitsInSingleTransaction(1952, 3309) = false`.
+
+### Hard limits — what is NOT true
+
+- **Standard accounts do not accept ML-DSA.** A Solana account is an ed25519
+  public key and transactions are authenticated with ed25519 checked by the
+  runtime. Using this library does not change that. ML-DSA account auth would
+  need an on-chain program (and a program-derived authority) doing the
+  verification.
+- **No native on-chain ML-DSA verification exists.** Solana has ed25519 and
+  secp256k1 verification instructions but **no** ML-DSA syscall, precompile, or
+  sysvar. An on-chain check would require a BPF/SBF program performing the full
+  FIPS 204 verification within the compute-unit budget; no deployed program
+  provides this. This adapter makes **no** on-chain claim.
+- **The artifacts do not fit in one transaction.** Solana caps a whole
+  serialized transaction at ~**1232 bytes**. The ML-DSA-65 public key (1952 B)
+  and signature (3309 B) total **5261 bytes** — over 4× the limit — so a real
+  design must stage them into on-chain accounts (buffer accounts) across
+  multiple transactions before a verifier program could read them.
+  `EstimateInstructionBytes` / `FitsInSingleTransaction` illustrate this; they
+  are **not** compute-unit (gas) estimates and were **not** measured on any
+  cluster.
+- **No derivation parity / addressing.** chainpq derives xi via **PQHD v0.1.0**;
+  Solana derivation is a different scheme. The `Signer` field is an opaque
+  authority identifier, **not** a derived Solana address, and no mnemonic-level
+  interoperability with any Solana wallet is implied.
+- **No consensus compatibility is implied.** Nothing here touches Solana
+  consensus, the runtime, or the protocol.
+
+### Vulnerabilities
+
+`govulncheck ./...` in the `adapters/solana` submodule reports **no
+vulnerabilities**. Its only dependency is the core chainpq module (via the local
+`replace`); it adds no third-party code.

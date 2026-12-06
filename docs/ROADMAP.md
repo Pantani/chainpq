@@ -30,8 +30,10 @@ against the pinned official vectors:
   `Scheme` / `Fingerprint` / `Destroy`, deterministic restoration, public
   fingerprint from the public key only, and best-effort secret wiping.
 - **Blockchain adapters** (prototype, isolated submodules): a Cosmos SDK v0.55
-  ML-DSA-65 compatibility adapter and an Ethereum smart-account prototype
-  adapter. These are integration experiments, not protocol activation.
+  ML-DSA-65 compatibility adapter, an Ethereum smart-account prototype adapter,
+  and a Solana verifier-program prototype adapter (Go-only, stdlib SHA-256, no
+  Solana SDK dependency). These are integration experiments, not protocol
+  activation.
 - **Hardening**: benchmarks, extended fuzzing with persisted corpus,
   `govulncheck` across all three modules, dependency/license review, CI matrix
   (Linux + macOS), and this release's documentation.
