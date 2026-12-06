@@ -2,8 +2,8 @@
 // mnemonic layer, the PQHD v0.1.0 derivation, and the ML-DSA signature backend
 // into a single handle: create or restore a wallet for any supported scheme
 // (ML-DSA-44/65/87, chosen through the derivation Params), read its public key,
-// sign messages, compare restorations by a public fingerprint, and wipe the
-// secret material when done.
+// sign and verify messages, compare restorations by a public fingerprint, and
+// wipe the secret material when done.
 //
 // # Experimental
 //
@@ -119,6 +119,21 @@ func (w *Wallet) Sign(message []byte, opts *signature.Options) ([]byte, error) {
 		return nil, fmt.Errorf("chainpq: sign: %w", chainpq.ErrWalletDestroyed)
 	}
 	return w.key.Sign(message, opts)
+}
+
+// Verify checks sig over message against the wallet's own public key for the
+// wallet's scheme, using opts for the signing context (opts may be nil for the
+// empty default context and must match the context used to sign). It is the
+// counterpart to Sign, so callers get a symmetric API without reaching into the
+// signature package or tracking the public key separately. It returns a wrapped
+// chainpq.ErrWalletDestroyed if the wallet has been destroyed, chainpq.ErrVerification
+// if the signature, message, or context does not match, and nil on success. No
+// error carries secret material or any detail that could aid forgery.
+func (w *Wallet) Verify(message, sig []byte, opts *signature.Options) error {
+	if w.key == nil {
+		return fmt.Errorf("chainpq: verify: %w", chainpq.ErrWalletDestroyed)
+	}
+	return signature.Verify(w.params.Scheme, w.key.PublicKey(), message, sig, opts)
 }
 
 // Fingerprint returns a short public identifier for the wallet: the hex of the

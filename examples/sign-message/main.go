@@ -21,7 +21,6 @@ import (
 	"log"
 
 	"github.com/Pantani/chainpq/derivation"
-	"github.com/Pantani/chainpq/signature"
 	"github.com/Pantani/chainpq/wallet"
 )
 
@@ -64,7 +63,7 @@ func runDemo(w *wallet.Wallet) {
 		log.Fatalf("sign message: %v", err)
 	}
 	pub := w.PublicKey()
-	verifyErr := signature.VerifyMLDSA65(pub, demoMessage, sig, nil)
+	verifyErr := w.Verify(demoMessage, sig, nil)
 	report(pub, sig, verifyErr)
 }
 

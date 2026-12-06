@@ -25,6 +25,12 @@ All notable changes to chainpq are recorded here. The format follows
   scheme-generic derivation entry point (`DeriveMLDSA65Seed` is retained and
   delegates to it); `wallet.Create`/`Restore` build a key for the scheme named
   in their `Params`, and `(*Wallet).Scheme()` reports it.
+- **`(*Wallet).Verify`.** The wallet now has a verify counterpart to `Sign`:
+  `w.Verify(message, sig, opts)` checks a signature against the wallet's own
+  public key for its scheme, returning `chainpq.ErrWalletDestroyed` on a
+  destroyed wallet and `chainpq.ErrVerification` on a bad signature. Callers no
+  longer need to reach into `signature.Verify`/`VerifyMLDSA65` and track the
+  public key separately; the README and `sign-message` example use it.
 - **Vector coverage for all three schemes.** The PQHD vector oracle now runs
   over `200.json`/`201.json`/`202.json` (9 cases each), asserting both `xi`
   byte-parity and the full keygen oracle (`sha256(public key)` against the

@@ -41,7 +41,7 @@ and none is hand-rolled.
 | `.../derivation` | Non-secret derivation scope: `Params{CoinType, Scheme, Account, Index}`, the `Scheme` registry, and the active ML-DSA schemes `MLDSA44` (200), `MLDSA65` (201), `MLDSA87` (202). Contains no cryptography. |
 | `.../experimental/pqhdv010` | The **draft** PQHD v0.1.0 derivation (`DeriveSeed`; `DeriveMLDSA65Seed` is a retained wrapper). All derivation math lives here, behind the `experimental/` path, to signal its draft status. |
 | `.../signature` | ML-DSA wrapper for all three schemes: `NewFromSeed(scheme, xi)`, `(*Key).Sign`, `(*Key).Scheme`, `Verify(scheme, …)`, `Options` (the ML-DSA-65 `NewMLDSA65FromSeed`/`VerifyMLDSA65`/`MLDSA65Key` helpers are retained). The only place the `crypto/mldsa` backend is used. |
-| `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Fingerprint`, `Destroy`, `String`. |
+| `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Verify`, `Scheme`, `Fingerprint`, `Destroy`, `String`. |
 
 ### Usage
 
@@ -53,7 +53,6 @@ import (
 	"log"
 
 	"github.com/Pantani/chainpq/derivation"
-	"github.com/Pantani/chainpq/signature"
 	"github.com/Pantani/chainpq/wallet"
 )
 
@@ -80,7 +79,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	if err := signature.VerifyMLDSA65(w.PublicKey(), msg, sig, nil); err != nil {
+	if err := w.Verify(msg, sig, nil); err != nil {
 		log.Fatal(err)
 	}
 	fmt.Printf("fingerprint %s, pubkey %d bytes, sig %d bytes\n",
