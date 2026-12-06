@@ -17,7 +17,7 @@ const (
 )
 
 // pathLevels returns the six unhardened levels of the PQHD path
-// m/83696968'/505153'/<coin_type>'/201'/<account>'/<index>' in order. The
+// m/83696968'/505153'/<coin_type>'/<scheme>'/<account>'/<index>' in order. The
 // caller is responsible for hardening each level; params must already be valid.
 func pathLevels(params derivation.Params) [pathDepth]uint32 {
 	return [pathDepth]uint32{

@@ -68,6 +68,10 @@ jobs:
         working-directory: adapters/ethereum
         run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
 
+      - name: Gates — adapters/solana
+        working-directory: adapters/solana
+        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
+
       - name: Gates — adapters/substrate
         working-directory: adapters/substrate
         run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0

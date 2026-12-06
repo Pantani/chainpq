@@ -19,20 +19,21 @@ against the pinned official vectors:
   NFKD-normalized validation (wordlist + checksum), and PBKDF2-HMAC-SHA512 seed
   derivation. Validated against the Trezor BIP-39 vectors.
 - **PQHD v0.1.0 derivation** (`experimental/pqhdv010`): the draft path
-  `m/83696968'/505153'/<coin_type>'/201'/<account>'/<index>'`, BIP-85 entropy
+  `m/83696968'/505153'/<coin_type>'/<scheme>'/<account>'/<index>'`, BIP-85 entropy
   (`HMAC-SHA512(key="bip-entropy-from-k", k)`), and `SHAKE256(entropy)[0:32]`
   to a 32-byte `xi`. Byte-for-byte parity with the pinned PQHD v0.1.0 vectors.
   Derivation lives only here, behind the version-named package.
-- **ML-DSA-65 signatures** (`signature`): FIPS 204 signing/verification over the
-  standard-library `crypto/mldsa` backend (Go 1.27+), wrapped behind a small,
-  stable API. No cryptographic primitive is hand-rolled.
+- **ML-DSA signatures** (`signature`): FIPS 204 signing/verification for
+  ML-DSA-44/65/87 over the standard-library `crypto/mldsa` backend (Go 1.27+),
+  wrapped behind a small, stable API. No cryptographic primitive is hand-rolled.
 - **High-level wallet** (`wallet`): `Create` / `Restore` / `Sign` / `Verify` /
   `Scheme` / `Fingerprint` / `Destroy`, deterministic restoration, public
   fingerprint from the public key only, and best-effort secret wiping.
 - **Blockchain adapters** (prototype, isolated submodules): a Cosmos SDK v0.55
   ML-DSA-65 compatibility adapter, an Ethereum smart-account prototype adapter,
-  and a Substrate/Polkadot signed-extrinsic prototype adapter. These are
-  integration experiments, not protocol activation.
+  a Solana verifier-program prototype adapter (Go-only, stdlib SHA-256, no Solana
+  SDK dependency), and a Substrate/Polkadot signed-extrinsic prototype adapter.
+  These are integration experiments, not protocol activation.
 - **Hardening**: benchmarks, extended fuzzing with persisted corpus,
   `govulncheck` across all three modules, dependency/license review, CI matrix
   (Linux + macOS), and this release's documentation.
@@ -69,6 +70,15 @@ on the PQHD draft stabilizing.
   capability, not a change to the signing path.
 - **Multisig / aggregation.** Out of scope for the alpha; a candidate once the
   single-key derivation and scheme set are stable.
+- **Ethereum post-quantum (tracking only).** The Ethereum account-abstraction
+  proposals — EIP-8051 (ML-DSA precompile) and EIP-8164 (ML-DSA-44 via
+  EIP-7702) — are both Draft and target ML-DSA-44 with their own key encoding
+  (EIP-8051 takes an expanded ~20 KB key, not the FIPS 204 encoding chainpq
+  emits). The `adapters/ethereum` prototype therefore stays on ML-DSA-65 and
+  these EIPs are tracked, not implemented: the adapter is not re-pointed at
+  ML-DSA-44 until an EIP reaches Review/Last Call and its key encoding is
+  stable. Building a conversion against a Draft precompile is deliberately
+  deferred.
 
 ## Hard gate before any real use
 

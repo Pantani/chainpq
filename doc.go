@@ -1,6 +1,6 @@
 // Package chainpq is an EXPERIMENTAL post-quantum wallet library for deriving
-// and using ML-DSA-65 (FIPS 204) signing keys from BIP-39 mnemonics via the
-// draft PQHD v0.1.0 derivation scheme.
+// and using ML-DSA (ML-DSA-44/65/87, FIPS 204) signing keys from BIP-39
+// mnemonics via the draft PQHD v0.1.0 derivation scheme.
 //
 // # Status: experimental — not for production funds
 //
