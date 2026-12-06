@@ -291,7 +291,7 @@ func TestRestoreErrors(t *testing.T) {
 		{
 			name:     "unsupported_scheme",
 			mnemonic: altMnemonic,
-			params:   derivation.Params{CoinType: 60, Scheme: derivation.Scheme(200), Account: 0, Index: 0},
+			params:   derivation.Params{CoinType: 60, Scheme: derivation.Scheme(199), Account: 0, Index: 0},
 			wantErr:  chainpq.ErrUnsupportedScheme,
 		},
 		{
@@ -505,5 +505,131 @@ func assertNoSecretHex(t *testing.T, s string, hexSecrets ...string) {
 		if err == nil && len(raw) > 0 && strings.Contains(s, string(raw)) {
 			t.Fatalf("output leaked raw secret bytes (len %d)", len(raw))
 		}
+	}
+}
+
+// TestSchemeRoundTrip exercises the scheme-aware wallet path for all three
+// active ML-DSA schemes: Create derives the right param set, Scheme reports it,
+// the public key has the FIPS-encoded size for that scheme, and a signature
+// verifies (and a tampered message does not).
+func TestSchemeRoundTrip(t *testing.T) {
+	t.Parallel()
+	schemes := []struct {
+		scheme derivation.Scheme
+		pubLen int
+		sigLen int
+	}{
+		{derivation.MLDSA44, 1312, 2420},
+		{derivation.MLDSA65, 1952, 3309},
+		{derivation.MLDSA87, 2592, 4627},
+	}
+	msg := []byte("chainpq wallet scheme round trip")
+	for _, s := range schemes {
+		s := s
+		t.Run(s.scheme.String(), func(t *testing.T) {
+			t.Parallel()
+			w, err := wallet.Create("", derivation.Params{CoinType: 60, Scheme: s.scheme, Account: 0, Index: 0})
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			defer w.Destroy()
+			if w.Scheme() != s.scheme {
+				t.Fatalf("Scheme() = %v, want %v", w.Scheme(), s.scheme)
+			}
+			pub := w.PublicKey()
+			if len(pub) != s.pubLen {
+				t.Fatalf("public key length = %d, want %d", len(pub), s.pubLen)
+			}
+			sig, err := w.Sign(msg, nil)
+			if err != nil {
+				t.Fatalf("Sign: %v", err)
+			}
+			if len(sig) != s.sigLen {
+				t.Fatalf("signature length = %d, want %d", len(sig), s.sigLen)
+			}
+			if err := signature.Verify(s.scheme, pub, msg, sig, nil); err != nil {
+				t.Fatalf("Verify = %v, want nil", err)
+			}
+			if err := signature.Verify(s.scheme, pub, []byte("tampered"), sig, nil); !errors.Is(err, chainpq.ErrVerification) {
+				t.Fatalf("Verify(tampered) = %v, want ErrVerification", err)
+			}
+		})
+	}
+}
+
+// TestWalletVerify covers the Wallet.Verify counterpart to Sign across all
+// three schemes: a genuine signature verifies, and a tampered message, a
+// corrupted signature, and a mismatched signing context are each rejected with
+// ErrVerification.
+func TestWalletVerify(t *testing.T) {
+	t.Parallel()
+	msg := []byte("chainpq wallet verify")
+	for _, scheme := range []derivation.Scheme{derivation.MLDSA44, derivation.MLDSA65, derivation.MLDSA87} {
+		scheme := scheme
+		t.Run(scheme.String(), func(t *testing.T) {
+			t.Parallel()
+			w, err := wallet.Create("", derivation.Params{CoinType: 60, Scheme: scheme, Account: 0, Index: 0})
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			defer w.Destroy()
+			sig, err := w.Sign(msg, nil)
+			if err != nil {
+				t.Fatalf("Sign: %v", err)
+			}
+			if err := w.Verify(msg, sig, nil); err != nil {
+				t.Fatalf("Verify = %v, want nil", err)
+			}
+			if err := w.Verify([]byte("tampered"), sig, nil); !errors.Is(err, chainpq.ErrVerification) {
+				t.Fatalf("Verify(tampered msg) = %v, want ErrVerification", err)
+			}
+			badSig := bytes.Clone(sig)
+			badSig[0] ^= 0xff
+			if err := w.Verify(msg, badSig, nil); !errors.Is(err, chainpq.ErrVerification) {
+				t.Fatalf("Verify(corrupt sig) = %v, want ErrVerification", err)
+			}
+			if err := w.Verify(msg, sig, &signature.Options{Context: "other"}); !errors.Is(err, chainpq.ErrVerification) {
+				t.Fatalf("Verify(wrong context) = %v, want ErrVerification", err)
+			}
+		})
+	}
+}
+
+// TestWalletVerifyContextRoundTrip confirms Verify honors a non-empty signing
+// context that matches the one used to sign.
+func TestWalletVerifyContextRoundTrip(t *testing.T) {
+	t.Parallel()
+	w, err := wallet.Create("", derivation.Params{Scheme: derivation.MLDSA65})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	defer w.Destroy()
+	opts := &signature.Options{Context: "chainpq-test"}
+	msg := []byte("context round trip")
+	sig, err := w.Sign(msg, opts)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+	if err := w.Verify(msg, sig, opts); err != nil {
+		t.Fatalf("Verify(matching context) = %v, want nil", err)
+	}
+}
+
+// TestWalletVerifyDestroyed confirms Verify reports ErrWalletDestroyed, like
+// Sign, once the wallet's secret material has been wiped.
+func TestWalletVerifyDestroyed(t *testing.T) {
+	t.Parallel()
+	w, err := wallet.Create("", derivation.Params{Scheme: derivation.MLDSA65})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	msg := []byte("before destroy")
+	sig, err := w.Sign(msg, nil)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+	w.Destroy()
+	if err := w.Verify(msg, sig, nil); !errors.Is(err, chainpq.ErrWalletDestroyed) {
+		t.Fatalf("Verify after Destroy = %v, want ErrWalletDestroyed", err)
 	}
 }

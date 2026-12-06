@@ -54,10 +54,13 @@ on the PQHD draft stabilizing.
   chainpq's BIP-85 step and registry indices with whatever consensus emerges, so
   independently-built wallets derive identical keys. Interoperability depends on
   agreement about derivation, not just the signature scheme.
-- **Additional schemes.** The PQHD registry reserves sibling indices (200
-  ML-DSA-44, 202 ML-DSA-87); `SLH-DSA` (FIPS 205) is a candidate stateless-hash
-  alternative. Any addition must land behind the same `signature` wrapper with
-  its own pinned vectors.
+- **Additional schemes.** The three active ML-DSA parameter sets — ML-DSA-44
+  (200), ML-DSA-65 (201), and ML-DSA-87 (202) — are now implemented behind the
+  `signature` wrapper, each gated on its pinned PQHD v0.1.0 vectors (xi parity
+  plus the keygen `public_key_sha256` oracle). `SLH-DSA` (FIPS 205) remains a
+  candidate stateless-hash alternative but is blocked on a `crypto/slhdsa`
+  stdlib backend (chainpq hand-rolls no crypto). Any further addition must land
+  behind the same wrapper with its own pinned vectors.
 - **ML-KEM (key establishment).** Signatures are not a KEM. If chainpq ever
   needs encryption/key-agreement, ML-KEM (FIPS 203) would be a separate
   capability, not a change to the signing path.

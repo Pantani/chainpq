@@ -11,7 +11,7 @@ columns with real pass/fail evidence.
 
 | Item | Required | This environment (verified Phase 6) | Notes |
 |------|----------|-------------------------------------|-------|
-| Go | 1.27.4+ | ✅ **go1.27.4** | `crypto/mldsa` is in the stdlib from Go 1.27 |
+| Go | 1.27.4+ | ✅ **go1.27.4** | `crypto/mldsa` has been in the stdlib since Go 1.26; chainpq's 1.27.4 floor is a conservative minimum |
 | OS / arch (dev) | — | ✅ **darwin/arm64** | macOS Apple Silicon |
 | CI targets | macOS arm64, Linux amd64/arm64 | _pending_ | per plan Fase 9 |
 | `crypto/mldsa` compiles & runs | yes | ✅ confirmed on go1.27.4 darwin/arm64 | both `examples/` build (`go build ./...`), vet clean, and run end to end (create + sign + verify). If unavailable under a FIPS 140-3 module build, chainpq returns `ErrMLDSAUnavailable`; **no** silent CIRCL fallback |
@@ -20,10 +20,10 @@ columns with real pass/fail evidence.
 
 | Spec | Pinned version | Pin | Vectors | Status |
 |------|----------------|-----|---------|--------|
-| PQHD | v0.1.0 (draft) | commit `c98c9389875e280a6726edb57a62b8b58859bd18` (no tags) | `testdata/pqhd-v0.1.0/` (ML-DSA 200/201/202) | pinned; parity _pending impl_ |
-| PQHD registry | 0.1.0 | same commit; live registry agrees | `registry-201.json` | 201 ML-DSA-65 = `active` |
+| PQHD | v0.1.0 (draft) | commit `c98c9389875e280a6726edb57a62b8b58859bd18` (no tags) | `testdata/pqhd-v0.1.0/` (ML-DSA 200/201/202) | pinned; 27/27 xi + keygen oracle parity (9 cases × 3 schemes) |
+| PQHD registry | 0.1.0 | same commit; live registry agrees | `registry-201.json` | 200/201/202 ML-DSA-44/65/87 = `active` |
 | BIP-39 | — | wordlist SHA-256 `2f5eed53…b24dbda` | `testdata/bip39/` (Trezor `b57a5ad…`) | pinned; parity _pending impl_ |
-| ML-DSA | FIPS 204 | Go stdlib `crypto/mldsa` | ML-DSA-65: pubkey 1952 B, sig 3309 B | sizes _to assert in tests_ |
+| ML-DSA | FIPS 204 | Go stdlib `crypto/mldsa` | ML-DSA-44: pk 1312 B, sig 2420 B · ML-DSA-65: pk 1952 B, sig 3309 B · ML-DSA-87: pk 2592 B, sig 4627 B | sizes asserted in `signature`/`wallet` tests |
 
 ## ML-DSA-65 constants (FIPS 204)
 

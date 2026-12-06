@@ -340,7 +340,7 @@ func TestStringRedacted(t *testing.T) {
 	key := keyFromXi(t, xi)
 	got := key.String()
 
-	const want = "chainpq.MLDSA65Key(<redacted>)"
+	const want = "chainpq.Key(ML-DSA-65, <redacted>)"
 	if got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}

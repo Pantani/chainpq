@@ -39,7 +39,7 @@ func TestErrorsNoSecretLeak(t *testing.T) {
 	t.Parallel()
 	vf := loadVectors(t)
 	secrets := secretSubstrings(vf)
-	badScheme := derivation.Params{Scheme: derivation.Scheme(200)}
+	badScheme := derivation.Params{Scheme: derivation.Scheme(199)}
 	badIndex := derivation.Params{Scheme: derivation.MLDSA65, Index: uint32(1) << 31}
 	calls := []struct {
 		name       string
@@ -71,7 +71,7 @@ func TestSchemeStringNoSecret(t *testing.T) {
 	t.Parallel()
 	vf := loadVectors(t)
 	secrets := secretSubstrings(vf)
-	for _, s := range []derivation.Scheme{derivation.MLDSA65, derivation.Scheme(0), derivation.Scheme(200)} {
+	for _, s := range []derivation.Scheme{derivation.MLDSA44, derivation.MLDSA65, derivation.MLDSA87, derivation.Scheme(0), derivation.Scheme(199)} {
 		assertNoSecret(t, "Scheme.String", s.String(), secrets)
 	}
 }
