@@ -29,10 +29,9 @@ func paramsFor(scheme derivation.Scheme) (mldsa.Parameters, error) {
 }
 
 // newPrivateKey builds the backend private key for params from a seed the
-// caller has already validated to be mldsa.PrivateKeySize bytes. With a
-// correctly sized seed the only way crypto/mldsa can fail is backend
-// unavailability (the FIPS 140-3 module build), so any error is wrapped as
-// chainpq.ErrMLDSAUnavailable.
+// caller has already validated to be xiLen bytes. With a correctly sized seed
+// the only way crypto/mldsa can fail is backend unavailability (the FIPS 140-3
+// module build), so any error is wrapped as chainpq.ErrMLDSAUnavailable.
 func newPrivateKey(params mldsa.Parameters, seed []byte) (*mldsa.PrivateKey, error) {
 	sk, err := mldsa.NewPrivateKey(params, seed)
 	if err != nil {

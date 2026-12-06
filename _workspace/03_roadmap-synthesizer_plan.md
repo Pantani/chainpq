@@ -1,159 +1,174 @@
 # chainpq — Next-Steps Plan (refresh)
 
 _Synthesized 2026-12-06 by the chainpq next-steps harness (spec-tracker +
-code-auditor → roadmap-synthesizer). Branch: `Pantani/next-steps-b10cae`,
-HEAD `cbc6b0c` (PR #4 ML-DSA-44/87 + Wallet.Verify, PR #5 bip32 fuzz + NOW fixes
-merged)._
+code-auditor → roadmap-synthesizer). Branch `Pantani/proximos-passos-0ea483`,
+HEAD `4f7a4ba` (merge of PR #6 on top of #4/#5). Prior plan was at HEAD
+`cbc6b0c`._
 
-Sources: `_workspace/01_code-auditor_findings.md` (internal, every check
-executed and quoted), `_workspace/02_spec-tracker_candidates.md` (external, every
-claim sourced to a primary reference), diffed against
+Sources: `_workspace/01_code-auditor_findings.md` (internal — every check
+executed and quoted), `_workspace/02_spec-tracker_candidates.md` (external —
+every claim sourced to a primary reference), diffed against
 `_workspace_prev/03_roadmap-synthesizer_plan.md`.
 
 ## Executive summary
 
-This is an **update run, and most of last cycle shipped.** The prior plan's entire
-NOW tier (NOW-1/3/5) and NEXT tier (NEXT-1/2/3) are **implemented and merged** via
-PR #4 and PR #5 — ML-DSA-44/87 schemes are live behind the `signature` wrapper,
-`Wallet.Verify` exists, the btcd supply-chain trim landed (root `govulncheck`
-26→**0**), the hand-rolled `bip32.go` has a focused review + dedicated fuzzers, and
-the registry-pin / doc / fuzz-corpus / vector-oracle fixes are in. All three
-modules build, vet, lint (0 issues), pass complexity + race + ≥90% coverage gates,
-and report **0 reachable** vulnerabilities. **No live correctness or secret-leak
-bugs exist.**
+**This is a light cycle, and that is the honest headline.** Last cycle's entire
+actionable tier shipped: PR #6 closed the prior NOW block — the 200/202 registry
+pins now exist and are table-driven over all three schemes (`TestRegistryPin`),
+the `xiLen == 32` invariant is chainpq-owned, the COMPATIBILITY pin-citation is
+fixed, and the README `crypto/mldsa` Go-1.26 wording is corrected. The
+code-auditor's verdict at HEAD is **healthy: no correctness bug and no secret-leak
+path** — all three modules build, vet, lint clean, pass complexity/race/≥90%
+coverage gates, and report **0 reachable** vulnerabilities.
 
-What remains is narrow: NEXT-1 (adding the two schemes) quietly **reopened the old
-registry-pin gap** for the newcomers — index 200 (ML-DSA-44) and 202 (ML-DSA-87)
-have their OID/category/index asserted **nowhere**, and there are no
-`registry-200.json`/`registry-202.json`. **The single most valuable move is
-CODE-1: extend the pin regression to all three active schemes.** Everything else is
-a small durability/accuracy fix or is blocked on upstream (cosmos-sdk PR #26872,
-PQHD v1.0, EIP-8051 draft).
+What is left internally is **cosmetic doc drift only** — stale single-scheme
+("ML-DSA-65 only" / hardcoded `201'`) prose that PR #4's multi-scheme work left
+behind in four spots and PR #6 did not sweep up. **The single most valuable move
+this cycle is NOW-1: one cheap doc-sweep** that makes the library's exported
+godoc and ROADMAP match what the code actually does (all three ML-DSA schemes).
+It is accuracy polish, not a bug fix.
+
+The one substantive **feature** candidate — a mnemonic-level derivation-parity
+test against the PQHD-default cosmos SDK — and the Ethereum ML-DSA-44 adapter
+decision are both **externally blocked** (cosmos-sdk PR #26872 still open/blocked;
+EIP-8051/8164 still Draft). Nothing new is unblocked for building this cycle.
 
 **The gate is unchanged and sits above all of this.**
 
 ## The hard gate (immovable — restated)
 
-chainpq must **not** protect real funds / production keys until **all three** hold:
+chainpq must **not** protect real funds, production keys, or anything of value
+until **all three** hold:
 
 1. the PQHD derivation it targets reaches a **stable (v1.0, non-draft)** release,
 2. the implementation passes an **independent, third-party security audit**, and
 3. the release notes **drop the EXPERIMENTAL marker**.
 
-**What currently blocks it:** (1) PQHD upstream is still the same pinned draft
-commit `c98c938…` with **no release tags** (SPEC-1, re-verified 2026-12-06); (2) no
-independent audit has happened. The merged btcd trim replaced a reviewed library
-with an in-house 138-line `bip32.go` CKD — this *expands* the eventual audit
-surface (it has its own review doc + fuzzers, but it is now in-house crypto glue),
-so it does not shrink the gate. Nothing in this plan implies readiness.
+**What currently blocks it (re-verified 2026-12-06):**
+- **(1) PQHD is still a draft with no release.** Upstream `pqdh/pqhd` HEAD is
+  still the exact pinned commit `c98c938…` with **no tags/releases** (SPEC-1).
+  The derivation is expected to change before v1.0; keys are not stable across
+  draft revisions.
+- **(2) No independent audit has happened.** The in-house `bip32.go` CKD glue
+  (from the merged btcd trim) has a focused review doc + dedicated fuzzers, but it
+  is still in-house crypto glue and remains part of the eventual audit surface — it
+  does not shrink the gate.
+- **(3) EXPERIMENTAL marker stays** until (1) and (2) are satisfied.
+
+Nothing in the tiers below implies readiness. Using a stdlib primitive
+(`crypto/mldsa`) does not make the surrounding system audited.
 
 ## What shipped last cycle (closed since the prior plan)
 
+PR #6 burned down the prior plan's entire NOW tier. All verified green by the
+code-auditor at HEAD `4f7a4ba`:
+
 | Prior item | Shipped as | Evidence |
 |------------|-----------|----------|
-| NOW-1 registry pin → executable test | `TestRegistryPinMLDSA65` pins 201 index/oid/category/output_bytes/inputs | code-auditor CODE-2 status (now **partial** — see CODE-1) |
-| NOW-2 doc "reserved"→"active" + mldsa version | DERIVATION.md/ROADMAP say 200/201/202 active | SPEC-4 RESOLVED; SPEC-11 mostly (README L23 residual) |
-| NOW-3 persist derivation fuzz corpus | `FuzzDeriveMLDSA65Seed/` (8 seeds) + `FuzzCombine/` + `FuzzDeriveNode/` | CODE-3 status FIXED |
-| NOW-4 close vector-test oracle | `vectors_test.go:148-158` runs full xi→sha256(PublicKey()) oracle, all 3 schemes | CODE-4 status FIXED |
-| NOW-5 EIP-8051 Ethereum caveat | COMPATIBILITY.md:189-202 spells out Draft/ML-DSA-44-only + encoding mismatch | SPEC-7 RESOLVED |
-| NEXT-1 add ML-DSA-44 (200) + ML-DSA-87 (202) | derivable/signable/verifiable behind `signature`; `derivation.MLDSA44/65/87` | SPEC-3 RESOLVED |
-| NEXT-2 btcd trim decision | **merged** — btcd gone from `go.mod`, root govulncheck 26→0, hand-rolled `bip32.go` + BIP32-REVIEW.md + fuzzers | CODE-1(prior) FIXED |
-| NEXT-3 wallet Verify + coverage | `(*Wallet).Verify` added; wallet 91.4%, signature 93.8%, pqhdv010 94.9% | CODE-6 FIXED, CODE-5 improved |
+| NOW-1 pin ML-DSA-44/87 (200/202) | `registry-200.json` + `registry-202.json` added; `TestRegistryPin` now table-driven over 200/201/202 asserting index/name/family/OID (`…3.4.3.17/.18/.19`)/category (2/3/5)/status/output_bytes/app/inputs, both directions | code-auditor "prior CODE-1 FIXED" (`derivation/registry_test.go:47-118`) |
+| NOW-2 COMPATIBILITY pin-evidence citation | `docs/COMPATIBILITY.md:24` now cites all three registry files + "pinned in a regression test" | code-auditor "prior CODE-2 FIXED" |
+| NOW-3 decouple xi length from `mldsa.PrivateKeySize` | `const xiLen = 32` in `signature/signer.go:39-45`; `TestXiLenMatchesBackend` asserts `xiLen == 32 == mldsa.PrivateKeySize` | code-auditor "prior CODE-3 FIXED" |
+| NOW-4 README `crypto/mldsa` Go-1.26 line | `README.md:23` now matches COMPATIBILITY.md:14 ("since Go 1.26; 1.27+ floor conservative") | spec-tracker SPEC-11 **RESOLVED** |
 
-Net: the prior plan is essentially burned down. The items below are what the new
-pass surfaced plus the still-blocked trackers.
+Net: the prior plan is essentially burned down. The items below are the residual
+drift that PR #4's multi-scheme work left behind (which #6 did not sweep), plus
+the two carried-forward decisions and the still-blocked trackers.
 
 ---
 
-## NOW — small, verified, unblocked (lock the new schemes)
+## NOW — small, verified, unblocked
 
-### [NOW-1] Pin ML-DSA-44 (200) and ML-DSA-87 (202) in the registry regression — _fix/coverage, S, verified_ ⭐
-**From:** CODE-1 (medium). NEXT-1 promoted 200 (cat 2) and 202 (cat 5) to active,
-but `derivation/registry_test.go` pins **only** 201. A `grep` for the ML-DSA-44 OID
-(`…3.4.3.17`) and ML-DSA-87 OID (`…3.4.3.19`) across the whole repo returns
-**nothing** — only the ML-DSA-65 OID (`…3.4.3.18`) appears anywhere. There are no
-`registry-200.json`/`registry-202.json`; the index/OID/category/status for the two
-new schemes live only in prose (`docs/DERIVATION.md:103`). A silent/wrong re-pin of
-200 or 202 would pass CI. This is the exact CODE-2 gap from last cycle, **reopened**
-for the schemes added since it was closed — the highest-value internal item.
-**First step:** add `testdata/pqhd-v0.1.0/registry-200.json` (OID `…3.4.3.17`, cat
-2, active, output_bytes 32, inputs `[{xi,32}]`) and `registry-202.json` (OID
-`…3.4.3.19`, cat 5, …); convert `TestRegistryPinMLDSA65` into a table-driven test
-over all three schemes, also asserting `MLDSA44==200`, `MLDSA65==201`,
-`MLDSA87==202` and `Scheme.String()` round-trip.
-**Done when:** editing any pinned field of 200/201/202 fails the suite — the
-"STOP and re-pin" rule guards the whole active set, not just 201.
+### [NOW-1] One consolidated multi-scheme doc-sweep (CODE-1 + CODE-2 + CODE-3 + CODE-4) — _fix/doc, S, verified_ ⭐
+**From:** CODE-1 (low), CODE-2 (low), CODE-3 (nit), CODE-4 (nit) — merged here
+because they are the **same underlying drift**: PR #4 made the code accept all
+three active ML-DSA schemes (200/201/202), but four doc spots still describe a
+single-scheme ML-DSA-65 MVP or hardcode scheme level `201'`. The code is correct;
+only the prose lies. This is the entire actionable internal surface this cycle, so
+it ships as one small sweep, not four tickets. Each spot is verified on disk:
+- **`errors.go:25`** — `ErrUnsupportedScheme` godoc: "the MVP supports only
+  ML-DSA-65." A caller branching on `errors.Is(err, ErrUnsupportedScheme)` is told
+  the wrong supported set; `Scheme.Valid()` accepts 200/201/202. → name the three
+  active schemes (ML-DSA-44/65/87).
+- **`errors.go:17`** — `ErrInvalidSeedLength` godoc: "ML-DSA-65 expects a 32-byte
+  xi seed." All three active schemes take the same 32-byte xi
+  (registry `output_bytes: 32`). → "every active ML-DSA scheme expects a 32-byte
+  xi seed."
+- **`doc.go:2`** — root package synopsis: "…for deriving and using ML-DSA-65
+  (FIPS 204) signing keys…" This is the first line on pkg.go.dev / `go doc`, and
+  it understates the whole library. → generalize to "ML-DSA (ML-DSA-44/65/87)."
+- **`signature/backend.go:32`** — `newPrivateKey` comment references
+  `mldsa.PrivateKeySize` for the seed contract, the backend constant #6
+  deliberately stopped depending on. → reference the chainpq-owned `xiLen`.
+  (Leave the legitimate `mldsa.PrivateKeySize` use in `backendProbe` at L75 as-is —
+  that is real probe code, not a contract statement.)
+- **`docs/ROADMAP.md:22` and `:26`** — Alpha-scope block hardcodes `201'` in the
+  path and frames the signature layer as "ML-DSA-65 signatures," while the same
+  file's near-term section (L59-65) correctly says all three are implemented — an
+  internal contradiction. → write the path with `<scheme>'` and say "ML-DSA
+  signatures (ML-DSA-44/65/87)."
+- **`experimental/pqhdv010/path.go:20`** — `pathLevels` doc comment freezes the
+  scheme level at `201'` though the code uses `uint32(params.Scheme)`. → `<scheme>'`
+  to match `derive.go`'s already-generic example.
 
-### [NOW-2] Fix the COMPATIBILITY.md pin-evidence citation — _fix/doc, S, verified_
-**From:** CODE-2 (low). `docs/COMPATIBILITY.md:24` cites `registry-201.json` as the
-pinned evidence that 200/201/202 are all active, but that file holds **only** the
-201 entry; 200/202's active status is shown only by the case-vector files
-(`200.json`/`202.json`), not registry-metadata. Minor, but it misrepresents what is
-pinned.
-**First step:** resolve with NOW-1 — once `registry-200.json`/`registry-202.json`
-exist, cite all three; until then, soften the claim to name only what
-`registry-201.json` actually contains.
-**Done when:** the compat table's cited evidence matches the files on disk.
-
-### [NOW-3] Decouple the signature xi-length gate from `mldsa.PrivateKeySize` — _fix/tech-debt, S, verified_
-**From:** CODE-3 (low). `signature/signer.go:74-75` validates (and prints in a
-user-facing error) the xi length against the stdlib constant
-`mldsa.PrivateKeySize` instead of the chainpq/registry 32-byte invariant
-(`output_bytes == 32`). It equals 32 today so it is **not a live bug**, but it
-conflates "xi" (the KeyGen seed) with "ML-DSA private key", and a future Go
-redefining `PrivateKeySize` (e.g. an expanded key) would silently change chainpq's
-accepted seed length. `experimental/pqhdv010/derive.go:56` already keeps a local
-`xiLen = 32`; `signature` should too.
-**First step:** add a local `const xiLen = 32` in `signature`, validate/print
-against it, and add a one-line test asserting `xiLen == mldsa.PrivateKeySize` so a
-backend drift fails loudly instead of silently.
-**Done when:** the xi contract is chainpq-owned and a drift in the stdlib constant
-trips a test rather than changing behaviour.
-
-### [NOW-4] Fix README `crypto/mldsa` version line — _nit/doc, S, verified_
-**From:** SPEC-11 residual. `README.md:23` still says ML-DSA "lives in the standard
-library `crypto/mldsa` from Go 1.27"; it has been stdlib **since Go 1.26**
-(COMPATIBILITY.md was already corrected). Does not affect the build (chainpq's
-1.27.4 floor is a conservative minimum). Pure wording.
-**First step:** align README L23 with COMPATIBILITY.md:14. **Done when:** the two
-docs agree.
+**First step:** edit the six locations above in one commit; no code change, no
+test touched.
+**Done when:** a repo-wide grep confirms no exported godoc or ROADMAP prose still
+says "ML-DSA-65 only" / "MVP supports only" or hardcodes `201'` as the scheme level,
+and the ROADMAP alpha-scope and near-term sections agree with each other.
+**Why it is worth doing now:** no gate checks godoc prose, so this drift is
+invisible to CI and compounds every time the front-door description understates
+the library. Cheapest possible accuracy win, fully unblocked.
 
 ---
 
-## NEXT — a decision each (one real candidate this cycle)
+## NEXT — a decision each (both carried, both still gated)
 
-### [NEXT-1] Decide whether to wire the Ethereum adapter to ML-DSA-44 (scheme 200) against EIP-8051 — _feature, M, likely — DECISION NEEDED_
-**From:** SPEC-7/8 + code-auditor adapter note. Now that scheme 200 (ML-DSA-44)
-exists in core, the ethereum adapter is **not** wired to it. EIP-8051 (the on-chain
-ML-DSA verify precompile) aligns **only** on ML-DSA-44 — but it is still **Draft**,
-takes an *expanded* public key (not chainpq's 1312-byte FIPS 204 encoding),
-verifies a fixed-size message with no FIPS 204 framing, and exposes no context
-input. So an adapter path would need a **key-encoding conversion** and would target
-an unratified, unshipped precompile. EIP-8164 (ML-DSA-44 via EIP-7702 delegation)
-points the same direction but is also draft.
-**The tradeoff:** ML-DSA-44 is the one level every live Ethereum PQ proposal
-actually targets, so an adapter path is the forward-looking interop move — **but**
-building against a Draft EIP risks churn, and the encoding conversion is non-trivial
-in-house glue.
-**First step before any build:** confirm whether EIP-8051's expanded-key encoding is
-stable enough to target, and scope the conversion from chainpq's FIPS 204 encoded
-key. Keep it strictly EXPERIMENTAL and framed as "prototype, not a ratified ERC."
-**Done when:** either (a) a scoped decision to defer until EIP-8051 reaches
-Review/Last Call (track only), or (b) an adapter spike with the encoding conversion,
-round-trip tested against EIP-8051 test vectors, behind the EXPERIMENTAL marker.
+### [NEXT-1] Decide whether to wire the Ethereum adapter to ML-DSA-44 (scheme 200) against EIP-8051 — _feature, M, likely — DECISION NEEDED (carried)_
+**From:** CODE-6 + SPEC-7 + SPEC-8 — the code-auditor's adapter note and the
+spec-tracker's EIP findings independently surfaced the same signal, merged here.
+The Ethereum adapter is still **hardwired to ML-DSA-65** (`PubKeySize = 1952`,
+`SignatureSize = 3309`, `SignOperation(key *signature.MLDSA65Key…)`,
+`signature.VerifyMLDSA65` — all verified on disk at `adapters/ethereum/ethereum.go`
+L62-67/140/165). Yet the one adapter whose **target spec is ML-DSA-44** cannot
+exercise the ML-DSA-44 path that PR #4 added to core. Both live Ethereum PQ
+proposals target ML-DSA-44 / NIST level II:
+- **EIP-8051** (on-chain ML-DSA verify precompile) is **Draft**, ML-DSA-44-only
+  (explicitly excludes levels III/IV), takes an **expanded** 20,512-byte public
+  key (full `A_hat` + `tr` + `t1` in NTT) — **not** chainpq's 1312-byte FIPS 204
+  encoded key — and verifies a fixed 32-byte message with **no FIPS 204 framing
+  and no context input**, whereas chainpq signs FIPS-framed arbitrary-length
+  messages.
+- **EIP-8164** (native ML-DSA-44 key delegation via EIP-7702, `0xef0101`) is also
+  **Draft**, reinforcing the same ML-DSA-44 direction.
+
+**The tradeoff (unchanged from last cycle):** ML-DSA-44 is the one level every
+live Ethereum PQ proposal targets, so an adapter path is the forward-looking
+interop move — **but** it means building against a Draft EIP, and the
+expanded-key encoding conversion is non-trivial in-house glue against an
+unratified, unshipped precompile. If pursued it is a **new feature** with its own
+vectors, not a patch.
+**First step before any build:** confirm whether EIP-8051's expanded-key encoding
+is stable enough to target, and scope the FIPS-204-encoded → expanded-key
+conversion. Keep strictly EXPERIMENTAL / "prototype, not a ratified ERC."
+**Done when:** either (a) a recorded decision to defer to track-only until
+EIP-8051 reaches Review/Last Call, or (b) an adapter spike with the encoding
+conversion, round-trip tested against EIP-8051 test vectors, behind the
+EXPERIMENTAL marker.
 **This is a judgment call for the maintainer, not a free win.**
 
-### [NEXT-2] Optional: test-seam the backend-unavailable path — _coverage/tech-debt, M (seam) / S (awareness), verified_
-**From:** CODE-4 (awareness only). `ErrMLDSAUnavailable`/`backendProbe`
-(`signature/backend.go:36-77`, `signer.go:142-144`) only fire when the
-`crypto/mldsa` backend is absent (FIPS 140-3 build), which CI does not run — so
-those branches are **structurally uncoverable** and every future `signature`/
-`wallet` statement ships without their headroom. No regression; flagged so edits
-there are sized as needing a paired test.
-**First step:** either inject `backendProbe`/`newPrivateKey` behind a func-var seam
-so a stubbed-unavailable case covers the wrapped-error paths, or accept the branches
-as permanently uncovered and keep all `signature`/`wallet` edits test-paired.
+### [NEXT-2] Backend-unavailable path + `wallet` coverage headroom — _coverage/tech-debt, M (seam) / S (awareness), verified (carried)_
+**From:** CODE-5 (low). The `ErrMLDSAUnavailable` / `backendProbe` branches
+(`signature/backend.go:36-77`) only fire when the `crypto/mldsa` backend is absent
+(FIPS 140-3 Go module build), which CI does not run — so they are **structurally
+uncoverable** and never contribute coverage. `wallet` sits at **91.4%**, the least
+headroom above the 90% gate, so a `signature`/`wallet` edit that adds statements
+without a paired test could dip the package under the floor. No regression.
+**First step:** either inject `backendProbe`/`newPrivateKey` behind a func-var
+test seam so a stubbed-unavailable case covers the wrapped-error paths, or formally
+accept the branches as permanently uncovered.
 **Done when:** a decision is recorded; if seamed, the unavailable path has a test.
+**Sizing rule for the synthesizer/maintainer:** treat any `signature`/`wallet`
+change this cycle as **needing a paired test** regardless of which option is chosen.
 
 ---
 
@@ -161,14 +176,14 @@ as permanently uncovered and keep all `signature`/`wallet` edits test-paired.
 
 | Item | From | Why later |
 |------|------|-----------|
-| **[L-1] Cosmos mnemonic-level derivation-parity interop test** | SPEC-2 | cosmos-sdk **PR #26872** ("derive ML-DSA-65 account keys with PQHD (BIP85) by default") is **still open and blocked** — change-requests from Nov 13/17 unresolved, re-review requested Dec 3, no milestone. It adopts chainpq's **byte-identical** path + scheme 201 as the SDK **default**; helper names captured (`hd.AccountKeyDerivations`, `hd.DeriveBIP85Entropy`, `hd.CreateMlDsa65BIP85Path`, `hd.MlDsa65BIP85`), opt-out is `--legacy-bip44`. **Once it merges + ships in a tagged release**, add a same-mnemonic→same-xi/pubkey parity test against the PQHD-default SDK and promote the "derivation parity = NO" claim. Blocked until merge; keep the v0.55.2 parity caveat unchanged meanwhile. Confidence: path/default/state **verified**; final merged API **likely**. |
-| **[L-2] PQHD re-pin to v1.0** | SPEC-1 | Upstream HEAD is still the pinned commit `c98c938…`, no tags. Pure monitoring; re-pin is a coordinated move (code + vectors + `PROVENANCE.json` + CHANGELOG) when it advances. Optionally record a dated "pin re-verified 2026-12-06" note. |
-| **[L-3] SLH-DSA (FIPS 205) schemes** | SPEC-5 | Registry marks 300–311 active, but Go stdlib still has **no `crypto/slhdsa`** and no accepted proposal (re-confirmed) — adding it conflicts with the stdlib-only / no-hand-rolled-crypto rule. Track for a stdlib proposal. |
-| **[L-4] ML-KEM (FIPS 203)** | SPEC-6 | Out of scope by design (chainpq is a *signature* library). Feasibility blocker is gone (`crypto/mlkem` is stdlib) — park as a note; if ever needed it is a *separate* capability, never on the signing path. |
-| **[L-5] EIP-8164 / account abstraction** | SPEC-8 | Draft; ML-DSA-44-oriented via EIP-7702. Reinforces NEXT-1's direction. Keep the "prototype, not a ratified ERC" framing; cite EIP-8164/7702. |
-| **[L-6] FN-DSA (FIPS 206)** | SPEC-10 | Genuinely *reserved* (400/401, params undefined) pending FIPS 206, still draft (no confirmed publication date). Revisit after finalization + registry params + a Go primitive. |
+| **[L-1] Cosmos mnemonic-level derivation-parity interop test** | SPEC-2 | The one real feature candidate, and it is **blocked**. cosmos-sdk **PR #26872** ("derive ML-DSA-65 account keys with PQHD (BIP85) by default") is **still open and blocked** (re-verified 2026-12-06): change-requests from dianab-cl (Nov 13) and aljo242 (Nov 14/17, incl. a `keys add` overwrite-safety concern) still show as blocking despite zmanian's Dec 3 re-review request on head `7ba669f`; no milestone/target release. It adopts chainpq's **byte-identical** path + scheme 201 as the SDK **default**; helpers captured (`hd.AccountKeyDerivations`, `hd.DeriveBIP85Entropy`, `hd.CreateMlDsa65BIP85Path`, `hd.MlDsa65BIP85`), opt-out `--legacy-bip44`. **Once it merges + ships in a tagged release**, add a same-mnemonic → same-`xi`/pubkey parity test against the PQHD-default SDK and promote the "derivation parity = NO" claim. Until then keep the v0.55.2 parity caveat unchanged. Confidence: path/default/blocked-state **verified**; final merged API **likely**. |
+| **[L-2] PQHD re-pin to v1.0** | SPEC-1 | Upstream HEAD is still the pinned commit `c98c938…`, no tags. Pure monitoring; a re-pin is a coordinated move (code + vectors + `PROVENANCE.json` + CHANGELOG), never a bare bump. Optional: record a dated "pin re-verified 2026-12-06" note in CHANGELOG/DERIVATION. |
+| **[L-3] SLH-DSA (FIPS 205) schemes** | SPEC-5 | Registry marks 300–311 active, but Go stdlib still has **no `crypto/slhdsa`** and no accepted proposal (re-confirmed 2026-12-06). Adding it today needs a non-stdlib primitive, violating the stdlib-only / no-hand-rolled-crypto rule. Track for a stdlib proposal. (NIST SP 800-230 IPD, Apr 2026, proposes additional SLH-DSA params — informational, does not change the stdlib gap.) |
+| **[L-4] ML-KEM (FIPS 203)** | SPEC-6 | Out of scope by design — chainpq is a *signature* library. Feasibility blocker is gone (`crypto/mlkem` is stdlib), but if ever needed it is a *separate* capability, never on the signing path. Parked note. |
+| **[L-5] EIP-8164 / account abstraction** | SPEC-8 | Draft; ML-DSA-44 via EIP-7702 one-way `0xef0101` delegation. Reinforces NEXT-1's direction. Keep the "prototype, not a ratified ERC" framing; cite EIP-8164/7702. |
+| **[L-6] FN-DSA (FIPS 206)** | SPEC-10 | Genuinely *reserved* (400/401, params undefined) pending FIPS 206, still draft (no confirmed IPD publication date from a primary NIST page this pass). Revisit after finalization + registry params + a Go primitive. |
 | **[L-7] Multisig / aggregation** | ROADMAP | No new signal from either agent; remains a candidate once single-key derivation + the scheme set are stable. |
-| **[L-8] ERC-8499 / ERC-8517 tracking** | SPEC-9 | PQHD ≠ ERC-8499 (SLH-DSA/HKDF) section is accurate; ERC-8517 validator-key pointer already present. Pure tracking; nothing to add. |
+| **[L-8] ERC-8499 / ERC-8517 tracking** | SPEC-9 | PQHD ≠ ERC-8499 (SLH-DSA / HKDF-SHA512, no BIP-32) section is accurate; ERC-8517 validator-key pointer already present in docs. Pure tracking; nothing to add (lifecycle status still unexposed on the ERC page). |
 
 ---
 
@@ -176,62 +191,80 @@ as permanently uncovered and keep all `signature`/`wallet` edits test-paired.
 
 | ROADMAP item | Status | Plan item |
 |--------------|--------|-----------|
-| Additional schemes (ML-DSA-44/65/87) | **done** — all three implemented behind `signature` (ROADMAP L59-65 already updated) | shipped last cycle; pin gap → NOW-1 |
-| Dependency trim (btcd) | **done** — merged, root govulncheck 0, `bip32.go` + BIP32-REVIEW.md + fuzzers (ROADMAP L39-44 already updated) | shipped last cycle |
-| Wallet Verify | **done** — `(*Wallet).Verify` (ROADMAP L29-31) | shipped last cycle |
-| PQHD draft tracking | **listed** — still pinned commit, no tags | L-2 |
-| BIP-85 alignment w/ Cosmos (PR #26872) | **listed** — sharpened: PQHD is the *default* in #26872, still open/blocked | L-1 |
-| Additional schemes (SLH-DSA) | **listed** — blocked on Go stdlib | L-3 |
-| ML-KEM | **listed** — parked, out of scope | L-4 |
-| Multisig / aggregation | **listed** — unchanged | L-7 |
-| _(new)_ 200/202 registry-pin regression | **new** | NOW-1 |
-| _(new)_ COMPATIBILITY.md pin-evidence citation | **new** | NOW-2 |
-| _(new)_ signature xi-length invariant | **new** | NOW-3 |
-| _(new)_ README mldsa 1.26 line | **new** | NOW-4 |
-| _(new)_ Ethereum ML-DSA-44 / EIP-8051 adapter | **new** (decision) | NEXT-1 |
-| _(new)_ backend-unavailable test seam | **new** (awareness) | NEXT-2 |
+| Additional schemes (ML-DSA-44/65/87) implemented behind `signature` (L59-65) | **done** — all three live; pins now table-driven (PR #6) | shipped last cycle |
+| Dependency trim (btcd), root govulncheck 0, `bip32.go` + review + fuzzers (L39-44) | **done** — merged | shipped prior cycle |
+| Wallet Verify (L29-31) | **done** — `(*Wallet).Verify` | shipped prior cycle |
+| Alpha-scope block: path hardcodes `201'` (L22), "ML-DSA-65 signatures" (L26) | **superseded / drift** — contradicts the file's own near-term section; code is multi-scheme | NOW-1 (doc-sweep) |
+| PQHD draft tracking (L51-53) | **listed** — still pinned commit, no tags | L-2 |
+| BIP-85 alignment w/ Cosmos, PR #26872 (L54-58) | **listed** — sharpened: PQHD is the *default* in #26872, still open/blocked | L-1 |
+| Additional schemes → SLH-DSA (L63-65) | **listed** — blocked on Go stdlib | L-3 |
+| ML-KEM (L66-68) | **listed** — parked, out of scope | L-4 |
+| Multisig / aggregation (L69-70) | **listed** — unchanged | L-7 |
+| _(new)_ exported godoc single-scheme drift (`errors.go`, `doc.go`, `backend.go`) | **new** | NOW-1 |
+| _(new)_ `pqhdv010/path.go` `pathLevels` `201'` comment | **new** | NOW-1 |
+| _(new)_ Ethereum adapter ML-DSA-44 / EIP-8051 | **new** (decision, carried) | NEXT-1 |
+| _(new)_ backend-unavailable seam + wallet headroom | **new** (awareness, carried) | NEXT-2 |
 
 ---
 
 ## What changed vs the prior plan (diff)
 
-- **Resolved (removed):** prior NOW-1/2/3/4/5 and NEXT-1/2/3 — all merged (PR #4,
-  PR #5). See "What shipped last cycle."
-- **Reopened:** the registry-pin gap. Prior NOW-1 closed it for 201; NEXT-1's new
-  schemes reopened it for 200/202 → new **NOW-1** (CODE-1, medium).
-- **New:** NOW-2 (compat citation), NOW-3 (xi invariant), NOW-4 (README residual),
-  NEXT-1 (Ethereum ML-DSA-44 adapter decision), NEXT-2 (backend seam).
-- **Re-prioritized:** the prior plan's headline ("add ML-DSA-44/87") is done; the
-  new headline is **locking those schemes' pins** (NOW-1). The btcd decision
-  (prior NEXT-2) is resolved — merged, with the audit-surface tradeoff now a
-  standing gate consideration, not an open item.
-- **Trackers carried forward unchanged:** L-1 (sharpened with #26872's current
-  blocked state + helper names), L-2, L-3, L-4, L-5, L-6, L-7; added L-8.
+- **Resolved (removed):** prior **NOW-1/2/3/4** — all merged in PR #6 (registry
+  200/202 pins + table-driven `TestRegistryPin`, COMPATIBILITY citation, `xiLen`
+  invariant, README Go-1.26 line). See "What shipped last cycle."
+- **New this cycle:** **NOW-1** — a single consolidated doc-sweep over the residual
+  single-scheme drift (CODE-1/2/3/4) that PR #4 left and #6 did not pick up. This
+  replaces the prior cycle's substantive NOW tier with pure accuracy polish.
+- **Carried forward unchanged:** **NEXT-1** (Ethereum ML-DSA-44 / EIP-8051 decision
+  — was prior NEXT-1) and **NEXT-2** (backend-unavailable seam — was prior NEXT-2,
+  now also carries the `wallet` 91.4% headroom note from CODE-5). Both remain
+  decisions, neither is newly unblocked.
+- **Re-prioritized:** the prior headline was "lock the new schemes' pins" (a real
+  fix); **this cycle's headline is a cosmetic doc-sweep** because the pins are now
+  locked. The cycle is materially lighter — honestly so.
+- **Trackers (LATER) carried forward unchanged:** L-1 (re-verified #26872 still
+  open/blocked), L-2, L-3, L-4, L-5, L-6, L-7, L-8. No upstream movement since the
+  prior same-day pass.
 
 ## Open questions / decisions needed from the maintainer
 
-1. **Ethereum ML-DSA-44 adapter (NEXT-1).** Wire scheme 200 to an EIP-8051 path
-   now (accepting a Draft target + key-encoding conversion), or defer to track-only
-   until EIP-8051 reaches Review/Last Call? The encoding conversion is in-house
-   glue against an unratified, unshipped precompile.
+1. **Ethereum ML-DSA-44 adapter (NEXT-1).** Wire scheme 200 to an EIP-8051 path now
+   (accepting a Draft target + a 1312-byte-FIPS-204 → 20,512-byte-expanded key
+   conversion), or defer to track-only until EIP-8051 reaches Review/Last Call?
 2. **Backend-unavailable coverage (NEXT-2).** Add a func-var test seam to cover the
    FIPS-only `ErrMLDSAUnavailable` path, or formally accept it as permanently
-   uncovered and keep `signature`/`wallet` edits test-paired?
-3. **#26872 (L-1) unknowns** (from spec-tracker): the PR is breaking (`!`) and
-   still blocked on two change-requests; helper names and `--legacy-bip44` spelling
-   are read from the live PR but may change before merge, "PQHD by default" could be
-   revised in review, and the first tagged SDK release is unknown. Path + scheme-201
-   adoption are verified; the API is not.
-4. **Non-201 parity targets.** Upstream ships `public_key_sha256` vectors but no
-   *signature* vectors for 200/201/202, so sign/verify stays round-trip-tested, not
-   vector-compared — acceptable, consistent across all three schemes, worth noting
-   before any parity claim.
+   uncovered and keep `signature`/`wallet` edits test-paired? (Either way: size any
+   `signature`/`wallet` edit as needing a paired test — `wallet` is at 91.4%.)
+3. **#26872 final form (L-1), from spec-tracker.** The PR is breaking (`!`) and
+   still blocked on two change-requests; the captured helper names / error
+   sentinels / `--legacy-bip44` spelling were read from the live PR and may change
+   before merge, the "PQHD by default" decision could be revised in review, and the
+   first tagged SDK release carrying it is unknown. Path + scheme-201 adoption are
+   verified; the API surface is not — do not build the parity test against the
+   captured names until merge.
+4. **Non-201 parity targets, from spec-tracker.** Upstream ships `public_key_sha256`
+   keygen vectors but **no signature vectors** for 200/201/202, so sign/verify stays
+   round-trip-tested, not vector-compared — acceptable and consistent across all
+   three schemes, worth noting before any external parity claim.
+
+## Conflicts surfaced (nothing silently dropped)
+
+- **Spec vs code on Ethereum scheme:** SPEC-7/8 say the live Ethereum PQ direction
+  is **ML-DSA-44**; the code (`adapters/ethereum`) currently implements
+  **ML-DSA-65**. Both sides are kept and raised as the NEXT-1 decision rather than
+  silently reconciled — because EIP-8051 is Draft and its key encoding differs from
+  chainpq's, "just switch the adapter to 44" is not a safe default.
+- No other conflicts. The code-auditor's adapter note (CODE-6) and the
+  spec-tracker's SPEC-7/8 agree on the ML-DSA-44 signal; they are merged, not
+  double-counted.
 
 ## Input-quality note
 
-Both upstream artifacts are current (re-verified 2026-12-06 against HEAD `cbc6b0c`
-and primary sources) and mutually consistent — the code-auditor's adapter note and
-the spec-tracker's SPEC-7/8 independently surfaced the same Ethereum ML-DSA-44
-signal, merged here into NEXT-1. No decision-critical gap requires re-tasking an
-agent. Confidence on the NOW tier is **high** (verified internal findings); NEXT-1
-is **likely** (gated on a Draft EIP); the LATER tier is upstream-blocked by design.
+Both upstream artifacts are current (re-verified 2026-12-06 against HEAD `4f7a4ba`
+and primary sources) and mutually consistent. Every CODE-1…CODE-6 location was
+independently re-confirmed on disk by this synthesizer before being scheduled. No
+decision-critical gap requires re-tasking an agent. Confidence: **NOW-1 high**
+(verified, doc-only, zero code risk); **NEXT-1 likely** (gated on a Draft EIP);
+**NEXT-2 verified** (awareness, not a bug); **LATER tier upstream-blocked by
+design** — the two most valuable items (cosmos parity test, EIP-8051 adapter) are
+externally blocked, which is why this cycle is genuinely light.

@@ -14,7 +14,8 @@ var (
 	ErrInvalidMnemonic = errors.New("chainpq: invalid mnemonic")
 
 	// ErrInvalidSeedLength indicates a seed whose length does not match the
-	// size required by the target scheme; ML-DSA-65 expects a 32-byte xi seed.
+	// size required by the target scheme; every active ML-DSA scheme
+	// (ML-DSA-44/65/87) expects a 32-byte xi seed.
 	ErrInvalidSeedLength = errors.New("chainpq: invalid seed length")
 
 	// ErrInvalidIndex indicates a derivation parameter (coin type, account, or
@@ -22,7 +23,7 @@ var (
 	ErrInvalidIndex = errors.New("chainpq: invalid derivation index")
 
 	// ErrUnsupportedScheme indicates a signature scheme this build does not
-	// support; the MVP supports only ML-DSA-65.
+	// support; the active schemes are ML-DSA-44, ML-DSA-65, and ML-DSA-87.
 	ErrUnsupportedScheme = errors.New("chainpq: unsupported scheme")
 
 	// ErrMLDSAUnavailable indicates the crypto/mldsa backend is unavailable on
