@@ -9,8 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/btcsuite/btcd/btcutil/hdkeychain"
-	"github.com/btcsuite/btcd/chaincfg"
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 
 	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/mnemonic"
@@ -161,7 +160,7 @@ func TestIntermediatePinning(t *testing.T) {
 }
 
 // TestDeriveNodeRejectsBadSeed exercises the BIP-32 master error branch: a seed
-// shorter than hdkeychain's minimum must fail with a wrapped error.
+// shorter than the BIP-32 minimum must fail with a wrapped error.
 func TestDeriveNodeRejectsBadSeed(t *testing.T) {
 	t.Parallel()
 	_, err := deriveNode([]byte{0x01, 0x02, 0x03}, derivation.Params{Scheme: derivation.MLDSA65})
@@ -186,30 +185,71 @@ func TestDeriveXiPropagatesNodeError(t *testing.T) {
 	}
 }
 
-// TestDeriveHardenedPathRejectsPublicKey exercises the BIP-32 invalid-child
-// branch deterministically: hardened derivation from a neutered (public)
-// extended key must error at level 0 and never skip to a usable child.
-func TestDeriveHardenedPathRejectsPublicKey(t *testing.T) {
+// testMaster returns a valid BIP-32 master node for the white-box derivation
+// tests, built from a fixed 32-byte seed.
+func testMaster(t *testing.T) *extKey {
+	t.Helper()
+	master, err := newMaster(bytes.Repeat([]byte{0x24}, 32))
+	if err != nil {
+		t.Fatalf("newMaster: %v", err)
+	}
+	return master
+}
+
+// TestDeriveHardenedRejectsOutOfRangeIndex pins the guard that a logical
+// hardened index must stay below 2^31: an index at the boundary is invalid and
+// never silently wraps into a non-hardened child number.
+func TestDeriveHardenedRejectsOutOfRangeIndex(t *testing.T) {
 	t.Parallel()
-	master, err := hdkeychain.NewMaster(bytes.Repeat([]byte{0x24}, 32), &chaincfg.MainNetParams)
-	if err != nil {
-		t.Fatalf("NewMaster: %v", err)
+	master := testMaster(t)
+	defer master.zero()
+	if _, err := master.deriveHardened(hardenedKeyStart); err != errInvalidChild {
+		t.Fatalf("err = %v, want errInvalidChild", err)
 	}
-	defer master.Zero()
-	pub, err := master.Neuter()
-	if err != nil {
-		t.Fatalf("Neuter: %v", err)
-	}
-	defer pub.Zero()
-	leaf, err := deriveHardenedPath(pub, derivation.Params{Scheme: derivation.MLDSA65})
+}
+
+// TestDeriveHardenedPathPropagatesError confirms deriveHardenedPath wraps a
+// child-derivation failure with its path-level context and never skips to a
+// usable child. An out-of-range index at the leaf (level 5) triggers it.
+func TestDeriveHardenedPathPropagatesError(t *testing.T) {
+	t.Parallel()
+	master := testMaster(t)
+	defer master.zero()
+	params := derivation.Params{Scheme: derivation.MLDSA65, Index: hardenedKeyStart}
+	leaf, err := deriveHardenedPath(master, params)
 	if err == nil {
 		if leaf != nil {
-			leaf.Zero()
+			leaf.zero()
 		}
-		t.Fatal("expected error deriving a hardened child from a public key")
+		t.Fatal("expected error for an out-of-range leaf index")
 	}
-	if !strings.Contains(err.Error(), "derive path level 0") {
-		t.Fatalf("err = %v, want path-level-0 context", err)
+	if !strings.Contains(err.Error(), "derive path level 5") {
+		t.Fatalf("err = %v, want path-level-5 context", err)
+	}
+}
+
+// TestCombineRejectsOverflow pins the invalid-child branch where parse256(Il)
+// is not below the group order n.
+func TestCombineRejectsOverflow(t *testing.T) {
+	t.Parallel()
+	var kpar secp256k1.ModNScalar
+	kpar.SetByteSlice(bytes.Repeat([]byte{0x11}, 32))
+	if _, err := combine(bytes.Repeat([]byte{0xFF}, 32), &kpar); err != errInvalidChild {
+		t.Fatalf("err = %v, want errInvalidChild", err)
+	}
+}
+
+// TestCombineRejectsZero pins the invalid-child branch where the summed child
+// scalar is zero: Il chosen as -kpar makes (parse256(Il) + kpar) == 0 mod n.
+func TestCombineRejectsZero(t *testing.T) {
+	t.Parallel()
+	var kpar secp256k1.ModNScalar
+	kpar.SetByteSlice(bytes.Repeat([]byte{0x11}, 32))
+	var neg secp256k1.ModNScalar
+	neg.NegateVal(&kpar)
+	il := neg.Bytes()
+	if _, err := combine(il[:], &kpar); err != errInvalidChild {
+		t.Fatalf("err = %v, want errInvalidChild", err)
 	}
 }
 

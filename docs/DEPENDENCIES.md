@@ -20,19 +20,16 @@ only the small core set below.
 | Dependency | Version | License | Why it is used |
 |------------|---------|---------|----------------|
 | `golang.org/x/text` | v0.44.0 | BSD-3-Clause | NFKD normalization of the BIP-39 mnemonic and passphrase (`unicode/norm`), required for spec-correct seed derivation. |
-| `github.com/btcsuite/btcd` | v0.24.2 | ISC | Reviewed BIP-32 HD derivation (`btcutil/hdkeychain`, `chaincfg`) for the hardened PQHD path; no curve math is hand-rolled. |
-| `github.com/btcsuite/btcd/btcutil` | v1.1.6 | ISC | `hdkeychain` extended-key type used for the BIP-32 leaf derivation. |
+| `github.com/decred/dcrd/dcrec/secp256k1/v4` | v4.4.1 | ISC | Constant-time secp256k1 scalar arithmetic (`ModNScalar`) for the hardened BIP-32 leaf derivation. The PQHD path is hardened at every level, so chainpq derives it in-tree over the standard-library `crypto/hmac` + `crypto/sha512` (`experimental/pqhdv010/bip32.go`) and delegates only the scalar addition modulo the group order to this reviewed, dependency-light library; **no curve/field point math is performed and none is hand-rolled**. This replaced `btcsuite/btcd` + `btcutil/hdkeychain` (see the govulncheck note below). |
 
-Transitive (indirect) modules pulled in by the above, all **ISC** or
-**BSD-3-Clause**:
-
-| Indirect module | Version | License |
-|-----------------|---------|---------|
-| `github.com/btcsuite/btcd/btcec/v2` | v2.1.3 | ISC |
-| `github.com/btcsuite/btcd/chaincfg/chainhash` | v1.1.0 | ISC |
-| `github.com/decred/dcrd/dcrec/secp256k1/v4` | v4.0.1 | ISC |
-| `golang.org/x/crypto` | (indirect, via btcd) | BSD-3-Clause |
-| `golang.org/x/sys` | (indirect) | BSD-3-Clause |
+The root module adds **no indirect requirements of its own**: `go.mod` lists
+only the two direct modules above with no `// indirect` entries, and root
+`go.sum` records hashes only for those two — chainpq compiles no package outside
+them. `decred secp256k1/v4` does declare one requirement of its own,
+`github.com/decred/dcrd/crypto/blake256` v1.1.0 (ISC), so that module stays in
+the build list (`go list -m all`); but it backs Schnorr/ECDSA signing, which
+chainpq never imports, so no package from it is built and it carries no entry in
+root `go.sum`.
 
 **Standard library (no dependency added):** ML-DSA-65 comes from `crypto/mldsa`
 (Go 1.27+); PBKDF2/SHA/SHAKE/HMAC/entropy come from `crypto/pbkdf2`,
@@ -68,17 +65,21 @@ Measured with `govulncheck ./...` per module (Go 1.27.4). The key metric is
 
 | Module | Reachable (called) | In imported packages | In required modules (not called) |
 |--------|--------------------|----------------------|----------------------------------|
-| root `chainpq` | **0** | 0 | 26 |
+| root `chainpq` | **0** | 0 | **0** |
 | `adapters/cosmos` | **0** | 0 | 3 |
 | `adapters/ethereum` | **0** | 0 | 0 |
 
-**Root — the 26 entries.** These are advisories in modules the btcd BIP-32
-dependency pulls into the graph but whose vulnerable symbols chainpq never
-calls; `govulncheck` reports them under "modules you require, but your code
-doesn't appear to call." They are **not reachable** from chainpq and do not
-affect the derivation. They are a supply-chain surface to shrink, not an active
-risk: trimming or replacing the btcd BIP-32 dependency with a lighter, reviewed
-alternative is tracked in [ROADMAP.md](ROADMAP.md).
+**Root — now clean (was 26).** Before this cleanup, the root module reported 26
+advisories "in modules you require, but your code doesn't appear to call." All
+26 were in a single stale module — `golang.org/x/crypto@v0.0.0-20200622213623`
+(June 2020) — that `btcsuite/btcd/btcutil` pulled transitively into the graph.
+None was reachable from chainpq, so this was a supply-chain surface, not an
+active risk. Removing btcd/btcutil in favor of the hardened-only BIP-32
+derivation described above drops that stale `x/crypto` (and the rest of the btcd
+graph) entirely, taking the root module's count from 26 to **0**. The
+`adapters/cosmos` entries are unchanged: btcd remains only as a pruned
+transitive `go.sum` hash of `cosmos-sdk`'s module graph (`go mod why` confirms
+no btcd package is imported), confined to that submodule.
 
 **Cosmos — the 3 entries.** Isolated transitive advisories in the Cosmos SDK's
 dependency graph, none reachable from the adapter's called code. They are

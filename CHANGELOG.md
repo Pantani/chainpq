@@ -5,6 +5,30 @@ All notable changes to chainpq are recorded here. The format follows
 [Semantic Versioning](https://semver.org/) once it leaves the experimental
 `v0.x` line.
 
+## [Unreleased]
+
+### Changed
+
+- **Supply-chain cleanup: removed the `btcd` BIP-32 dependency.** The PQHD path
+  is hardened at every level, so the leaf secp256k1 key is derived in-tree
+  (`experimental/pqhdv010/bip32.go`) over the standard-library `crypto/hmac` +
+  `crypto/sha512`, delegating only the scalar addition modulo the group order to
+  the reviewed `decred/dcrd/dcrec/secp256k1/v4` (`ModNScalar`). No curve point
+  math is performed and none is hand-rolled. `btcsuite/btcd` and
+  `btcsuite/btcd/btcutil` (`hdkeychain`, `chaincfg`) are gone. Derivation output
+  is byte-for-byte identical to the previous implementation — verified against
+  the pinned PQHD v0.1.0 vectors and every per-layer intermediate.
+
+### Security
+
+- **`govulncheck` root module: 26 → 0.** All 26 non-reachable advisories lived
+  in a single stale transitive module, `golang.org/x/crypto@v0.0.0-20200622213623`
+  (June 2020), that `btcd/btcutil` dragged into the graph. Removing btcd drops it
+  entirely; the root module's `go.mod` now has **no indirect requirements** and
+  root `go.sum` records only the two direct modules. The Cosmos
+  adapter's 3 non-reachable advisories are unchanged (confined to the
+  `cosmos-sdk` graph). See [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+
 ## [v0.1.0-alpha] — 2026-12-06
 
 > **EXPERIMENTAL — DO NOT USE FOR REAL FUNDS.**

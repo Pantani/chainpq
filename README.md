@@ -24,10 +24,13 @@ go get github.com/Pantani/chainpq
 | Backend | `crypto/mldsa` must ship with the toolchain; if it is absent at compile time the build fails. Where the package is present but unavailable at runtime (for example a FIPS 140-3 build that disables it), chainpq returns `chainpq.ErrMLDSAUnavailable` rather than falling back to another implementation. Callers can branch on that only with `errors.Is` at runtime |
 | Tested on | Go 1.27.4, darwin/arm64 — see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
 
-chainpq does not roll its own cryptography: ML-DSA-65 is `crypto/mldsa`, BIP-32
-secp256k1 derivation uses `github.com/btcsuite/btcd`, and BIP-39 seed derivation
-and PQHD expansion use the standard library `crypto/pbkdf2`, `crypto/hmac`, and
-`crypto/sha3`.
+chainpq does not roll its own cryptography: ML-DSA-65 is `crypto/mldsa`, and
+BIP-39 seed derivation and PQHD expansion use the standard library
+`crypto/pbkdf2`, `crypto/hmac`, and `crypto/sha3`. The hardened BIP-32 leaf
+derivation is done in-tree over `crypto/hmac`/`crypto/sha512`, delegating only
+the secp256k1 scalar arithmetic to the reviewed
+`github.com/decred/dcrd/dcrec/secp256k1/v4` — no curve point math is performed
+and none is hand-rolled.
 
 ## API overview
 
