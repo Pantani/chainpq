@@ -1,0 +1,78 @@
+# chainpq Roadmap
+
+**Status: v0.1.0-alpha — EXPERIMENTAL.** chainpq is a post-quantum wallet
+interoperability laboratory built on the **PQHD v0.1.0 draft** derivation. It
+has **not** been independently audited, is **not** FIPS-certified, and must
+**not** protect real funds. See [SECURITY.md](SECURITY.md) for the full status
+and threat model.
+
+This roadmap records what the alpha covers, what is being considered next, and
+the hard gate that stands before any production use.
+
+## Alpha scope (done)
+
+The current alpha implements, with ≥90% per-package coverage, strict complexity
+budgets (cyclomatic ≤6, cognitive ≤8), race-clean tests, fuzzing, and parity
+against the pinned official vectors:
+
+- **BIP-39 mnemonic** (`mnemonic`): 24-word generation from `crypto/rand`,
+  NFKD-normalized validation (wordlist + checksum), and PBKDF2-HMAC-SHA512 seed
+  derivation. Validated against the Trezor BIP-39 vectors.
+- **PQHD v0.1.0 derivation** (`experimental/pqhdv010`): the draft path
+  `m/83696968'/505153'/<coin_type>'/201'/<account>'/<index>'`, BIP-85 entropy
+  (`HMAC-SHA512(key="bip-entropy-from-k", k)`), and `SHAKE256(entropy)[0:32]`
+  to a 32-byte `xi`. Byte-for-byte parity with the pinned PQHD v0.1.0 vectors.
+  Derivation lives only here, behind the version-named package.
+- **ML-DSA-65 signatures** (`signature`): FIPS 204 signing/verification over the
+  standard-library `crypto/mldsa` backend (Go 1.27+), wrapped behind a small,
+  stable API. No cryptographic primitive is hand-rolled.
+- **High-level wallet** (`wallet`): `Create` / `Restore` / `Sign` / `Verify` /
+  `Fingerprint` / `Destroy`, deterministic restoration, public fingerprint from
+  the public key only, and best-effort secret wiping.
+- **Blockchain adapters** (prototype, isolated submodules): a Cosmos SDK v0.55
+  ML-DSA-65 compatibility adapter and an Ethereum smart-account prototype
+  adapter. These are integration experiments, not protocol activation.
+- **Hardening**: benchmarks, extended fuzzing with persisted corpus,
+  `govulncheck` across all three modules, dependency/license review, CI matrix
+  (Linux + macOS), and this release's documentation.
+
+## Near-term (candidates, not commitments)
+
+Ordered roughly by likelihood; nothing here is scheduled and all of it depends
+on the PQHD draft stabilizing.
+
+- **PQHD draft tracking.** Follow PQHD toward v1.0 and re-pin vectors as the
+  draft changes. The derivation is expected to change before v1.0; keys are not
+  stable across draft revisions.
+- **BIP-85 alignment with the Cosmos effort.** Track the Cosmos SDK
+  post-quantum / BIP-85 derivation discussion (cosmos-sdk PR #26872) and align
+  chainpq's BIP-85 step and registry indices with whatever consensus emerges, so
+  independently-built wallets derive identical keys. Interoperability depends on
+  agreement about derivation, not just the signature scheme.
+- **Dependency trim.** Replace or prune the btcd BIP-32/secp256k1 dependency,
+  whose transitive module graph carries 26 `govulncheck` entries that chainpq
+  does not call (see [DEPENDENCIES.md](DEPENDENCIES.md)). A lighter, reviewed
+  BIP-32 dependency would shrink that surface. This is a supply-chain cleanup,
+  not a response to a reachable vulnerability.
+- **Additional schemes.** The PQHD registry reserves sibling indices (200
+  ML-DSA-44, 202 ML-DSA-87); `SLH-DSA` (FIPS 205) is a candidate stateless-hash
+  alternative. Any addition must land behind the same `signature` wrapper with
+  its own pinned vectors.
+- **ML-KEM (key establishment).** Signatures are not a KEM. If chainpq ever
+  needs encryption/key-agreement, ML-KEM (FIPS 203) would be a separate
+  capability, not a change to the signing path.
+- **Multisig / aggregation.** Out of scope for the alpha; a candidate once the
+  single-key derivation and scheme set are stable.
+
+## Hard gate before any real use
+
+**Independent security audit required.** chainpq must not be used to protect
+real funds, production keys, or anything of value until:
+
+1. the PQHD derivation it targets reaches a stable (v1.0, non-draft) release,
+2. the implementation passes an **independent, third-party security audit**, and
+3. the release notes drop the EXPERIMENTAL marker.
+
+Using a standard-library primitive (`crypto/mldsa`) does **not** make the
+surrounding system validated or audited. Until all three conditions above hold,
+treat every chainpq release as experimental.
