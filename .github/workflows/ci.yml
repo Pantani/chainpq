@@ -78,4 +78,6 @@ jobs:
 
       - name: Gates — adapters/near
         working-directory: adapters/near
+      - name: Gates — adapters/bitcoin
+        working-directory: adapters/bitcoin
         run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
