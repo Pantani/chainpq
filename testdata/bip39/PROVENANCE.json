@@ -1,0 +1,30 @@
+{
+  "spec": "BIP-39 (Mnemonic code for generating deterministic keys)",
+  "spec_url": "https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki",
+  "wordlist": {
+    "name": "English",
+    "url": "https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt",
+    "sha256": "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda",
+    "note": "This exact SHA-256 is the wordlist the PQHD v0.1.0 reference implementation also pins, tying both vector sets to one wordlist."
+  },
+  "vectors": {
+    "canonical_source": "https://raw.githubusercontent.com/trezor/python-mnemonic/master/vectors.json",
+    "canonical_source_commit": "b57a5ad77a981e743f4167ab2f7927a55c1e82a8",
+    "canonical_source_commit_date": "2024-08-27T10:08:45Z",
+    "files": {
+      "trezor_vectors.json": {
+        "description": "Raw canonical Trezor vectors, all 12 languages, verbatim. Each case is [entropy_hex, mnemonic, seed_hex, bip32_root_xprv]. Every case uses passphrase \"TREZOR\".",
+        "sha256": "fa3b937b7cff9c9b8ecd3aa011faeb8d6dd67993174b72326e83f4de8fdb30f8"
+      },
+      "english.json": {
+        "description": "Normalized English-only fixture derived from trezor_vectors.json for byte-for-byte test loading. 24 cases, named fields.",
+        "derived_from": "trezor_vectors.json [english]"
+      }
+    }
+  },
+  "independent_verification": "All english seed_hex values recomputed from scratch with Python stdlib hashlib.pbkdf2_hmac('sha512', NFKD(mnemonic), b'mnemonic'+NFKD('TREZOR'), 2048) and matched byte-for-byte.",
+  "caveats": [
+    "All Trezor vectors use passphrase \"TREZOR\" (non-empty). Empty-passphrase coverage comes from the PQHD vectors (testdata/pqhd-v0.1.0/, case 0 uses passphrase \"\").",
+    "MVP targets the English wordlist only; the other 11 languages are retained for completeness but are out of MVP scope."
+  ]
+}
