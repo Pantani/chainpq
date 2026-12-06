@@ -21,6 +21,27 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Sui Move-verifier-module prototype adapter** (`adapters/sui`). A new isolated
+  Go module signs and verifies ML-DSA-65 (FIPS 204) over a BLAKE2b-256,
+  intent-prefixed digest built from a minimal `Operation` whose fields mirror a
+  subset of a Sui `TransactionData` (`Intent`, `Sender`, `GasBudget`, `GasPrice`,
+  `Epoch`, `PayloadHash`), integers little-endian to mirror BCS, simulating what a
+  Move verifier module would check. The 3-byte `Intent` prefix is Sui's real
+  format ({0,0,0} = TransactionData/V0/Sui); BLAKE2b-256 is Sui's native
+  transaction-digest hash, taken from `golang.org/x/crypto/blake2b` and kept out
+  of the core `go.mod` as the Ethereum adapter keeps keccak256 out. `EstimateTxnBytes`
+  / `FitsInMaxTxnSize` show the 5261-byte pubkey+sig **fits** Sui's 128 KiB
+  `max_tx_size_bytes` default (like Aptos, unlike Solana) yet is ~82× ed25519's
+  64-byte signature. **Brutally honest scope:** Sui accounts use
+  ed25519/secp256k1/secp256r1, not ML-DSA; ML-DSA verification would only be
+  possible inside a Move module, never in native tx authentication; there is no
+  native on-chain ML-DSA verification on Sui; the intent prefix is real but the
+  payload after it is a prototype encoding (pinned golden vector), **not** Sui's
+  real BCS `TransactionData` (`PayloadHash` stands in for the programmable-
+  transaction kind); `Sender` is opaque (no address derivation parity);
+  verification is Go-only and implies no consensus compatibility. Full gate passes
+  (coverage 96.9%, 0 lint issues, govulncheck clean); core `go.mod`/`go.sum`
+  unchanged. See `docs/COMPATIBILITY.md`.
 - **Aptos Move-verifier-module prototype adapter** (`adapters/aptos`). A new
   isolated Go module signs and verifies ML-DSA-65 (FIPS 204) over a SHA3-256,
   domain-separated digest built from a minimal `Operation` whose fields mirror a

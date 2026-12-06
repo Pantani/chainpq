@@ -5,6 +5,8 @@ proves it. This is a skeleton pinned in Phase 0; later phases fill the result
 columns with real pass/fail evidence.
 
 > **Experimental.** chainpq wraps a draft (PQHD v0.1.0) and does not make
+> Bitcoin, Ethereum, Cosmos, CometBFT, Substrate/Polkadot, or Sui natively accept
+> the keys it generates.
 > Bitcoin, Ethereum, Cosmos, CometBFT, Substrate/Polkadot, or Aptos natively
 > Bitcoin, Ethereum, Cosmos, CometBFT, Substrate/Polkadot, or NEAR natively
 > accept the keys it generates.
@@ -49,6 +51,9 @@ the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
 (implemented — see the section below), **not** a protocol change. Solana is a
 Go-only verifier-program prototype (implemented — see the section below),
 Substrate / Polkadot is a Go-only signed-extrinsic prototype (implemented — see
+the section below), Sui is a Go-only Move-verifier-module prototype
+(implemented — see the section below), and Bitcoin is a **purely illustrative**
+Go-only prototype
 the section below), Aptos is a Go-only Move-verifier-module prototype
 (implemented — see the section below), and Bitcoin is a **purely illustrative**
 Go-only prototype
@@ -65,6 +70,7 @@ chainpq does not make any of these chains natively accept its ML-DSA-65 keys.
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
 | Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (a hypothetical `OP_CHECKMLDSA`) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
+| Sui | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a BLAKE2b-256 intent-prefixed digest | Accounts use ed25519/secp256k1/secp256r1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B; the 3-byte intent prefix is real ({0,0,0} = TransactionData/V0/Sui) but the payload after it is a prototype, **not** Sui's real BCS `TransactionData`; Sender is an opaque id (no address derivation parity). See below |
 | Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
 | NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Access keys are ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification is possible only **inside a WASM contract**, not natively, and none is deployed; digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction`; account/network ids are carried as SHA-256 hashes (opaque, no address parity). See below |
 
@@ -453,6 +459,18 @@ only to demonstrate domain separation for this prototype.
 vulnerabilities**. Its only dependency is the core chainpq module (via the local
 `replace`); it adds no third-party code.
 
+## Sui (prototype)
+
+> **This is a Move-verifier-module PROTOTYPE, verified in Go only. It is NOT a
+> Sui protocol change and NOT an on-chain measurement.** Read every caveat below
+> before citing anything from this section.
+
+The adapter lives in the **separate** Go module `adapters/sui`
+(`github.com/Pantani/chainpq/adapters/sui`) so its `golang.org/x/crypto`
+(BLAKE2b — Sui's native transaction-digest hash) dependency stays out of the
+core chainpq `go.mod`, exactly as the Ethereum adapter isolates keccak256 and the
+Substrate adapter isolates blake2b. The core chainpq `go.mod` is **unchanged** by
+this adapter.
 ## Aptos (prototype)
 
 > **This is a Move-verifier-module PROTOTYPE, verified in Go only. It is NOT an
@@ -472,6 +490,18 @@ chainpq, or wait for a published version.
 
 ### What it does
 
+It signs and verifies an ML-DSA-65 (FIPS 204) signature over a BLAKE2b-256,
+intent-prefixed 32-byte digest built from a minimal verifier-module `Operation`
+whose fields mirror a subset of a Sui `TransactionData`:
+
+| Field | Type | Role |
+|-------|------|------|
+| `Intent` | `[3]byte` | Sui's real intent prefix (scope, version, app); {0,0,0} = TransactionData/V0/Sui |
+| `Sender` | `[32]byte` | the acting account (opaque SuiAddress, not a derived address) |
+| `GasBudget` | `uint64` | max gas in MIST (BCS little-endian) |
+| `GasPrice` | `uint64` | reference gas price in MIST |
+| `Epoch` | `uint64` | expiration epoch (minimal stand-in for `TransactionExpiration`) |
+| `PayloadHash` | `[32]byte` | BLAKE2b-256 of the programmable-transaction kind (fixed-size stand-in) |
 It signs and verifies an ML-DSA-65 (FIPS 204) signature over a SHA3-256,
 domain-separated 32-byte digest built from a minimal verifier-module
 `Operation` whose fields mirror a subset of an Aptos `RawTransaction`:
@@ -490,6 +520,31 @@ domain-separated 32-byte digest built from a minimal verifier-module
 check: recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
 **entirely in Go**.
 
+### Exact digest encoding (PROTOTYPE — real intent, prototype payload)
+
+```
+digest = blake2b_256( intent || payload )
+
+intent  = {0, 0, 0}                   // scope=TransactionData, version=V0, app=Sui
+
+payload =  sender                     // 32 bytes
+        || u64_le(gasBudget)          //  8 bytes
+        || u64_le(gasPrice)           //  8 bytes
+        || u64_le(epoch)              //  8 bytes
+        || payloadHash                // 32 bytes
+                                      // intent + payload = 91 bytes total
+```
+
+BLAKE2b-256 is Sui's native transaction-digest hash, and the 3-byte intent
+prefix (`{scope, version, app}`) **is** Sui's real intent format — `{0,0,0}` is
+the documented intent for signing a `TransactionData`. Integers are little-endian
+to mirror BCS. **But the payload after the intent is a chainpq prototype
+encoding, NOT Sui's real BCS `TransactionData`:** it carries a fixed-size
+`PayloadHash` standing in for the full programmable-transaction kind plus a
+minimal gas/epoch subset. Sui signs `blake2b_256(intent || BCS(TransactionData))`;
+this prototype uses the same hash and intent but a different, non-interoperable
+payload. No wallet, SDK, or Move module produces or accepts it; it exists only to
+demonstrate the intent-prefixed, domain-separated construction.
 ### Exact digest encoding (PROTOTYPE — not Aptos's signing message)
 
 ```
@@ -522,6 +577,17 @@ demonstrate domain separation for the prototype.
 ### Self-check (pinned, xi from `testdata/pqhd-v0.1.0/201.json`)
 
 - **Golden digest:** `Digest(baseOp)` is pinned to an independently computed
+  BLAKE2b-256 value (`d13b99f2…0b74a304`, via `python3 -I` /
+  `hashlib.blake2b(digest_size=32)`), so the encoding cannot drift silently. ✅
+- **Verify OK:** a signature from `SignOperation` verifies under
+  `VerifyOperation` across all 9 pinned xi seeds. ✅
+- **Tamper fails:** mutating any of the six fields makes the same signature fail
+  with `chainpq.ErrVerification`; a flipped signature byte or a wrong public key
+  also fails. ✅
+- **Domain separation:** changing any field (the intent included) yields a
+  **different** digest. ✅
+- **Size illustration:** `EstimateTxnBytes(1952, 3309) = 5261` bytes;
+  `FitsInMaxTxnSize(1952, 3309) = true` (fits the 128 KiB default), vs Sui's
   SHA3-256 value (`c54b1d68…547c03a8`, via `python3 -I` / `hashlib.sha3_256`),
   so the encoding cannot drift silently. ✅
 - **Verify OK:** a signature from `SignOperation` verifies under
@@ -535,6 +601,39 @@ demonstrate domain separation for the prototype.
   **64-byte** ed25519 signature — the ML-DSA-65 artifacts are ~82× larger.
 
 ### Hard limits — what is NOT true
+
+- **Accounts do not accept ML-DSA.** A Sui account authenticates with ed25519
+  (pure), ECDSA secp256k1, or ECDSA secp256r1 signatures checked by the protocol.
+  ML-DSA is **not** a native key type, and using this library does not change
+  that. ML-DSA verification would only be possible **inside a Move module** (a
+  smart contract doing the check), never in native transaction authentication.
+- **No native on-chain ML-DSA verification exists.** Sui exposes ed25519, ECDSA,
+  BLS12-381, and Groth16 primitives to Move, but **no** ML-DSA (Dilithium)
+  verification. An on-chain check would require a Move module performing the full
+  FIPS 204 verification within the gas budget; no deployed module provides this.
+  This adapter makes **no** on-chain claim.
+- **The payload is a prototype, not Sui's `TransactionData`.** The intent prefix
+  is real, but the bytes after it carry a fixed `PayloadHash` and a minimal
+  gas/epoch subset, not a BCS-encoded `TransactionData`. No node can decode it
+  and no wallet produces it.
+- **The size number is a byte count, not gas.** `5261` = `1952 + 3309` is the
+  footprint of carrying the public key and signature; it is **not** a gas or
+  storage figure and was **not** measured on any Sui network. `MaxTransactionBytes`
+  (128 KiB) is the documented default of the **configurable** `max_tx_size_bytes`
+  protocol config, not a protocol constant. It only illustrates that ML-DSA's
+  artifacts fit the limit yet dwarf ed25519's 64 bytes.
+- **No derivation parity / addressing.** chainpq derives xi via **PQHD v0.1.0**;
+  Sui key derivation is a different scheme. The `Sender` field is an opaque
+  SuiAddress identifier, **not** a derived Sui address, and no mnemonic-level
+  interoperability with any Sui wallet is implied.
+- **No consensus compatibility is implied.** Nothing here touches Sui consensus,
+  the Move VM, or the protocol.
+
+### Vulnerabilities
+
+`govulncheck ./...` in the `adapters/sui` submodule reports **no
+vulnerabilities**. The only dependencies are `golang.org/x/crypto` (blake2b) and
+its transitive `golang.org/x/sys`; **no Sui SDK is pulled in**.
 
 - **Accounts do not accept ML-DSA.** An Aptos account authenticates with
   ed25519, multi-ed25519, or secp256k1 (single-key / multi-key) authentication
