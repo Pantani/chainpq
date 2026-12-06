@@ -9,6 +9,21 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Registry-pin regression test for all three ML-DSA schemes.** Adding
+  ML-DSA-44 (200) and ML-DSA-87 (202) left their registry metadata asserted
+  nowhere — only ML-DSA-65 (201) had a pin. New `testdata/pqhd-v0.1.0/
+  registry-200.json` and `registry-202.json` mirror the pinned entries, and
+  `derivation.TestRegistryPin` is now table-driven over 200/201/202, asserting
+  index / name / family / OID (NIST CSOR `…3.4.3.17/.18/.19`) / security
+  category (2/3/5) / status / `output_bytes` / app against both the on-disk
+  files and the `derivation.Scheme` constants. Editing any pinned field, or
+  drifting a `Scheme` constant off its registry index, now fails CI — extending
+  DERIVATION.md's "STOP and re-pin" rule to every active scheme.
+- **`xi`-seed invariant test.** The `signature` package now states its accepted
+  seed length as a local `xiLen = 32` (the PQHD registry `output_bytes`) rather
+  than borrowing `mldsa.PrivateKeySize`, with `TestXiLenMatchesBackend`
+  asserting the two stay numerically equal. A backend seed-size change would now
+  fail CI instead of silently redefining chainpq's public seed contract.
 - **ML-DSA-44 (scheme 200) and ML-DSA-87 (scheme 202).** chainpq now derives,
   signs, and verifies with all three active PQHD ML-DSA parameter sets, not just
   ML-DSA-65. `derivation.MLDSA44`/`MLDSA87` join `MLDSA65` and are accepted by
@@ -60,6 +75,12 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Changed
 
+- **Docs accuracy.** `docs/COMPATIBILITY.md` now cites all three
+  `registry-200/201/202.json` files (not just `registry-201.json`) as evidence
+  that 200/201/202 are `active`, and notes the pin is covered by a regression
+  test. `README.md` now states `crypto/mldsa` has been in the stdlib since Go
+  1.26 (chainpq's 1.27+ floor is a conservative minimum), matching
+  `docs/COMPATIBILITY.md`.
 - **Ethereum on-chain caveat refined for EIP-8051.** `docs/COMPATIBILITY.md` now
   distinguishes "no precompile is deployed" from "a **Draft** precompile
   (EIP-8051) is proposed but targets **ML-DSA-44 only**", and is explicit that
