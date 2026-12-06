@@ -6,6 +6,7 @@ columns with real pass/fail evidence.
 
 > **Experimental.** chainpq wraps a draft (PQHD v0.1.0) and does not make
 > Bitcoin, Ethereum, Cosmos, CometBFT, Substrate/Polkadot, or Aptos natively
+> Bitcoin, Ethereum, Cosmos, CometBFT, Substrate/Polkadot, or NEAR natively
 > accept the keys it generates.
 
 ## Toolchain
@@ -51,6 +52,8 @@ Substrate / Polkadot is a Go-only signed-extrinsic prototype (implemented — se
 the section below), Aptos is a Go-only Move-verifier-module prototype
 (implemented — see the section below), and Bitcoin is a **purely illustrative**
 Go-only prototype
+the section below), and NEAR is a Go-only verifier-contract prototype
+the section below), and Bitcoin is a **purely illustrative** Go-only prototype
 (implemented — see the section below), likewise **not** protocol changes.
 chainpq does not make any of these chains natively accept its ML-DSA-65 keys.
 
@@ -63,6 +66,7 @@ chainpq does not make any of these chains natively accept its ML-DSA-65 keys.
 | Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (a hypothetical `OP_CHECKMLDSA`) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
 | Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
+| NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Access keys are ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification is possible only **inside a WASM contract**, not natively, and none is deployed; digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction`; account/network ids are carried as SHA-256 hashes (opaque, no address parity). See below |
 
 Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
 
@@ -568,6 +572,17 @@ vulnerabilities**. Its only dependency is the core chainpq module (via the local
 `replace`); it adds no third-party code (`crypto/sha3` is in the Go standard
 library).
 
+## NEAR (prototype)
+
+> **This is a verifier-contract PROTOTYPE, verified in Go only. It is NOT a
+> NEAR protocol change and NOT an on-chain measurement.** Read every caveat
+> below before citing anything from this section.
+
+The adapter lives in the **separate** Go module `adapters/near`
+(`github.com/Pantani/chainpq/adapters/near`). It depends only on the Go
+standard library (`crypto/sha256`) and chainpq's own `signature` package — it
+pulls in **no** NEAR SDK and adds **no** third-party dependency. The core
+chainpq `go.mod` is **unchanged** by this adapter.
 ## Bitcoin (prototype)
 
 > **This is a PURELY ILLUSTRATIVE prototype, verified in Go only. Bitcoin has NO
@@ -590,6 +605,54 @@ chainpq, or wait for a published version.
 
 ### What it does
 
+It signs and verifies an ML-DSA-65 (FIPS 204) signature over a SHA-256,
+domain-separated 32-byte digest built from a minimal verifier-contract
+`Operation`:
+
+| Field | Type | Role |
+|-------|------|------|
+| `NetworkID` | `[32]byte` | **domain** — SHA-256 of the network id ("mainnet"/"testnet") |
+| `SignerIDHash` | `[32]byte` | SHA-256 of the signer's account id (opaque, not an address) |
+| `PublicKey` | `[32]byte` | opaque access-key identifier (not derived, not a NEAR key) |
+| `Nonce` | `uint64` | access-key nonce — replay protection (Borsh little-endian) |
+| `ReceiverIDHash` | `[32]byte` | SHA-256 of the receiver's account id (opaque, not an address) |
+| `BlockHash` | `[32]byte` | recent block hash (liveness/expiry anchor; opaque here) |
+| `ActionsHash` | `[32]byte` | SHA-256 of the Borsh-serialized actions |
+
+Variable-length account ids and the network id are carried as their SHA-256
+hashes so the signed preimage stays a **fixed size**; `HashAccountID` and
+`HashNetworkID` build those 32-byte values. `VerifyOperation` simulates what a
+WASM verifier contract **would** check: recompute the digest, then
+`signature.VerifyMLDSA65`. Verification runs **entirely in Go**.
+
+### Exact digest encoding (PROTOTYPE — not a real Borsh Transaction hash)
+
+The preimage concatenates a chainpq domain tag and the fields, with the nonce
+little-endian per the Borsh convention, then takes a single SHA-256:
+
+```
+preimage =  "chainpq/near/op"           // 15 bytes, ASCII domain tag
+         || NetworkID                   // 32 bytes (sha256 of network id)
+         || SignerIDHash                // 32 bytes (sha256 of signer id)
+         || PublicKey                   // 32 bytes (opaque)
+         || u64_le(Nonce)               //  8 bytes little-endian (Borsh u64)
+         || ReceiverIDHash              // 32 bytes (sha256 of receiver id)
+         || BlockHash                   // 32 bytes
+         || ActionsHash                 // 32 bytes (sha256 of Borsh actions)
+                                        // = 215 bytes total
+
+digest   =  sha256(preimage)
+```
+
+SHA-256 is the hash NEAR uses for its transaction hash and is available to WASM
+contracts via the `env::sha256` host function. The `chainpq/near/op` domain tag
+is a **chainpq prototype**: no wallet, contract, or node implements this
+encoding, and it is emphatically **NOT** the SHA-256 of a real Borsh-serialized
+NEAR `Transaction` (NEAR hashes the Borsh serialization of the full
+`Transaction` struct — signer id, public key, nonce, receiver id, block hash,
+and the actual action list, in the order and framing the protocol defines). This
+prototype hashes a fixed chainpq concatenation of opaque/hashed fields; it exists
+only to demonstrate domain separation.
 It signs and verifies an ML-DSA-65 (FIPS 204) signature over a domain-separated
 32-byte digest built from a minimal spend-authorization `Operation`:
 
@@ -642,6 +705,8 @@ produces or consumes this digest.
 ### Self-check (pinned, xi from `testdata/pqhd-v0.1.0/201.json`)
 
 - **Golden digest:** `Digest(baseOp)` is pinned to an independently computed
+  SHA-256 value (`15d61014…ea2fc0`, from a 215-byte preimage assembled with
+  python3 `-I`), so the encoding cannot drift silently. ✅
   value (`1352a75b…36fabc06`, reproduced with `python3 -I` and `hashlib.sha256`
   over the documented tagged-hash layout), so the encoding cannot drift
   silently. ✅
@@ -651,6 +716,47 @@ produces or consumes this digest.
   fail with `chainpq.ErrVerification`; a flipped signature byte or a wrong public
   key also fails. ✅
 - **Domain separation:** changing any field yields a **different** digest. ✅
+- **Size illustration:** `EstimateActionBytes(1952, 3309) = 5261` bytes vs
+  NEAR's 64-byte native ed25519 signature (`Ed25519SignatureSize`) — roughly
+  82× larger.
+
+### Hard limits — what is NOT true
+
+- **Access keys are ed25519/secp256k1 — ML-DSA is not a native key type.** A
+  NEAR account is controlled by ed25519 (or secp256k1) access keys, and
+  transactions are authenticated with those signatures checked by the protocol.
+  NEAR does **not** accept an ML-DSA signature as a native access key, and using
+  this library does not change that.
+- **ML-DSA verification would only be possible inside a WASM contract.** There
+  is **no** native on-chain ML-DSA verification on NEAR — no ML-DSA host
+  function, precompile, or native key type. A deployed WASM smart contract could
+  in principle run the FIPS 204 check in contract logic, but that is application
+  logic, not protocol support, and no such contract is deployed here. This
+  adapter makes **no** on-chain claim.
+- **The digest is a prototype, not a real Borsh Transaction hash.** It hashes a
+  fixed chainpq concatenation of opaque/hashed fields after a domain tag, not the
+  Borsh serialization of a real NEAR `Transaction`. No node can decode it and no
+  wallet produces it; it is not interoperable with any live chain.
+- **No derivation or address parity.** chainpq derives xi via **PQHD v0.1.0**;
+  NEAR key derivation is a different scheme. Account ids and the network id are
+  carried only as SHA-256 hashes, `PublicKey` is an opaque 32-byte value, and
+  this adapter does **not** derive or encode NEAR account addresses or access
+  keys. No mnemonic-level interoperability with any NEAR wallet is implied.
+- **The size number is a byte count, not gas.** `5261` = `1952 + 3309` is the
+  footprint of carrying the public key and signature as action/argument data; it
+  is **not** a gas figure and was **not** measured on any NEAR network. NEAR
+  enforces a `max_transaction_size` protocol-config limit on the whole
+  Borsh-serialized transaction (a runtime-config value, on the order of ~1.5 MiB
+  in recent protocol versions and read from the chain — not pinned here); the
+  artifacts fit comfortably within that envelope, unlike Solana's ~1232-byte
+  packet, so the illustration contrasts them against the 64-byte ed25519
+  signature rather than a transaction-size wall.
+- **No consensus compatibility is implied.** Nothing here touches NEAR
+  consensus, the runtime, or the protocol.
+
+### Vulnerabilities
+
+`govulncheck ./...` in the `adapters/near` submodule reports **no
 - **Wrong scheme rejected:** because `signature.MLDSA65Key` is a type alias for
   the scheme-tagged `signature.Key`, `SignOperation` requires
   `key.Scheme() == derivation.MLDSA65` and rejects ML-DSA-44/87 keys with a
