@@ -1,0 +1,22 @@
+{
+  "registry_version": "0.1.0",
+  "app": 505153,
+  "block_size": 100,
+  "entry": {
+    "index": 202,
+    "name": "ML-DSA-87",
+    "family": "ML-DSA",
+    "oid": "2.16.840.1.101.3.4.3.19",
+    "security_category": 5,
+    "status": "active",
+    "output_bytes": 32,
+    "inputs": [
+      {
+        "name": "xi",
+        "bytes": 32
+      }
+    ]
+  },
+  "source": "https://github.com/pqdh/pqhd/blob/main/registry/registry.json",
+  "source_commit": "c98c9389875e280a6726edb57a62b8b58859bd18"
+}
