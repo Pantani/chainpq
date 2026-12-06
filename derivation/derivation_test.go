@@ -1,0 +1,98 @@
+package derivation_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/Pantani/chainpq"
+	"github.com/Pantani/chainpq/derivation"
+)
+
+// overHardened is the first value outside a hardened path level, [0, 2^31).
+const overHardened = uint32(1) << 31
+
+func TestSchemeValid(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		scheme derivation.Scheme
+		want   bool
+	}{
+		{"mldsa65", derivation.MLDSA65, true},
+		{"zero", derivation.Scheme(0), false},
+		{"mldsa44-reserved", derivation.Scheme(200), false},
+		{"mldsa87-reserved", derivation.Scheme(202), false},
+	}
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.scheme.Valid(); got != tc.want {
+				t.Fatalf("Valid() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSchemeString(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		scheme derivation.Scheme
+		want   string
+	}{
+		{derivation.MLDSA65, "ML-DSA-65"},
+		{derivation.Scheme(200), "Scheme(200)"},
+		{derivation.Scheme(0), "Scheme(0)"},
+	}
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.want, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.scheme.String(); got != tc.want {
+				t.Fatalf("String() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParamsValidate(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		params  derivation.Params
+		wantErr error
+	}{
+		{"valid-zero", derivation.Params{Scheme: derivation.MLDSA65}, nil},
+		{
+			"valid-max",
+			derivation.Params{
+				CoinType: overHardened - 1,
+				Scheme:   derivation.MLDSA65,
+				Account:  overHardened - 1,
+				Index:    overHardened - 1,
+			},
+			nil,
+		},
+		{"valid-scope", derivation.Params{CoinType: 60, Scheme: derivation.MLDSA65, Account: 1, Index: 7}, nil},
+		{"unsupported-scheme", derivation.Params{Scheme: derivation.Scheme(200)}, chainpq.ErrUnsupportedScheme},
+		{"coin-over", derivation.Params{CoinType: overHardened, Scheme: derivation.MLDSA65}, chainpq.ErrInvalidIndex},
+		{"account-over", derivation.Params{Scheme: derivation.MLDSA65, Account: overHardened}, chainpq.ErrInvalidIndex},
+		{"index-over", derivation.Params{Scheme: derivation.MLDSA65, Index: overHardened}, chainpq.ErrInvalidIndex},
+	}
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := tc.params.Validate()
+			if tc.wantErr == nil {
+				if err != nil {
+					t.Fatalf("Validate() = %v, want nil", err)
+				}
+				return
+			}
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Validate() = %v, want %v", err, tc.wantErr)
+			}
+		})
+	}
+}
