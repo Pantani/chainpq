@@ -5,6 +5,7 @@ proves it. This is a skeleton pinned in Phase 0; later phases fill the result
 columns with real pass/fail evidence.
 
 > **Experimental.** chainpq wraps a draft (PQHD v0.1.0) and does not make
+> Bitcoin, Ethereum, Cosmos, CometBFT, Substrate/Polkadot, or Aptos natively
 > Bitcoin, Ethereum, Cosmos, CometBFT, Substrate/Polkadot, or NEAR natively
 > accept the keys it generates.
 
@@ -48,6 +49,9 @@ the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
 (implemented — see the section below), **not** a protocol change. Solana is a
 Go-only verifier-program prototype (implemented — see the section below),
 Substrate / Polkadot is a Go-only signed-extrinsic prototype (implemented — see
+the section below), Aptos is a Go-only Move-verifier-module prototype
+(implemented — see the section below), and Bitcoin is a **purely illustrative**
+Go-only prototype
 the section below), and NEAR is a Go-only verifier-contract prototype
 the section below), and Bitcoin is a **purely illustrative** Go-only prototype
 (implemented — see the section below), likewise **not** protocol changes.
@@ -61,6 +65,7 @@ chainpq does not make any of these chains natively accept its ML-DSA-65 keys.
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
 | Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (a hypothetical `OP_CHECKMLDSA`) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
+| Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
 | NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Access keys are ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification is possible only **inside a WASM contract**, not natively, and none is deployed; digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction`; account/network ids are carried as SHA-256 hashes (opaque, no address parity). See below |
 
 Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
@@ -447,6 +452,125 @@ only to demonstrate domain separation for this prototype.
 `govulncheck ./...` in the `adapters/solana` submodule reports **no
 vulnerabilities**. Its only dependency is the core chainpq module (via the local
 `replace`); it adds no third-party code.
+
+## Aptos (prototype)
+
+> **This is a Move-verifier-module PROTOTYPE, verified in Go only. It is NOT an
+> Aptos protocol change and NOT an on-chain measurement.** Read every caveat
+> below before citing anything from this section.
+
+The adapter lives in the **separate** Go module `adapters/aptos`
+(`github.com/Pantani/chainpq/adapters/aptos`). It depends only on the Go
+standard library (`crypto/sha3`, in the stdlib since Go 1.24) and chainpq's own
+`signature` package — it pulls in **no** Aptos SDK and adds **no** third-party
+dependency. The core chainpq `go.mod` is **unchanged** by this adapter.
+
+**Consuming the adapter.** The module is not published and uses a local
+`replace github.com/Pantani/chainpq => ../..`. A consumer outside this
+repository must add its own `replace` directive pointing at a checkout of
+chainpq, or wait for a published version.
+
+### What it does
+
+It signs and verifies an ML-DSA-65 (FIPS 204) signature over a SHA3-256,
+domain-separated 32-byte digest built from a minimal verifier-module
+`Operation` whose fields mirror a subset of an Aptos `RawTransaction`:
+
+| Field | Type | Role |
+|-------|------|------|
+| `ChainID` | `uint8` | **domain** — binds to a network (e.g. 1 = mainnet) |
+| `Sender` | `[32]byte` | the acting account (opaque id, not a derived auth key) |
+| `SequenceNum` | `uint64` | replay protection (BCS little-endian) |
+| `PayloadHash` | `[32]byte` | SHA3-256 of the TransactionPayload (fixed-size stand-in) |
+| `MaxGasAmount` | `uint64` | max gas units |
+| `GasUnitPrice` | `uint64` | price per gas unit (octas) |
+| `ExpirationTimestampSecs` | `uint64` | Unix-second deadline |
+
+`VerifyOperation` simulates what an on-chain Move verifier module **would**
+check: recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
+**entirely in Go**.
+
+### Exact digest encoding (PROTOTYPE — not Aptos's signing message)
+
+```
+digest = sha3_256( domainPrefix || payload )
+
+domainPrefix = sha3_256("chainpq/aptos/op")      // 32 bytes
+
+payload =  sender                         // 32 bytes
+        || u64_le(sequenceNum)            //  8 bytes
+        || payloadHash                    // 32 bytes
+        || u64_le(maxGasAmount)           //  8 bytes
+        || u64_le(gasUnitPrice)           //  8 bytes
+        || u64_le(expirationTimestampSecs)//  8 bytes
+        || u8(chainId)                    //  1 byte
+                                          // = 97 bytes total
+```
+
+SHA3-256 is the hash Aptos uses for its signing-message domain prefix; it is the
+NIST FIPS 202 standard, distinct from Ethereum's legacy Keccak-256. Integers are
+little-endian to mirror BCS. **This is a chainpq prototype encoding, and it
+deviates from Aptos's real signing message in two deliberate ways:** (1) Aptos's
+domain string is `"APTOS::RawTransaction"`, not `"chainpq/aptos/op"`; and
+(2) Aptos signs the bytes `sha3_256("APTOS::RawTransaction") || BCS(RawTransaction)`
+**directly** with ed25519 (which hashes internally) — it does **not** wrap that
+blob in an outer SHA3-256 to a fixed 32-byte digest as this prototype does. A
+real `RawTransaction` also embeds a full `TransactionPayload` (not a hash). No
+wallet, SDK, or Move module implements this encoding; it exists only to
+demonstrate domain separation for the prototype.
+
+### Self-check (pinned, xi from `testdata/pqhd-v0.1.0/201.json`)
+
+- **Golden digest:** `Digest(baseOp)` is pinned to an independently computed
+  SHA3-256 value (`c54b1d68…547c03a8`, via `python3 -I` / `hashlib.sha3_256`),
+  so the encoding cannot drift silently. ✅
+- **Verify OK:** a signature from `SignOperation` verifies under
+  `VerifyOperation` across all 9 pinned xi seeds. ✅
+- **Tamper fails:** mutating any of the seven fields makes the same signature
+  fail with `chainpq.ErrVerification`; a flipped signature byte or a wrong public
+  key also fails. ✅
+- **Domain separation:** changing any field yields a **different** digest. ✅
+- **Size illustration:** `EstimateTxnBytes(1952, 3309) = 5261` bytes;
+  `FitsInMaxTxnSize(1952, 3309) = true` (fits the 64 KiB default), vs Aptos's
+  **64-byte** ed25519 signature — the ML-DSA-65 artifacts are ~82× larger.
+
+### Hard limits — what is NOT true
+
+- **Accounts do not accept ML-DSA.** An Aptos account authenticates with
+  ed25519, multi-ed25519, or secp256k1 (single-key / multi-key) authentication
+  keys checked by the runtime. ML-DSA is **not** a native key type, and using
+  this library does not change that. ML-DSA verification would only be possible
+  **inside a Move module** (a smart contract doing the check), never in native
+  transaction authentication.
+- **No native on-chain ML-DSA verification exists.** Aptos exposes ed25519,
+  secp256k1, and BLS12-381 primitives to Move, but **no** ML-DSA (Dilithium)
+  verification. An on-chain check would require a Move module performing the full
+  FIPS 204 verification within the gas budget; no deployed module provides this.
+  This adapter makes **no** on-chain claim.
+- **The digest is a prototype, not Aptos's signing message.** See the encoding
+  note above: the domain string and the outer hash both differ from Aptos's real
+  `sha3_256("APTOS::RawTransaction") || BCS(RawTransaction)` construction, and the
+  `PayloadHash` stands in for a real `TransactionPayload`. No node can decode it
+  and no wallet produces it.
+- **The size number is a byte count, not gas.** `5261` = `1952 + 3309` is the
+  footprint of carrying the public key and signature; it is **not** a gas or
+  storage figure and was **not** measured on any Aptos network. `MaxTransactionBytes`
+  (64 KiB) is the documented default of the **configurable** on-chain
+  `max_transaction_size_in_bytes` gas parameter, not a protocol constant. It only
+  illustrates that ML-DSA's artifacts fit the limit yet dwarf ed25519's 64 bytes.
+- **No derivation parity / addressing.** chainpq derives xi via **PQHD v0.1.0**;
+  Aptos key derivation is a different scheme. The `Sender` field is an opaque
+  account identifier, **not** a derived Aptos authentication key, and no
+  mnemonic-level interoperability with any Aptos wallet is implied.
+- **No consensus compatibility is implied.** Nothing here touches Aptos
+  consensus, the Move VM, or the protocol.
+
+### Vulnerabilities
+
+`govulncheck ./...` in the `adapters/aptos` submodule reports **no
+vulnerabilities**. Its only dependency is the core chainpq module (via the local
+`replace`); it adds no third-party code (`crypto/sha3` is in the Go standard
+library).
 
 ## NEAR (prototype)
 
