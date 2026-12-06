@@ -1,0 +1,54 @@
+{
+  "spec": "PQHD (post-quantum keys from BIP-39 mnemonics)",
+  "status": "Draft, v0.1.0 — not final until v1.0; do not protect real assets",
+  "repo": "https://github.com/pqdh/pqhd",
+  "spec_readme": "https://github.com/pqdh/pqhd/blob/main/spec/README.md",
+  "registry_url_live": "https://pqhd.projecteleven.com/",
+  "pinned_commit": "c98c9389875e280a6726edb57a62b8b58859bd18",
+  "pinned_commit_note": "git rev-parse HEAD of github.com/pqdh/pqhd main on 2026-12-05. No release tags exist in the repo; the commit hash is the only pin.",
+  "registry_version": "0.1.0",
+  "scheme_201": {
+    "index": 201,
+    "name": "ML-DSA-65",
+    "family": "ML-DSA",
+    "oid": "2.16.840.1.101.3.4.3.18",
+    "security_category": 3,
+    "status": "active",
+    "output_bytes": 32,
+    "inputs": "xi (32)",
+    "keygen": "ML-DSA.KeyGen_internal (FIPS 204)",
+    "status_confirmed_in": [
+      "registry/registry.json @ c98c938",
+      "registry/README.md @ c98c938",
+      "live registry https://pqhd.projecteleven.com/ (row: 201 ML-DSA-65 ... active)"
+    ]
+  },
+  "path_template": "m/83696968'/505153'/<coin_type>'/201'/<account>'/<index>'",
+  "files": {
+    "201.json": {
+      "description": "ML-DSA-65 official vector, verbatim from test-vectors/201.json. 9 cases (3 passphrase/mnemonic pairs x 3 scopes).",
+      "sha256": "297375db6ee2b9d2f7d794c594a840325ae678b964c9b92c9256f0ef6154f7fe"
+    },
+    "200.json": "ML-DSA-44 (index 200), verbatim. ML-DSA family sibling, retained for backend coverage; not MVP-required.",
+    "202.json": "ML-DSA-87 (index 202), verbatim. ML-DSA family sibling, retained for backend coverage; not MVP-required.",
+    "registry-201.json": "The registry version/app/block_size plus the full index-201 entry, extracted from registry/registry.json for assertion in tests."
+  },
+  "vector_fields": {
+    "mnemonic": "BIP-39 input (24 words)",
+    "passphrase": "BIP-39 passphrase (cases cover \"\", \"TREZOR\", and \"café\" for NFKD)",
+    "seed": "64-byte BIP-39 seed (hex)",
+    "coin_type": "SLIP-44 coin type",
+    "account": "BIP-44 account",
+    "index": "key index",
+    "path": "full hardened derivation path",
+    "bip85_entropy": "64-byte HMAC-SHA512(key=\"bip-entropy-from-k\", message=k) at the leaf (hex)",
+    "output": "first L=32 bytes of SHAKE256(bip85_entropy) (hex)",
+    "inputs.xi": "the 32-byte xi passed to ML-DSA.KeyGen_internal (hex)",
+    "public_key_sha256": "SHA-256 of the raw FIPS-204-encoded public key (NOT the full key bytes)"
+  },
+  "independent_verification": "All 9 BIP-39 seed layers in 201.json recomputed from scratch with Python stdlib PBKDF2-HMAC-SHA512 (incl. the NFKD \"café\" case) and matched byte-for-byte. The all-abandon-art mnemonic matches the Trezor BIP-39 English vector; seeds differ only because PQHD case 0 uses passphrase \"\" vs Trezor's \"TREZOR\" (expected).",
+  "gaps": [
+    "Vectors expose public_key_sha256 only — NOT the full ML-DSA public-key bytes and NO signature vectors. Tests must derive the key from xi, FIPS-encode the public key, SHA-256 it, and compare to public_key_sha256. Sign/verify round-trip must be tested, but no official signature vector exists to compare against.",
+    "The composed PQHD output (BIP-85 app 505153' + SHAKE256 DRNG) has so far been produced by one reference implementation only (per the test-vectors README). The BIP-32/BIP-85/DRNG sub-layers are each checked against the BIP-85 spec vectors and @scure/@noble, but the full composition is single-sourced."
+  ]
+}

@@ -1,0 +1,206 @@
+# Compatibility
+
+What has actually been tested. Do **not** claim a version works until a test
+proves it. This is a skeleton pinned in Phase 0; later phases fill the result
+columns with real pass/fail evidence.
+
+> **Experimental.** chainpq wraps a draft (PQHD v0.1.0) and does not make
+> Bitcoin, Ethereum, Cosmos, or CometBFT natively accept the keys it generates.
+
+## Toolchain
+
+| Item | Required | This environment (verified Phase 6) | Notes |
+|------|----------|-------------------------------------|-------|
+| Go | 1.27.4+ | ✅ **go1.27.4** | `crypto/mldsa` is in the stdlib from Go 1.27 |
+| OS / arch (dev) | — | ✅ **darwin/arm64** | macOS Apple Silicon |
+| CI targets | macOS arm64, Linux amd64/arm64 | _pending_ | per plan Fase 9 |
+| `crypto/mldsa` compiles & runs | yes | ✅ confirmed on go1.27.4 darwin/arm64 | both `examples/` build (`go build ./...`), vet clean, and run end to end (create + sign + verify). If unavailable under a FIPS 140-3 module build, chainpq returns `ErrMLDSAUnavailable`; **no** silent CIRCL fallback |
+
+## Spec / vector versions
+
+| Spec | Pinned version | Pin | Vectors | Status |
+|------|----------------|-----|---------|--------|
+| PQHD | v0.1.0 (draft) | commit `c98c9389875e280a6726edb57a62b8b58859bd18` (no tags) | `testdata/pqhd-v0.1.0/` (ML-DSA 200/201/202) | pinned; parity _pending impl_ |
+| PQHD registry | 0.1.0 | same commit; live registry agrees | `registry-201.json` | 201 ML-DSA-65 = `active` |
+| BIP-39 | — | wordlist SHA-256 `2f5eed53…b24dbda` | `testdata/bip39/` (Trezor `b57a5ad…`) | pinned; parity _pending impl_ |
+| ML-DSA | FIPS 204 | Go stdlib `crypto/mldsa` | ML-DSA-65: pubkey 1952 B, sig 3309 B | sizes _to assert in tests_ |
+
+## ML-DSA-65 constants (FIPS 204)
+
+| Quantity | Value | Observed Phase 6 |
+|----------|-------|------------------|
+| `xi` (key-gen seed) | 32 bytes | ✅ derived xi is 32 bytes (PQHD output, scheme 201) |
+| Public key | 1952 bytes | ✅ `examples/sign-message` prints `public key length: 1952 bytes` |
+| Signature | 3309 bytes | ✅ `examples/sign-message` prints `signature length: 3309 bytes` |
+| OID | 2.16.840.1.101.3.4.3.18 | registry-pinned (see `docs/DERIVATION.md`) |
+| Security category | 3 | registry-pinned |
+
+The sign/verify round trip in `examples/sign-message` (restore a wallet from the
+public BIP-39 test vector, sign a demo message, `VerifyMLDSA65`) succeeds on this
+environment; the example prints `verify: true`. Byte-for-byte vector parity is
+asserted in the test suite (owned by the test-engineer), not in the examples.
+
+## Blockchain adapters
+
+Cosmos SDK is **Fase 7** (implemented — signature/key-format parity tested, see
+the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
+(implemented — see the section below), **not** a protocol change. chainpq does
+not make any of these chains natively accept its ML-DSA-65 keys.
+
+| Target | SDK / version | Tested? | Notes |
+|--------|---------------|---------|-------|
+| Cosmos SDK | v0.55.2 | ✅ signature/format parity (Fase 7) | cross-verify both directions holds; derivation parity ❌; ADR-28 account addresses out of scope. See below |
+| CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity (Fase 7) | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
+| Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; **no** native on-chain ML-DSA verification exists; digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
+
+Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
+
+## Cosmos SDK v0.55
+
+The adapter lives in the **separate** Go module `adapters/cosmos`
+(`github.com/Pantani/chainpq/adapters/cosmos`) so the heavy `cosmos-sdk`
+dependency stays out of the core chainpq `go.mod`. The core module's `go.mod` is
+unchanged by Fase 7.
+
+**Consuming the adapter.** The module is not published and `adapters/cosmos`
+uses a local `replace github.com/Pantani/chainpq => ../..`. A consumer outside
+this repository must add its own `replace` directive pointing at a checkout of
+chainpq, or wait for a published version.
+
+**Pinned versions tested (darwin/arm64, go1.27.4):**
+
+| Item | Pinned | Notes |
+|------|--------|-------|
+| `github.com/cosmos/cosmos-sdk` | **v0.55.2** | package `crypto/keys/mldsa65` (`PubKey`, `PrivKey`, `GenPrivKeyFromSeed`, `PubKey.VerifySignature`, `PrivKey.Sign`) |
+| `github.com/cometbft/cometbft` | v0.40.0 (transitive) | SDK's mldsa65 wraps CometBFT's ML-DSA-65 |
+| ML-DSA backend (CometBFT side) | `github.com/cloudflare/circl` v1.6.3 | FIPS 204; distinct implementation from Go stdlib `crypto/mldsa`, yet byte-compatible |
+
+**Signature / key-format parity = TESTED (both directions).** A throwaway
+self-check during implementation (xi from `testdata/pqhd-v0.1.0/201.json`, case 0)
+confirmed, and the integration suite (owned by the test-engineer) asserts:
+
+- **Key-gen parity:** the same 32-byte xi seed yields the **same** 1952-byte
+  FIPS 204 public key under both chainpq (`signature.NewMLDSA65FromSeed`) and the
+  SDK (`mldsa65.GenPrivKeyFromSeed`).
+- **chainpq signs → SDK verifies:** a 3309-byte signature from `MLDSA65Key.Sign`
+  (empty context) verifies under `mldsa65.PubKey.VerifySignature`.
+- **SDK signs → chainpq verifies:** a signature from `mldsa65.PrivKey.Sign`
+  verifies under `signature.VerifyMLDSA65` with the same public key.
+- **Negative control:** a tampered message is rejected by both verifiers.
+
+Both sides use the empty FIPS 204 signing context (no domain separation).
+
+**Derivation parity = NO.** chainpq derives xi via **PQHD v0.1.0** (BIP-85 over a
+hardened BIP-32 path, scheme 201). The Cosmos SDK v0.55 **default** derives
+ML-DSA account keys along the **shared secp256k1 BIP-32 path**. The **same
+mnemonic therefore yields DIFFERENT keys** in chainpq versus the SDK default. The
+adapter bridges keys/signatures by their raw bytes; it makes **no** claim of
+mnemonic-level interoperability. Parity holds only when the **same xi seed** is
+fed to both engines.
+
+**Account addresses (ADR-28) = OUT OF SCOPE.** The SDK's `mldsa65` package is
+validator-oriented and, by its own package documentation, does **not** implement
+ADR-28 account-address derivation. This adapter does not derive or convert
+account addresses.
+
+**Vulnerabilities (isolated to the `adapters/cosmos` submodule).**
+`govulncheck ./...` in the submodule reports **0 vulnerabilities in called code**
+and 3 in required-but-uncalled transitive modules:
+
+| ID | Module | Note |
+|----|--------|------|
+| GO-2025-3442 | cometbft v0.40.0 | blocksync DoS; fixed in v1.0.1. Not called by the adapter |
+| GO-2023-1881 | cosmos-sdk v0.55.2 | x/crisis ConstantFee; no fix published. Not called |
+| GO-2023-1821 | cosmos-sdk v0.55.2 | x/crisis chain-halt; no fix published. Not called |
+
+These are confined to the adapter submodule's dependency graph and do **not**
+affect the core chainpq module, which does not depend on cosmos-sdk.
+
+## Ethereum (prototype)
+
+> **This is a smart-account PROTOTYPE, verified in Go only. It is NOT an
+> Ethereum protocol change and NOT an on-chain measurement.** Read every caveat
+> below before citing anything from this section.
+
+The adapter lives in the **separate** Go module `adapters/ethereum`
+(`github.com/Pantani/chainpq/adapters/ethereum`) so its `golang.org/x/crypto`
+(keccak256) dependency stays out of the core chainpq `go.mod`. The core module's
+`go.mod` is **unchanged** by Fase 8 (verified: identical hash, empty `git diff`).
+
+### What it does
+
+It signs and verifies an ML-DSA-65 (FIPS 204) signature over an EIP-712-style,
+domain-separated 32-byte digest built from a minimal smart-account `Operation`:
+
+| Field | Type | Role |
+|-------|------|------|
+| `ChainID` | `uint64` | EIP-712 **domain** — binds to a chain |
+| `VerifyingContract` | `[20]byte` | EIP-712 **domain** — binds to a contract |
+| `Sender` | `[20]byte` | signed struct — the acting account |
+| `Nonce` | `uint64` | signed struct — replay protection |
+| `CallDataHash` | `[32]byte` | signed struct — keccak256 of the calldata |
+
+`VerifyOperation` simulates what a smart-account contract verifier **would**
+check: recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
+**entirely in Go**.
+
+### Exact digest encoding (PROTOTYPE — not a ratified ERC)
+
+```
+digest = keccak256( 0x19 || 0x01 || domainSeparator || structHash )
+
+domainSeparator = keccak256(
+      keccak256("EIP712Domain(uint256 chainId,address verifyingContract)")
+   || uint256(chainId)                 // 32-byte big-endian
+   || address(verifyingContract) )     // 20 bytes, left-padded to 32
+
+structHash = keccak256(
+      keccak256("Operation(address sender,uint256 nonce,bytes32 callDataHash)")
+   || address(sender)                  // 20 bytes, left-padded to 32
+   || uint256(nonce)                   // 32-byte big-endian
+   || callDataHash )                   // 32 bytes
+```
+
+This mirrors the EIP-712 envelope (`0x1901 || domainSep || structHash`) and
+Solidity's `abi.encode` word layout, but it is a **chainpq prototype encoding**:
+no wallet, no contract, and no ratified ERC implements it. It exists only to
+demonstrate domain separation for this prototype.
+
+### Self-check (throwaway, xi from `testdata/pqhd-v0.1.0/201.json` case 0)
+
+- **Verify OK:** a signature from `SignOperation` verifies under
+  `VerifyOperation`. ✅
+- **Tamper fails:** flipping `Nonce` (7 → 8) makes the same signature fail with
+  `chainpq.ErrVerification`. ✅
+- **Domain separation:** changing `ChainID` (1 → 10) or `VerifyingContract`
+  yields a **different** digest. ✅
+- **Gas illustration:** `EstimateCalldataGas(1952, 3309) = 84176` gas.
+
+### Hard limits — what is NOT true
+
+- **EOA does not accept ML-DSA.** A traditional secp256k1/ECDSA externally-owned
+  account cannot verify an ML-DSA signature. Using this library does not change
+  that. ML-DSA account auth needs a smart-contract account (ERC-4337 /
+  EIP-7702-style) doing the verification.
+- **No native on-chain ML-DSA verification exists.** Verifying ML-DSA-65 on-chain
+  would require a dedicated precompile or an impractically expensive Solidity
+  verifier. Neither exists on Ethereum today.
+- **The gas number is calldata-ONLY.** `84176` = `(1952 + 3309) × 16` using the
+  EIP-2028 nonzero-byte rate as a conservative upper bound. It is the cost of
+  **carrying** the pubkey + signature as transaction input. It **excludes** the
+  cost of the (nonexistent) ML-DSA verification opcode/precompile and all other
+  execution. It is **not** a real total gas figure and was **not** measured on
+  any EVM — it only illustrates why ML-DSA's large artifacts are expensive to put
+  on-chain.
+- **ERC-8499 is a different scheme.** ERC-8499 defines BIP-39-based derivation for
+  **SLH-DSA** (hash-based) keys via HKDF-SHA512. chainpq derives **ML-DSA** keys
+  via **PQHD v0.1.0** (BIP-85 over a hardened BIP-32 path). This adapter neither
+  implements nor claims interoperability with ERC-8499.
+- **No consensus/validator compatibility is implied.** Nothing here touches
+  Ethereum consensus, validators, or the protocol.
+
+### Vulnerabilities
+
+`govulncheck ./...` in the `adapters/ethereum` submodule reports **no
+vulnerabilities**. The only dependencies are `golang.org/x/crypto` (keccak256)
+and its transitive `golang.org/x/sys`; **go-ethereum is not pulled in**.

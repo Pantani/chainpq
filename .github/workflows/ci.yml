@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: gates (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      # Pin golangci-lint to the version the quality-gates skill documents, so
+      # CI and local runs flag the same issues.
+      GOLANGCI_LINT_VERSION: v2.15.0
+      GATES: scripts/gates.sh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+
+      - name: Install gate tools
+        run: |
+          set -euo pipefail
+          go install github.com/fzipp/gocyclo/cmd/gocyclo@latest
+          go install github.com/uudashr/gocognit/cmd/gocognit@latest
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Verify tool versions
+        run: |
+          go version
+          gocyclo --version || true
+          gocognit --version || true
+          govulncheck -version || true
+          golangci-lint version
+
+      # The root library module: full suite (fmt, vet, lint, cyclo, cognit,
+      # test, race, coverage >=90% per library package, govulncheck).
+      - name: Gates — root module
+        run: bash "$GATES" 90.0
+
+      # The build-tagged end-to-end wallet-lifecycle tests live behind `e2e`
+      # and are not part of the default `./...` run, so exercise them here.
+      - name: E2E — root module
+        run: go test -race -tags=e2e ./e2e/
+
+      # Each adapter is an isolated submodule with its own go.mod; run the same
+      # gate suite from inside each module directory.
+      - name: Gates — adapters/cosmos
+        working-directory: adapters/cosmos
+        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
+
+      - name: Gates — adapters/ethereum
+        working-directory: adapters/ethereum
+        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
