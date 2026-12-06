@@ -38,9 +38,9 @@ and none is hand-rolled.
 |---------|---------|
 | `github.com/Pantani/chainpq` | Root package: stable sentinel errors (`ErrInvalidMnemonic`, `ErrUnsupportedScheme`, `ErrInvalidIndex`, `ErrInvalidSeedLength`, `ErrMLDSAUnavailable`, `ErrVerification`, `ErrWalletDestroyed`) for `errors.Is`. |
 | `.../mnemonic` | BIP-39: `NewMnemonic24`, `Validate`, `ToSeed`. |
-| `.../derivation` | Non-secret derivation scope: `Params{CoinType, Scheme, Account, Index}`, the `Scheme` registry, and `MLDSA65` (PQHD index 201). Contains no cryptography. |
-| `.../experimental/pqhdv010` | The **draft** PQHD v0.1.0 derivation (`DeriveMLDSA65Seed`). All derivation math lives here, behind the `experimental/` path, to signal its draft status. |
-| `.../signature` | ML-DSA-65 wrapper: `NewMLDSA65FromSeed`, `(*MLDSA65Key).Sign`, `VerifyMLDSA65`, `Options`. The only place the `crypto/mldsa` backend is used. |
+| `.../derivation` | Non-secret derivation scope: `Params{CoinType, Scheme, Account, Index}`, the `Scheme` registry, and the active ML-DSA schemes `MLDSA44` (200), `MLDSA65` (201), `MLDSA87` (202). Contains no cryptography. |
+| `.../experimental/pqhdv010` | The **draft** PQHD v0.1.0 derivation (`DeriveSeed`; `DeriveMLDSA65Seed` is a retained wrapper). All derivation math lives here, behind the `experimental/` path, to signal its draft status. |
+| `.../signature` | ML-DSA wrapper for all three schemes: `NewFromSeed(scheme, xi)`, `(*Key).Sign`, `(*Key).Scheme`, `Verify(scheme, …)`, `Options` (the ML-DSA-65 `NewMLDSA65FromSeed`/`VerifyMLDSA65`/`MLDSA65Key` helpers are retained). The only place the `crypto/mldsa` backend is used. |
 | `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Fingerprint`, `Destroy`, `String`. |
 
 ### Usage

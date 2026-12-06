@@ -100,15 +100,17 @@ error, so chainpq names exactly which one it uses and which it does not.
 
 | Family | What it does | FIPS | In chainpq? |
 |--------|--------------|------|-------------|
-| **ML-DSA** (Dilithium) | **Digital signatures** — sign a message, verify with a public key | FIPS 204 | **Yes.** chainpq uses **ML-DSA-65** (PQHD scheme index `201`, security category 3) for all signing and verification. |
+| **ML-DSA** (Dilithium) | **Digital signatures** — sign a message, verify with a public key | FIPS 204 | **Yes.** chainpq supports all three parameter sets — **ML-DSA-44** (index `200`, cat 2), **ML-DSA-65** (`201`, cat 3, the default), and **ML-DSA-87** (`202`, cat 5) — for signing and verification. |
 | **ML-KEM** (Kyber) | **Key encapsulation** — establish a shared secret for encryption, *not* signing | FIPS 203 | **No.** Key encapsulation is out of scope for the MVP. chainpq neither derives nor exposes ML-KEM keys. |
 | **SLH-DSA** (SPHINCS+) | **Hash-based digital signatures** — a different signature construction | FIPS 205 | **No.** chainpq does not implement SLH-DSA. It is the family targeted by **ERC-8499**, a *separate* derivation scheme (see below). |
 
-chainpq is a **signature** library built on **ML-DSA-65** only. It provides no
+chainpq is a **signature** library built on **ML-DSA**. It provides no
 encryption/KEM functionality (ML-KEM) and does not implement the hash-based
-SLH-DSA scheme. The PQHD registry reserves sibling signature indices
-(`200` ML-DSA-44, `202` ML-DSA-87), but only `201` (ML-DSA-65) is derivable in
-this build.
+SLH-DSA scheme. The PQHD registry marks three ML-DSA signature indices
+**active** — `200` (ML-DSA-44), `201` (ML-DSA-65), and `202` (ML-DSA-87) — and
+all three are derivable in this build; `201` (ML-DSA-65) is the default. The
+seed (`xi`) is 32 bytes for every parameter set, so they differ only in security
+category and the resulting key/signature sizes.
 
 ## PQHD ≠ ERC-8499 — different schemes, no interop
 
@@ -116,7 +118,7 @@ These are separate specifications. Never merge them or claim interoperability.
 
 | | **PQHD v0.1.0** (this project) | **ERC-8499** (not used here) |
 |---|---|---|
-| Target scheme | ML-DSA / ML-KEM / SLH-DSA (we use ML-DSA-65) | SLH-DSA / hash-based keys |
+| Target scheme | ML-DSA / ML-KEM / SLH-DSA (we use ML-DSA-44/65/87) | SLH-DSA / hash-based keys |
 | Derivation | hardened **BIP-32** path under **BIP-85**, then **SHAKE256** expansion | **HKDF-SHA512**, avoids BIP-32 |
 | Path | `m/83696968'/505153'/coin_type'/scheme'/account'/index'` | its own scheme (not a BIP-85 path) |
 | Reference | <https://github.com/pqdh/pqhd> | <https://ercs.ethereum.org/ERCS/erc-8499> |

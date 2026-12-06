@@ -7,8 +7,37 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **ML-DSA-44 (scheme 200) and ML-DSA-87 (scheme 202).** chainpq now derives,
+  signs, and verifies with all three active PQHD ML-DSA parameter sets, not just
+  ML-DSA-65. `derivation.MLDSA44`/`MLDSA87` join `MLDSA65` and are accepted by
+  `Params.Validate`. No new dependency: the 32-byte `xi` seed and the
+  `crypto/mldsa` API are identical across parameter sets; only the param-set
+  selection and the resulting key/signature sizes change (ML-DSA-44: 1312-byte
+  key, 2420-byte signature; ML-DSA-87: 2592 / 4627).
+- **Scheme-parameterized `signature` API.** New `signature.NewFromSeed(scheme,
+  xi)`, `signature.Verify(scheme, …)`, the scheme-tagged `Key` type, and
+  `(*Key).Scheme()`. The ML-DSA-65 helpers (`NewMLDSA65FromSeed`,
+  `VerifyMLDSA65`, and `MLDSA65Key`, now an alias for `Key`) are retained as
+  thin wrappers, so existing callers and the adapters are unchanged.
+- **Scheme-aware derivation and wallet.** `pqhdv010.DeriveSeed` is the
+  scheme-generic derivation entry point (`DeriveMLDSA65Seed` is retained and
+  delegates to it); `wallet.Create`/`Restore` build a key for the scheme named
+  in their `Params`, and `(*Wallet).Scheme()` reports it.
+- **Vector coverage for all three schemes.** The PQHD vector oracle now runs
+  over `200.json`/`201.json`/`202.json` (9 cases each), asserting both `xi`
+  byte-parity and the full keygen oracle (`sha256(public key)` against the
+  pinned `public_key_sha256`), and the file headers are pinned to the scheme
+  constants. Sign/verify round-trips and the FIPS-encoded sizes are asserted per
+  scheme in the `signature` and `wallet` tests.
+
 ### Changed
 
+- **`signature` key `String()`/`Format` output.** The redacted rendering is now
+  `chainpq.Key(<scheme>, <redacted>)` (e.g. `chainpq.Key(ML-DSA-65,
+  <redacted>)`) instead of `chainpq.MLDSA65Key(<redacted>)`, so the handle names
+  its scheme. It remains fully redacted and leaks no key material.
 - **Supply-chain cleanup: removed the `btcd` BIP-32 dependency.** The PQHD path
   is hardened at every level, so the leaf secp256k1 key is derived in-tree
   (`experimental/pqhdv010/bip32.go`) over the standard-library `crypto/hmac` +

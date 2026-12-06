@@ -291,7 +291,7 @@ func TestRestoreErrors(t *testing.T) {
 		{
 			name:     "unsupported_scheme",
 			mnemonic: altMnemonic,
-			params:   derivation.Params{CoinType: 60, Scheme: derivation.Scheme(200), Account: 0, Index: 0},
+			params:   derivation.Params{CoinType: 60, Scheme: derivation.Scheme(199), Account: 0, Index: 0},
 			wantErr:  chainpq.ErrUnsupportedScheme,
 		},
 		{
@@ -505,5 +505,54 @@ func assertNoSecretHex(t *testing.T, s string, hexSecrets ...string) {
 		if err == nil && len(raw) > 0 && strings.Contains(s, string(raw)) {
 			t.Fatalf("output leaked raw secret bytes (len %d)", len(raw))
 		}
+	}
+}
+
+// TestSchemeRoundTrip exercises the scheme-aware wallet path for all three
+// active ML-DSA schemes: Create derives the right param set, Scheme reports it,
+// the public key has the FIPS-encoded size for that scheme, and a signature
+// verifies (and a tampered message does not).
+func TestSchemeRoundTrip(t *testing.T) {
+	t.Parallel()
+	schemes := []struct {
+		scheme derivation.Scheme
+		pubLen int
+		sigLen int
+	}{
+		{derivation.MLDSA44, 1312, 2420},
+		{derivation.MLDSA65, 1952, 3309},
+		{derivation.MLDSA87, 2592, 4627},
+	}
+	msg := []byte("chainpq wallet scheme round trip")
+	for _, s := range schemes {
+		s := s
+		t.Run(s.scheme.String(), func(t *testing.T) {
+			t.Parallel()
+			w, err := wallet.Create("", derivation.Params{CoinType: 60, Scheme: s.scheme, Account: 0, Index: 0})
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			defer w.Destroy()
+			if w.Scheme() != s.scheme {
+				t.Fatalf("Scheme() = %v, want %v", w.Scheme(), s.scheme)
+			}
+			pub := w.PublicKey()
+			if len(pub) != s.pubLen {
+				t.Fatalf("public key length = %d, want %d", len(pub), s.pubLen)
+			}
+			sig, err := w.Sign(msg, nil)
+			if err != nil {
+				t.Fatalf("Sign: %v", err)
+			}
+			if len(sig) != s.sigLen {
+				t.Fatalf("signature length = %d, want %d", len(sig), s.sigLen)
+			}
+			if err := signature.Verify(s.scheme, pub, msg, sig, nil); err != nil {
+				t.Fatalf("Verify = %v, want nil", err)
+			}
+			if err := signature.Verify(s.scheme, pub, []byte("tampered"), sig, nil); !errors.Is(err, chainpq.ErrVerification) {
+				t.Fatalf("Verify(tampered) = %v, want ErrVerification", err)
+			}
+		})
 	}
 }

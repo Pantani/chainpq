@@ -1,8 +1,9 @@
 // Package wallet is the high-level chainpq entry point. It ties the BIP-39
-// mnemonic layer, the PQHD v0.1.0 derivation, and the ML-DSA-65 signature
-// backend into a single handle: create or restore a wallet, read its public
-// key, sign and verify messages, compare restorations by a public fingerprint,
-// and wipe the secret material when done.
+// mnemonic layer, the PQHD v0.1.0 derivation, and the ML-DSA signature backend
+// into a single handle: create or restore a wallet for any supported scheme
+// (ML-DSA-44/65/87, chosen through the derivation Params), read its public key,
+// sign messages, compare restorations by a public fingerprint, and wipe the
+// secret material when done.
 //
 // # Experimental
 //
@@ -12,7 +13,7 @@
 //
 // # Secret handling
 //
-// A Wallet keeps only the derived ML-DSA-65 key handle, the derived 32-byte xi
+// A Wallet keeps only the derived ML-DSA key handle, the derived 32-byte xi
 // seed (retained solely so Destroy can wipe it), and the non-secret derivation
 // Params. It deliberately does not retain the mnemonic or passphrase: those are
 // immutable Go strings that cannot be wiped, so holding them would only widen
@@ -38,15 +39,15 @@ import (
 // to compare restorations without publishing the whole key.
 const fingerprintBytes = 16
 
-// Wallet is a chainpq ML-DSA-65 wallet. It holds the derived key and secret
-// seed in unexported fields and must be created with Create or Restore; its
-// zero value is not usable. It is safe for concurrent signing (the underlying
-// crypto/mldsa key is), but Destroy must not race with other methods. The
-// Wallet holds secret material, so it is always used through a pointer and must
-// not be copied.
+// Wallet is a chainpq ML-DSA wallet. The scheme is fixed at creation by the
+// derivation Params. It holds the derived key and secret seed in unexported
+// fields and must be created with Create or Restore; its zero value is not
+// usable. It is safe for concurrent signing (the underlying crypto/mldsa key
+// is), but Destroy must not race with other methods. The Wallet holds secret
+// material, so it is always used through a pointer and must not be copied.
 type Wallet struct {
 	params derivation.Params
-	key    *signature.MLDSA65Key
+	key    *signature.Key
 	xi     []byte
 }
 
@@ -74,16 +75,16 @@ func Restore(mnemonic, passphrase string, params derivation.Params) (*Wallet, er
 	return newWallet(mnemonic, passphrase, params)
 }
 
-// newWallet derives xi for the inputs and builds the key, retaining xi for
-// Destroy. DeriveMLDSA65Seed performs all params and mnemonic validation, so
-// the validation lives in exactly one place. On any failure the derived xi is
-// wiped before returning.
+// newWallet derives xi for the inputs and builds the key for the scheme named
+// in params, retaining xi for Destroy. DeriveSeed performs all params and
+// mnemonic validation, so the validation lives in exactly one place. On any
+// failure the derived xi is wiped before returning.
 func newWallet(phrase, passphrase string, params derivation.Params) (*Wallet, error) {
-	xi, err := pqhdv010.DeriveMLDSA65Seed(phrase, passphrase, params)
+	xi, err := pqhdv010.DeriveSeed(phrase, passphrase, params)
 	if err != nil {
 		return nil, err
 	}
-	key, err := signature.NewMLDSA65FromSeed(xi)
+	key, err := signature.NewFromSeed(params.Scheme, xi)
 	if err != nil {
 		wipe(xi)
 		return nil, err
@@ -91,9 +92,16 @@ func newWallet(phrase, passphrase string, params derivation.Params) (*Wallet, er
 	return &Wallet{params: params, key: key, xi: xi}, nil
 }
 
-// PublicKey returns the FIPS-encoded ML-DSA-65 public key (1952 bytes), or nil
-// if the wallet has been destroyed. The public key is not secret and is safe to
-// publish, log, or fingerprint.
+// Scheme reports the ML-DSA scheme this wallet uses, as fixed by its creation
+// Params.
+func (w *Wallet) Scheme() derivation.Scheme {
+	return w.params.Scheme
+}
+
+// PublicKey returns the FIPS-encoded ML-DSA public key for the wallet's scheme
+// (1312, 1952, or 2592 bytes for ML-DSA-44/65/87), or nil if the wallet has
+// been destroyed. The public key is not secret and is safe to publish, log, or
+// fingerprint.
 func (w *Wallet) PublicKey() []byte {
 	if w.key == nil {
 		return nil
@@ -101,8 +109,9 @@ func (w *Wallet) PublicKey() []byte {
 	return w.key.PublicKey()
 }
 
-// Sign returns an ML-DSA-65 signature over message using opts for the signing
-// context; opts may be nil for the empty default context. It returns a wrapped
+// Sign returns an ML-DSA signature over message (for the wallet's scheme) using
+// opts for the signing context; opts may be nil for the empty default context.
+// It returns a wrapped
 // chainpq.ErrWalletDestroyed if the wallet has been destroyed, otherwise a
 // wrapped signing error. No error carries the message or the key.
 func (w *Wallet) Sign(message []byte, opts *signature.Options) ([]byte, error) {

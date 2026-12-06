@@ -2,6 +2,7 @@ package pqhdv010_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -12,14 +13,32 @@ import (
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/experimental/pqhdv010"
+	"github.com/Pantani/chainpq/signature"
 )
 
-// vectorPath is the pinned PQHD v0.1.0 ML-DSA-65 oracle (scheme 201), relative
-// to this package directory.
+// schemeVector pins one PQHD v0.1.0 scheme to its official vector file (relative
+// to this package directory) and the expected header fields. All three active
+// ML-DSA schemes are exercised so a silent re-pin or a scheme/name drift fails
+// the suite.
+type schemeVector struct {
+	scheme derivation.Scheme
+	file   string
+	index  int    // registry index declared in the file header
+	name   string // registry name declared in the file header
+}
+
+var schemeVectors = []schemeVector{
+	{derivation.MLDSA44, "../../testdata/pqhd-v0.1.0/200.json", 200, "ML-DSA-44"},
+	{derivation.MLDSA65, "../../testdata/pqhd-v0.1.0/201.json", 201, "ML-DSA-65"},
+	{derivation.MLDSA87, "../../testdata/pqhd-v0.1.0/202.json", 202, "ML-DSA-87"},
+}
+
+// vectorPath is the pinned ML-DSA-65 oracle, kept for the determinism and
+// rejection tests below that are intentionally scheme-agnostic in mechanism.
 const vectorPath = "../../testdata/pqhd-v0.1.0/201.json"
 
-// wantCases is the exact number of official cases in 201.json (3 passphrases ×
-// 3 scopes). A changed count means the vectors moved; the suite must be re-pinned.
+// wantCases is the exact number of official cases per file (3 passphrases × 3
+// scopes). A changed count means the vectors moved; the suite must be re-pinned.
 const wantCases = 9
 
 type vectorCase struct {
@@ -44,9 +63,9 @@ type vectorFile struct {
 	Cases  []vectorCase `json:"cases"`
 }
 
-func loadVectors(t *testing.T) vectorFile {
+func loadVectorsFrom(t *testing.T, path string) vectorFile {
 	t.Helper()
-	raw, err := os.ReadFile(vectorPath)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read vectors: %v", err)
 	}
@@ -55,6 +74,11 @@ func loadVectors(t *testing.T) vectorFile {
 		t.Fatalf("decode vectors: %v", err)
 	}
 	return vf
+}
+
+func loadVectors(t *testing.T) vectorFile {
+	t.Helper()
+	return loadVectorsFrom(t, vectorPath)
 }
 
 func decodeHex(t *testing.T, s string) []byte {
@@ -66,10 +90,10 @@ func decodeHex(t *testing.T, s string) []byte {
 	return b
 }
 
-func paramsFor(c vectorCase) derivation.Params {
+func paramsFor(c vectorCase, scheme derivation.Scheme) derivation.Params {
 	return derivation.Params{
 		CoinType: c.CoinType,
-		Scheme:   derivation.MLDSA65,
+		Scheme:   scheme,
 		Account:  c.Account,
 		Index:    c.Index,
 	}
@@ -83,29 +107,56 @@ func caseName(c vectorCase) string {
 	return c.Path + "/" + pass
 }
 
-// TestVectorXi is the oracle: every official case must derive its pinned 32-byte
-// xi byte-for-byte through the public DeriveMLDSA65Seed API. 9/9 must pass.
+// TestVectorXi is the oracle for all three active schemes: every official case
+// must derive its pinned 32-byte xi byte-for-byte through the public DeriveSeed
+// API. 9/9 must pass per scheme (27 cases in all).
 func TestVectorXi(t *testing.T) {
-	vf := loadVectors(t)
-	if got := len(vf.Cases); got != wantCases {
-		t.Fatalf("vector count = %d, want %d (vectors moved; re-pin)", got, wantCases)
-	}
-	for _, c := range vf.Cases {
-		c := c
-		t.Run(caseName(c), func(t *testing.T) {
+	for _, sv := range schemeVectors {
+		sv := sv
+		t.Run(sv.scheme.String(), func(t *testing.T) {
 			t.Parallel()
-			want := decodeHex(t, c.Inputs.Xi)
-			got, err := pqhdv010.DeriveMLDSA65Seed(c.Mnemonic, c.Passphrase, paramsFor(c))
-			if err != nil {
-				t.Fatalf("DeriveMLDSA65Seed: %v", err)
+			vf := loadVectorsFrom(t, sv.file)
+			if vf.Scheme != sv.index {
+				t.Fatalf("file scheme = %d, want %d (vectors moved; re-pin)", vf.Scheme, sv.index)
 			}
-			if len(got) != 32 {
-				t.Fatalf("xi length = %d, want 32", len(got))
+			if vf.Name != sv.name {
+				t.Fatalf("file name = %q, want %q (re-pin)", vf.Name, sv.name)
 			}
-			if !bytes.Equal(got, want) {
-				// On mismatch, localize: the diverged field is inputs.xi (the
-				// final layer). Expected/got shown only because this is a FAIL.
-				t.Fatalf("xi mismatch at %s: got %x want %x", c.Path, got, want)
+			if sv.scheme.String() != sv.name {
+				t.Fatalf("Scheme(%d).String() = %q, want %q", uint32(sv.scheme), sv.scheme.String(), sv.name)
+			}
+			if got := len(vf.Cases); got != wantCases {
+				t.Fatalf("vector count = %d, want %d (vectors moved; re-pin)", got, wantCases)
+			}
+			for _, c := range vf.Cases {
+				c := c
+				t.Run(caseName(c), func(t *testing.T) {
+					t.Parallel()
+					want := decodeHex(t, c.Inputs.Xi)
+					got, err := pqhdv010.DeriveSeed(c.Mnemonic, c.Passphrase, paramsFor(c, sv.scheme))
+					if err != nil {
+						t.Fatalf("DeriveSeed: %v", err)
+					}
+					if len(got) != 32 {
+						t.Fatalf("xi length = %d, want 32", len(got))
+					}
+					if !bytes.Equal(got, want) {
+						// On mismatch, localize: the diverged field is inputs.xi
+						// (the final layer). Shown only because this is a FAIL.
+						t.Fatalf("xi mismatch at %s: got %x want %x", c.Path, got, want)
+					}
+					// Close the full oracle: xi -> keygen -> sha256(public key)
+					// must match the pinned public_key_sha256, so the derivation
+					// package self-verifies keygen against the vector too.
+					key, err := signature.NewFromSeed(sv.scheme, got)
+					if err != nil {
+						t.Fatalf("NewFromSeed: %v", err)
+					}
+					sum := sha256.Sum256(key.PublicKey())
+					if gotHex := hex.EncodeToString(sum[:]); gotHex != c.PublicKeySHA256 {
+						t.Fatalf("public_key_sha256 at %s: got %s want %s", c.Path, gotHex, c.PublicKeySHA256)
+					}
+				})
 			}
 		})
 	}
@@ -164,8 +215,9 @@ func TestRejectsBadParams(t *testing.T) {
 		params derivation.Params
 		want   error
 	}{
-		{"scheme-200", derivation.Params{Scheme: derivation.Scheme(200)}, chainpq.ErrUnsupportedScheme},
-		{"scheme-202", derivation.Params{Scheme: derivation.Scheme(202)}, chainpq.ErrUnsupportedScheme},
+		{"scheme-199", derivation.Params{Scheme: derivation.Scheme(199)}, chainpq.ErrUnsupportedScheme},
+		{"scheme-203", derivation.Params{Scheme: derivation.Scheme(203)}, chainpq.ErrUnsupportedScheme},
+		{"scheme-slhdsa-300", derivation.Params{Scheme: derivation.Scheme(300)}, chainpq.ErrUnsupportedScheme},
 		{"coin-over", derivation.Params{Scheme: derivation.MLDSA65, CoinType: over}, chainpq.ErrInvalidIndex},
 		{"account-over", derivation.Params{Scheme: derivation.MLDSA65, Account: over}, chainpq.ErrInvalidIndex},
 		{"index-over", derivation.Params{Scheme: derivation.MLDSA65, Index: over}, chainpq.ErrInvalidIndex},

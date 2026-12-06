@@ -1,4 +1,5 @@
-// Package pqhdv010 implements the PQHD v0.1.0 key derivation for ML-DSA-65.
+// Package pqhdv010 implements the PQHD v0.1.0 key derivation for the ML-DSA
+// schemes (ML-DSA-44, ML-DSA-65, and ML-DSA-87).
 //
 // # Experimental
 //
@@ -9,16 +10,19 @@
 //
 // # Procedure
 //
-// DeriveMLDSA65Seed reproduces docs/DERIVATION.md exactly:
+// DeriveSeed reproduces docs/DERIVATION.md exactly for the scheme named in
+// params (the only per-scheme difference is the registry index at the scheme
+// level of the path; the KDF output is a 32-byte xi for all three):
 //
 //  1. Require a valid BIP-39 mnemonic of exactly 24 words.
 //  2. Derive the 64-byte BIP-39 seed (PBKDF2-HMAC-SHA512, 2048 iters).
 //  3. Derive the secp256k1 private key k at the hardened BIP-32 path
-//     m/83696968'/505153'/<coin_type>'/201'/<account>'/<index>'. The path is
-//     hardened at every level, so derivation is HMAC-SHA512 plus one scalar
-//     addition mod the group order; that scalar math is delegated to the
-//     reviewed decred secp256k1 library and no curve point math is performed
-//     (see bip32.go and docs/DEPENDENCIES.md).
+//     m/83696968'/505153'/<coin_type>'/<scheme>'/<account>'/<index>', where
+//     <scheme> is the registry index (200, 201, or 202). The path is hardened
+//     at every level, so derivation is HMAC-SHA512 plus one scalar addition mod
+//     the group order; that scalar math is delegated to the reviewed decred
+//     secp256k1 library and no curve point math is performed (see bip32.go and
+//     docs/DEPENDENCIES.md).
 //  4. BIP-85 entropy = HMAC-SHA512(key="bip-entropy-from-k", message=k).
 //  5. output = SHAKE256(entropy)[0:32]; xi = output (exactly 32 bytes).
 //
@@ -49,19 +53,22 @@ import (
 )
 
 const (
-	// xiLen is the ML-DSA-65 registry output: a 32-byte xi.
+	// xiLen is the ML-DSA registry output for every supported scheme: a
+	// 32-byte xi.
 	xiLen = 32
 	// wordCount is the exact BIP-39 mnemonic length PQHD requires.
 	wordCount = 24
 )
 
-// DeriveMLDSA65Seed derives the 32-byte ML-DSA-65 xi for phrase, passphrase,
-// and params under PQHD v0.1.0. phrase must be a valid 24-word BIP-39 mnemonic
-// and params must satisfy derivation.Params.Validate; otherwise it returns a
-// wrapped chainpq.ErrInvalidMnemonic, chainpq.ErrUnsupportedScheme, or
+// DeriveSeed derives the 32-byte ML-DSA xi for phrase, passphrase, and params
+// under PQHD v0.1.0. The scheme in params selects the registry index at the
+// scheme level of the path (ML-DSA-44/65/87); the xi is 32 bytes for all three.
+// phrase must be a valid 24-word BIP-39 mnemonic and params must satisfy
+// derivation.Params.Validate; otherwise it returns a wrapped
+// chainpq.ErrInvalidMnemonic, chainpq.ErrUnsupportedScheme, or
 // chainpq.ErrInvalidIndex. The same inputs always yield the same xi. No error
 // value and no log carries any secret; the returned slice is secret material.
-func DeriveMLDSA65Seed(phrase, passphrase string, params derivation.Params) ([]byte, error) {
+func DeriveSeed(phrase, passphrase string, params derivation.Params) ([]byte, error) {
 	if err := params.Validate(); err != nil {
 		return nil, err
 	}
@@ -75,6 +82,14 @@ func DeriveMLDSA65Seed(phrase, passphrase string, params derivation.Params) ([]b
 	}
 	defer wipe(seed)
 	return deriveXi(seed, params)
+}
+
+// DeriveMLDSA65Seed derives the xi for the scheme named in params and is a
+// wrapper over DeriveSeed retained for backward compatibility. Despite the
+// name it honors params.Scheme, so callers already select the scheme through
+// params; new code should call DeriveSeed.
+func DeriveMLDSA65Seed(phrase, passphrase string, params derivation.Params) ([]byte, error) {
+	return DeriveSeed(phrase, passphrase, params)
 }
 
 // canonicalPhrase NFKD-normalizes phrase, splits it on any whitespace, and
