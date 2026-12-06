@@ -20,7 +20,7 @@ go get github.com/Pantani/chainpq
 
 | Requirement | Detail |
 |-------------|--------|
-| Go | **1.27+** — ML-DSA lives in the standard library `crypto/mldsa` from Go 1.27 |
+| Go | **1.27+** — ML-DSA lives in the standard library `crypto/mldsa` (in the stdlib since Go 1.26; chainpq's 1.27+ floor is a conservative minimum) |
 | Backend | `crypto/mldsa` must ship with the toolchain; if it is absent at compile time the build fails. Where the package is present but unavailable at runtime (for example a FIPS 140-3 build that disables it), chainpq returns `chainpq.ErrMLDSAUnavailable` rather than falling back to another implementation. Callers can branch on that only with `errors.Is` at runtime |
 | Tested on | Go 1.27.4, darwin/arm64 — see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
 

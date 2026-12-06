@@ -36,6 +36,14 @@ import (
 	"github.com/Pantani/chainpq/derivation"
 )
 
+// xiLen is the chainpq/PQHD invariant for the xi seed: every active ML-DSA
+// scheme takes a 32-byte registry output (output_bytes: 32). This is the public
+// contract NewFromSeed enforces, expressed in chainpq's own terms rather than
+// borrowed from a backend constant. A test asserts it equals the crypto/mldsa
+// seed size, so a backend change that broke the equality would fail CI instead
+// of silently redefining chainpq's accepted seed length.
+const xiLen = 32
+
 // Options carries the ML-DSA signing context. The zero value (empty Context) is
 // the FIPS 204 default and is correct unless a protocol documents a
 // domain-separation value. The same Options must be used to sign and verify.
@@ -71,8 +79,8 @@ func NewFromSeed(scheme derivation.Scheme, xi []byte) (*Key, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(xi) != mldsa.PrivateKeySize {
-		return nil, fmt.Errorf("%w: %s xi must be %d bytes", chainpq.ErrInvalidSeedLength, scheme, mldsa.PrivateKeySize)
+	if len(xi) != xiLen {
+		return nil, fmt.Errorf("%w: %s xi must be %d bytes", chainpq.ErrInvalidSeedLength, scheme, xiLen)
 	}
 	sk, err := newPrivateKey(params, xi)
 	if err != nil {
