@@ -68,6 +68,15 @@ on the PQHD draft stabilizing.
   capability, not a change to the signing path.
 - **Multisig / aggregation.** Out of scope for the alpha; a candidate once the
   single-key derivation and scheme set are stable.
+- **Ethereum post-quantum (tracking only).** The Ethereum account-abstraction
+  proposals — EIP-8051 (ML-DSA precompile) and EIP-8164 (ML-DSA-44 via
+  EIP-7702) — are both Draft and target ML-DSA-44 with their own key encoding
+  (EIP-8051 takes an expanded ~20 KB key, not the FIPS 204 encoding chainpq
+  emits). The `adapters/ethereum` prototype therefore stays on ML-DSA-65 and
+  these EIPs are tracked, not implemented: the adapter is not re-pointed at
+  ML-DSA-44 until an EIP reaches Review/Last Call and its key encoding is
+  stable. Building a conversion against a Draft precompile is deliberately
+  deferred.
 
 ## Hard gate before any real use
 
