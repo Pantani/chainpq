@@ -1,0 +1,47 @@
+# golangci-lint v2 configuration for chainpq.
+# Mirrors scripts/gates.sh: complexity budget cyclo <=6 / cognit
+# <=8 (so flag at 7 / 9), plus the security- and correctness-focused linters a
+# crypto library needs. Do not silence a complexity finding with //nolint —
+# extract a helper instead.
+version: "2"
+
+linters:
+  # "standard" already enables errcheck, govet, ineffassign, staticcheck and
+  # unused; we add the rest explicitly (duplicates are harmless).
+  default: standard
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - revive
+    - gocyclo
+    - gocognit
+    - gosec
+    - misspell
+    - unconvert
+    - unparam
+    - bodyclose
+    - prealloc
+
+  settings:
+    gocyclo:
+      # Flags functions with cyclomatic complexity >= 7, i.e. the budget is <= 6.
+      min-complexity: 7
+    gocognit:
+      # Flags functions with cognitive complexity >= 9, i.e. the budget is <= 8.
+      min-complexity: 9
+
+  exclusions:
+    rules:
+      # Test helpers legitimately use weak randomness and higher complexity for
+      # table setup; keep the complexity and gosec gates strict on library code.
+      - path: '(.+)_test\.go'
+        linters:
+          - gocyclo
+          - gocognit
+          - gosec
+      # Example programs are illustrative; do not hold them to unparam/prealloc.
+      - path: 'examples/'
+        linters:
+          - unparam
+          - prealloc

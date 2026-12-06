@@ -1,0 +1,16 @@
+# Go build and test artifacts
+*.test
+*.prof
+
+# Coverage output
+cover.out
+
+# Local secrets: never commit real keys, seeds, or phrases
+*.key
+*.pem
+.env
+.env.*
+secrets.*
+
+# macOS
+.DS_Store
