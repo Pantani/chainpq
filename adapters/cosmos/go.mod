@@ -2,6 +2,8 @@ module github.com/Pantani/chainpq/adapters/cosmos
 
 go 1.27
 
+// In-repo development only. Consumers outside this repository must add their
+// own replace directive for github.com/Pantani/chainpq (see docs/COMPATIBILITY.md).
 replace github.com/Pantani/chainpq => ../..
 
 require (

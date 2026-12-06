@@ -33,9 +33,11 @@
 //
 // # Gas
 //
-// EstimateCalldataGas reports a CALLDATA-ONLY lower bound for carrying the
-// 1952-byte public key and 3309-byte signature as transaction input. It
-// deliberately EXCLUDES the cost of the (nonexistent) on-chain ML-DSA
+// EstimateCalldataGas reports a CALLDATA-ONLY upper bound for carrying the
+// 1952-byte public key and 3309-byte signature as transaction input. Under
+// EIP-2028 a nonzero calldata byte costs 16 gas and a zero byte costs 4; the
+// estimate charges 16 for every byte, since byte values are unknown from lengths
+// alone. It deliberately EXCLUDES the cost of the (nonexistent) on-chain ML-DSA
 // verification opcode/precompile, so it is NOT a real total gas figure. It is an
 // illustration of why ML-DSA signatures are expensive to carry on-chain.
 //
@@ -163,11 +165,12 @@ func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	return signature.VerifyMLDSA65(pubKey, Digest(op), sig, nil)
 }
 
-// EstimateCalldataGas returns a CALLDATA-ONLY lower-bound gas estimate for
+// EstimateCalldataGas returns a CALLDATA-ONLY upper-bound gas estimate for
 // carrying a pubKeyLen-byte public key and a sigLen-byte signature as Ethereum
-// transaction input, charging the EIP-2028 nonzero-byte rate (16 gas) for every
-// byte as a conservative upper bound (zero bytes would cost 4, but byte values
-// are unknown from lengths alone).
+// transaction input. Per EIP-2028 each nonzero calldata byte costs 16 gas and
+// each zero byte costs 4; the estimate charges the 16-gas nonzero rate for every
+// byte, which bounds the calldata cost from above because byte values are
+// unknown from lengths alone.
 //
 // This EXCLUDES the cost of the (nonexistent) on-chain ML-DSA verification
 // opcode/precompile and all other execution cost. It is NOT a real total gas

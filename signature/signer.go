@@ -90,6 +90,12 @@ func (k *MLDSA65Key) String() string {
 	return "chainpq.MLDSA65Key(<redacted>)"
 }
 
+// Format writes the same redacted description as String for every verb, so
+// %#v and %d cannot expose the private key through reflection.
+func (k *MLDSA65Key) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprint(f, k.String())
+}
+
 // VerifyMLDSA65 verifies signature over message under the FIPS-encoded
 // publicKey, using opts for the signing context. opts may be nil for the empty
 // default context and must match the context used to sign. It returns nil on

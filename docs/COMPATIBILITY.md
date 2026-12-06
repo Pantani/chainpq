@@ -62,6 +62,11 @@ The adapter lives in the **separate** Go module `adapters/cosmos`
 dependency stays out of the core chainpq `go.mod`. The core module's `go.mod` is
 unchanged by Fase 7.
 
+**Consuming the adapter.** The module is not published and `adapters/cosmos`
+uses a local `replace github.com/Pantani/chainpq => ../..`. A consumer outside
+this repository must add its own `replace` directive pointing at a checkout of
+chainpq, or wait for a published version.
+
 **Pinned versions tested (darwin/arm64, go1.27.4):**
 
 | Item | Pinned | Notes |

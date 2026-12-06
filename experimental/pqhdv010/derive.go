@@ -40,6 +40,7 @@ import (
 
 	"github.com/btcsuite/btcd/btcutil/hdkeychain"
 	"github.com/btcsuite/btcd/chaincfg"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/derivation"
@@ -63,15 +64,23 @@ func DeriveMLDSA65Seed(phrase, passphrase string, params derivation.Params) ([]b
 	if err := params.Validate(); err != nil {
 		return nil, err
 	}
-	if err := validatePhrase(phrase); err != nil {
+	canonical := canonicalPhrase(phrase)
+	if err := validatePhrase(canonical); err != nil {
 		return nil, err
 	}
-	seed, err := mnemonic.ToSeed(phrase, passphrase)
+	seed, err := mnemonic.ToSeed(canonical, passphrase)
 	if err != nil {
 		return nil, fmt.Errorf("chainpq: bip39 seed: %w", err)
 	}
 	defer wipe(seed)
 	return deriveXi(seed, params)
+}
+
+// canonicalPhrase NFKD-normalizes phrase, splits it on any whitespace, and
+// rejoins the words with single spaces. Leading, trailing, repeated, and tab or
+// newline separators therefore yield the same xi. The passphrase is not touched.
+func canonicalPhrase(phrase string) string {
+	return strings.Join(strings.Fields(norm.NFKD.String(phrase)), " ")
 }
 
 // validatePhrase enforces the exactly-24-word rule and full BIP-39 validation

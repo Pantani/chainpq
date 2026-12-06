@@ -416,6 +416,17 @@ func TestStringRedacted(t *testing.T) {
 		assertNoSecretHex(t, out, base.Seed, base.Inputs.Xi)
 	}
 
+	// Verbs that bypass Stringer (reflection-based) must be redacted too, via
+	// the Formatter implementation.
+	for _, verb := range []string{"%#v", "%d", "%x", "%q"} {
+		out := fmt.Sprintf(verb, w)
+		if out != want {
+			t.Fatalf("Sprintf(%q) = %q, want redacted %q", verb, out, want)
+		}
+		assertNoSecret(t, out, base.Mnemonic, base.Passphrase)
+		assertNoSecretHex(t, out, base.Seed, base.Inputs.Xi)
+	}
+
 	// After Destroy the fingerprint is empty, and the redaction still holds.
 	w.Destroy()
 	if got := w.String(); got != "chainpq.Wallet(fingerprint=)" {

@@ -39,7 +39,7 @@ func benchKey(b *testing.B) *signature.MLDSA65Key {
 func BenchmarkNewMLDSA65FromSeed(b *testing.B) {
 	xi := benchXi(b)
 	b.ReportAllocs()
-	for range b.N {
+	for b.Loop() {
 		if _, err := signature.NewMLDSA65FromSeed(xi); err != nil {
 			b.Fatal(err)
 		}
@@ -50,7 +50,7 @@ func BenchmarkNewMLDSA65FromSeed(b *testing.B) {
 func BenchmarkSign(b *testing.B) {
 	key := benchKey(b)
 	b.ReportAllocs()
-	for range b.N {
+	for b.Loop() {
 		if _, err := key.Sign(benchMessage, nil); err != nil {
 			b.Fatal(err)
 		}
@@ -66,7 +66,7 @@ func BenchmarkVerifyMLDSA65(b *testing.B) {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
-	for range b.N {
+	for b.Loop() {
 		if err := signature.VerifyMLDSA65(pub, benchMessage, sig, nil); err != nil {
 			b.Fatal(err)
 		}

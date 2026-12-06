@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -353,6 +354,13 @@ func TestStringRedacted(t *testing.T) {
 	for name, secret := range leaks {
 		if bytes.Contains([]byte(got), secret) {
 			t.Fatalf("String() leaks %s", name)
+		}
+	}
+	// Reflection-based verbs must produce the same redacted form.
+	for _, verb := range []string{"%#v", "%d", "%x", "%+v"} {
+		out := fmt.Sprintf(verb, key)
+		if out != want {
+			t.Fatalf("Sprintf(%q) = %q, want redacted %q", verb, out, want)
 		}
 	}
 }

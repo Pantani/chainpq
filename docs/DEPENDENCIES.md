@@ -45,8 +45,8 @@ for an alternative backend.
 
 | Dependency | Version | License | Why it is used |
 |------------|---------|---------|----------------|
-| `github.com/cosmos/cosmos-sdk` | v0.55.2 | Apache-2.0 | Produces the canonical Cosmos sign-bytes the adapter signs with ML-DSA-65, so signatures match what the SDK verifies. |
-| `github.com/Pantani/chainpq` | (local `replace`) | — | The core library, wired in via a local `replace` directive. |
+| `github.com/cosmos/cosmos-sdk` | v0.55.2 | Apache-2.0 | Supplies the ML-DSA-65 key types (`crypto/keys/mldsa65`) and cross-verifies signatures in both directions. It does not produce canonical sign-bytes: callers supply the protocol sign-bytes. |
+| `github.com/Pantani/chainpq` | (local `replace`) | — | The core library, wired in via a local `replace` directive. The module is not published, so consumers outside this repository add their own `replace`. |
 
 The Cosmos SDK drags in a large transitive graph (cometbft, cosmos-db, pebble,
 gogoproto, circl, and more). These are the SDK's own dependencies and carry

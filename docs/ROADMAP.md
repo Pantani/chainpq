@@ -26,8 +26,8 @@ against the pinned official vectors:
 - **ML-DSA-65 signatures** (`signature`): FIPS 204 signing/verification over the
   standard-library `crypto/mldsa` backend (Go 1.27+), wrapped behind a small,
   stable API. No cryptographic primitive is hand-rolled.
-- **High-level wallet** (`wallet`): `Create` / `Restore` / `Sign` / `Verify` /
-  `Fingerprint` / `Destroy`, deterministic restoration, public fingerprint from
+- **High-level wallet** (`wallet`): `Create` / `Restore` / `Sign` /
+  `Fingerprint` / `Destroy` (verification is `signature.VerifyMLDSA65`), deterministic restoration, public fingerprint from
   the public key only, and best-effort secret wiping.
 - **Blockchain adapters** (prototype, isolated submodules): a Cosmos SDK v0.55
   ML-DSA-65 compatibility adapter and an Ethereum smart-account prototype

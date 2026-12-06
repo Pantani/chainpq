@@ -79,6 +79,28 @@ func baseOp() ethereum.Operation {
 	}
 }
 
+// goldenBaseDigest is the EIP-712-style digest of baseOp, computed outside this
+// package from the documented type strings alone:
+//
+//	domainTypeHash = keccak256("EIP712Domain(uint256 chainId,address verifyingContract)")
+//	opTypeHash     = keccak256("Operation(address sender,uint256 nonce,bytes32 callDataHash)")
+//	domainSep      = keccak256(domainTypeHash || chainId || verifyingContract)
+//	structHash     = keccak256(opTypeHash || sender || nonce || callDataHash)
+//	digest         = keccak256(0x1901 || domainSep || structHash)
+//
+// Each uint256/address value is a 32-byte ABI word. It is a fixed constant, so
+// it does not depend on the implementation under test.
+const goldenBaseDigest = "fe8ea27cb71f3620570578b28798fd9c56d282eba5a5b27bf7d77d3d39de9f85"
+
+// TestDigestGoldenVector pins Digest(baseOp) to the independently computed value.
+func TestDigestGoldenVector(t *testing.T) {
+	t.Parallel()
+	got := hex.EncodeToString(ethereum.Digest(baseOp()))
+	if got != goldenBaseDigest {
+		t.Fatalf("Digest(baseOp) = %s, want %s", got, goldenBaseDigest)
+	}
+}
+
 // --- 1. Digest determinism -------------------------------------------------
 
 func TestDigestDeterministic(t *testing.T) {

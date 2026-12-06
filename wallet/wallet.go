@@ -132,6 +132,13 @@ func (w *Wallet) String() string {
 	return fmt.Sprintf("chainpq.Wallet(fingerprint=%s)", w.Fingerprint())
 }
 
+// Format writes the same redacted description as String for every verb,
+// including %#v and %d, so reflection-based formatting never reaches the
+// unexported xi or key fields.
+func (w *Wallet) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprint(f, w.String())
+}
+
 // Destroy wipes the wallet's retained secret material best-effort and makes
 // further signing fail with chainpq.ErrWalletDestroyed. It zeroes the retained
 // xi buffer and drops the key reference; it is safe to call more than once.

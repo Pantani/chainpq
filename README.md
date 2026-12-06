@@ -21,12 +21,13 @@ go get github.com/Pantani/chainpq
 | Requirement | Detail |
 |-------------|--------|
 | Go | **1.27+** — ML-DSA lives in the standard library `crypto/mldsa` from Go 1.27 |
-| Backend | `crypto/mldsa` must be available on the toolchain. Under a FIPS 140-3 Go module build where it is absent, chainpq returns `chainpq.ErrMLDSAUnavailable` rather than falling back to another implementation |
+| Backend | `crypto/mldsa` must ship with the toolchain; if it is absent at compile time the build fails. Where the package is present but unavailable at runtime (for example a FIPS 140-3 build that disables it), chainpq returns `chainpq.ErrMLDSAUnavailable` rather than falling back to another implementation. Callers can branch on that only with `errors.Is` at runtime |
 | Tested on | Go 1.27.4, darwin/arm64 — see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
 
 chainpq does not roll its own cryptography: ML-DSA-65 is `crypto/mldsa`, BIP-32
-secp256k1 derivation uses `github.com/btcsuite/btcd`, and the KDF uses stdlib /
-`golang.org/x/crypto` PBKDF2 / HMAC / SHAKE256.
+secp256k1 derivation uses `github.com/btcsuite/btcd`, and BIP-39 seed derivation
+and PQHD expansion use the standard library `crypto/pbkdf2`, `crypto/hmac`, and
+`crypto/sha3`.
 
 ## API overview
 
@@ -104,8 +105,10 @@ code — never the code alone.
   not FIPS-certified.
 - **No native blockchain interop.** chainpq does **not** make Bitcoin, Ethereum,
   Cosmos, or CometBFT natively accept the ML-DSA-65 keys it generates. A standard
-  Ethereum EOA (secp256k1/ECDSA) cannot verify these signatures. Cosmos SDK and
-  Ethereum adapters are future, not-yet-tested work (see
+  Ethereum EOA (secp256k1/ECDSA) cannot verify these signatures. The Cosmos
+  adapter is tested for ML-DSA-65 signature and key-format interoperability with
+  cosmos-sdk v0.55.2, not for derivation or account parity. The Ethereum adapter
+  is a Go-only prototype; nothing is verified on-chain (see
   [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)).
 - **PQHD is not ERC-8499.** They are separate specifications with different
   derivations and are not interoperable. See
