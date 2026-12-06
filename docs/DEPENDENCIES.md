@@ -22,11 +22,14 @@ only the small core set below.
 | `golang.org/x/text` | v0.44.0 | BSD-3-Clause | NFKD normalization of the BIP-39 mnemonic and passphrase (`unicode/norm`), required for spec-correct seed derivation. |
 | `github.com/decred/dcrd/dcrec/secp256k1/v4` | v4.4.1 | ISC | Constant-time secp256k1 scalar arithmetic (`ModNScalar`) for the hardened BIP-32 leaf derivation. The PQHD path is hardened at every level, so chainpq derives it in-tree over the standard-library `crypto/hmac` + `crypto/sha512` (`experimental/pqhdv010/bip32.go`) and delegates only the scalar addition modulo the group order to this reviewed, dependency-light library; **no curve/field point math is performed and none is hand-rolled**. This replaced `btcsuite/btcd` + `btcutil/hdkeychain` (see the govulncheck note below). |
 
-The root module has **no indirect dependencies**: `go.sum` lists only the two
-direct modules above. `decred secp256k1/v4`'s sole `require`
-(`decred/dcrd/crypto/blake256`, ISC) backs Schnorr/ECDSA signing, which chainpq
-does not import, so Go module-graph pruning drops it entirely — it is not in the
-build list and not in `go.sum`.
+The root module adds **no indirect requirements of its own**: `go.mod` lists
+only the two direct modules above with no `// indirect` entries, and root
+`go.sum` records hashes only for those two — chainpq compiles no package outside
+them. `decred secp256k1/v4` does declare one requirement of its own,
+`github.com/decred/dcrd/crypto/blake256` v1.1.0 (ISC), so that module stays in
+the build list (`go list -m all`); but it backs Schnorr/ECDSA signing, which
+chainpq never imports, so no package from it is built and it carries no entry in
+root `go.sum`.
 
 **Standard library (no dependency added):** ML-DSA-65 comes from `crypto/mldsa`
 (Go 1.27+); PBKDF2/SHA/SHAKE/HMAC/entropy come from `crypto/pbkdf2`,

@@ -38,8 +38,8 @@ against the pinned official vectors:
 - **Minimal derivation dependency surface**: the hardened PQHD path is derived
   in-tree over the standard library plus the reviewed `decred secp256k1`
   scalar library, with no `btcd`/`btcutil` and no hand-rolled curve math. The
-  root module has zero indirect dependencies and **0** `govulncheck` entries
-  (down from 26; see [DEPENDENCIES.md](DEPENDENCIES.md)).
+  root module's `go.mod` has no indirect requirements and **0** `govulncheck`
+  entries (down from 26; see [DEPENDENCIES.md](DEPENDENCIES.md)).
 
 ## Near-term (candidates, not commitments)
 

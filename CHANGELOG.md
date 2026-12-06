@@ -24,7 +24,8 @@ All notable changes to chainpq are recorded here. The format follows
 - **`govulncheck` root module: 26 → 0.** All 26 non-reachable advisories lived
   in a single stale transitive module, `golang.org/x/crypto@v0.0.0-20200622213623`
   (June 2020), that `btcd/btcutil` dragged into the graph. Removing btcd drops it
-  entirely; the root module now has **zero indirect dependencies**. The Cosmos
+  entirely; the root module's `go.mod` now has **no indirect requirements** and
+  root `go.sum` records only the two direct modules. The Cosmos
   adapter's 3 non-reachable advisories are unchanged (confined to the
   `cosmos-sdk` graph). See [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
