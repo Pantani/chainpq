@@ -48,7 +48,9 @@ the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
 (implemented — see the section below), **not** a protocol change. Solana is a
 Go-only verifier-program prototype (implemented — see the section below),
 Substrate / Polkadot is a Go-only signed-extrinsic prototype (implemented — see
-the section below), and Aptos is a Go-only Move-verifier-module prototype
+the section below), Aptos is a Go-only Move-verifier-module prototype
+(implemented — see the section below), and Bitcoin is a **purely illustrative**
+Go-only prototype
 (implemented — see the section below), likewise **not** protocol changes.
 chainpq does not make any of these chains natively accept its ML-DSA-65 keys.
 
@@ -58,6 +60,7 @@ chainpq does not make any of these chains natively accept its ML-DSA-65 keys.
 | CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity (Fase 7) | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
 | Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
+| Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (a hypothetical `OP_CHECKMLDSA`) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
 | Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
 
@@ -564,3 +567,133 @@ demonstrate domain separation for the prototype.
 vulnerabilities**. Its only dependency is the core chainpq module (via the local
 `replace`); it adds no third-party code (`crypto/sha3` is in the Go standard
 library).
+
+## Bitcoin (prototype)
+
+> **This is a PURELY ILLUSTRATIVE prototype, verified in Go only. Bitcoin has NO
+> way to verify an ML-DSA signature today, so the output of this adapter CANNOT
+> be spent on any Bitcoin network. It is NOT a Bitcoin protocol change and NOT an
+> on-chain measurement.** Read every caveat below before citing anything from
+> this section.
+
+The adapter lives in the **separate** Go module `adapters/bitcoin`
+(`github.com/Pantani/chainpq/adapters/bitcoin`). It depends only on the Go
+standard library (`crypto/sha256`) and chainpq's own `signature` package — it
+pulls in **no** Bitcoin library and adds **no** third-party dependency, exactly
+as the Solana adapter does. The core chainpq `go.mod` is **unchanged** by this
+adapter.
+
+**Consuming the adapter.** The module is not published and uses a local
+`replace github.com/Pantani/chainpq => ../..`. A consumer outside this
+repository must add its own `replace` directive pointing at a checkout of
+chainpq, or wait for a published version.
+
+### What it does
+
+It signs and verifies an ML-DSA-65 (FIPS 204) signature over a domain-separated
+32-byte digest built from a minimal spend-authorization `Operation`:
+
+| Field | Type | Role |
+|-------|------|------|
+| `NetworkMagic` | `[4]byte` | **domain** — binds to a network (e.g. mainnet `f9 be b4 d9`) |
+| `PrevTxID` | `[32]byte` | the outpoint txid being spent (opaque, internal byte order) |
+| `PrevVout` | `uint32` | the outpoint index within `PrevTxID` |
+| `ScriptHash` | `[32]byte` | opaque stand-in for the authorized output script |
+| `Amount` | `uint64` | value of the spent output, in satoshis |
+| `Sequence` | `uint32` | input `nSequence` |
+| `LockTime` | `uint32` | transaction `nLockTime` |
+
+`VerifyOperation` simulates what a hypothetical on-chain verifier **would**
+check: recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
+**entirely in Go**.
+
+### Exact digest encoding (PROTOTYPE — not a real sighash)
+
+The one piece borrowed faithfully from Bitcoin is the **BIP-340 tagged-hash
+construction** used throughout Taproot:
+
+```
+tagged(tag, m) = sha256( sha256(tag) || sha256(tag) || m )
+```
+
+The preimage concatenates the `Operation` fields in field order, with every
+integer **little-endian** (Bitcoin's integer convention):
+
+```
+preimage =  NetworkMagic                 //  4 bytes (raw)
+        ||  PrevTxID                      // 32 bytes (raw)
+        ||  u32_le(PrevVout)              //  4 bytes
+        ||  ScriptHash                    // 32 bytes (raw)
+        ||  u64_le(Amount)                //  8 bytes (satoshis)
+        ||  u32_le(Sequence)              //  4 bytes
+        ||  u32_le(LockTime)              //  4 bytes
+                                          // = 88 bytes total
+
+digest   =  tagged("chainpq/bitcoin/op", preimage)   // 32 bytes
+```
+
+The tagged-hash **construction** is genuine BIP-340, but the tag string
+`chainpq/bitcoin/op` is a **chainpq prototype** — it is **not** one of Bitcoin's
+real tags (`TapSighash`, `TapLeaf`, `BIP0340/challenge`, …). The preimage is a
+prototype field layout, **not** a legacy sighash, **not** a SegWit v0 BIP-143
+sighash, and **not** a Taproot BIP-341 sighash. No node, wallet, or standard
+produces or consumes this digest.
+
+### Self-check (pinned, xi from `testdata/pqhd-v0.1.0/201.json`)
+
+- **Golden digest:** `Digest(baseOp)` is pinned to an independently computed
+  value (`1352a75b…36fabc06`, reproduced with `python3 -I` and `hashlib.sha256`
+  over the documented tagged-hash layout), so the encoding cannot drift
+  silently. ✅
+- **Verify OK:** a signature from `SignOperation` verifies under
+  `VerifyOperation` across all 9 pinned xi seeds. ✅
+- **Tamper fails:** mutating any of the seven fields makes the same signature
+  fail with `chainpq.ErrVerification`; a flipped signature byte or a wrong public
+  key also fails. ✅
+- **Domain separation:** changing any field yields a **different** digest. ✅
+- **Wrong scheme rejected:** because `signature.MLDSA65Key` is a type alias for
+  the scheme-tagged `signature.Key`, `SignOperation` requires
+  `key.Scheme() == derivation.MLDSA65` and rejects ML-DSA-44/87 keys with a
+  wrapped `chainpq.ErrUnsupportedScheme`. ✅
+- **Size illustration:** `EstimateWitnessBytes(1952, 3309) = 5261` bytes vs
+  `EstimateWitnessBytes(0, 64) = 64` bytes for a BIP-340 Schnorr signature.
+
+### Hard limits — what is NOT true
+
+- **Bitcoin cannot verify ML-DSA, period.** Bitcoin Script is deliberately
+  limited. It has `OP_CHECKSIG` for ECDSA (secp256k1) and, since Taproot, for
+  BIP-340 Schnorr — but **no** opcode, precompile, or feature that verifies an
+  ML-DSA signature. Importing this library does not change that.
+- **On-chain ML-DSA would require a soft fork.** Adding on-chain ML-DSA
+  verification would need a **new consensus opcode** introduced by a soft fork (a
+  hypothetical `OP_CHECKMLDSA`) or a covenant construction that does **not** exist
+  on mainnet, testnet, signet, or any other Bitcoin network. This adapter makes
+  **no** on-chain claim.
+- **The output cannot be spent.** There is no verifier, so there is no address,
+  no `scriptPubKey`, and no wallet that accepts this adapter's output. Nothing it
+  produces is spendable on any Bitcoin network.
+- **The digest is a prototype, not a sighash.** It reuses only the BIP-340
+  tagged-hash *construction* for domain separation. It is **not** a real Bitcoin
+  sighash of any kind (legacy, BIP-143 SegWit v0, or BIP-341 Taproot), and the
+  `Operation` fields are **opaque** identifiers — this adapter does **not** build
+  or parse real scripts, outpoints, or transactions.
+- **No derivation / address parity.** chainpq derives xi via **PQHD v0.1.0**;
+  Bitcoin key derivation (BIP-32/44/84/86) is a different scheme. This adapter
+  does **not** derive keys, build addresses, or encode output scripts, and no
+  mnemonic-level interoperability with any Bitcoin wallet is implied.
+- **The size number is a byte count, not weight.** `5261` = `1952 + 3309` is the
+  footprint of carrying the public key and signature; it is **not** a transaction
+  weight, virtual size, or fee and was **not** measured on any Bitcoin network.
+  For context, Bitcoin Core policy caps a standard transaction at **400,000**
+  weight units (`MAX_STANDARD_TX_WEIGHT`) and consensus caps a block at
+  **4,000,000** weight units. The illustration only shows how much larger
+  ML-DSA's artifacts are than a 64-byte Schnorr signature (or an ~71–72-byte
+  ECDSA signature).
+- **No consensus compatibility is implied.** Nothing here touches Bitcoin
+  consensus, policy, or the protocol.
+
+### Vulnerabilities
+
+`govulncheck ./...` in the `adapters/bitcoin` submodule reports **no
+vulnerabilities**. Its only dependency is the core chainpq module (via the local
+`replace`); it adds no third-party code.
