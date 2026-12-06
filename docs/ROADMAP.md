@@ -35,6 +35,11 @@ against the pinned official vectors:
 - **Hardening**: benchmarks, extended fuzzing with persisted corpus,
   `govulncheck` across all three modules, dependency/license review, CI matrix
   (Linux + macOS), and this release's documentation.
+- **Minimal derivation dependency surface**: the hardened PQHD path is derived
+  in-tree over the standard library plus the reviewed `decred secp256k1`
+  scalar library, with no `btcd`/`btcutil` and no hand-rolled curve math. The
+  root module has zero indirect dependencies and **0** `govulncheck` entries
+  (down from 26; see [DEPENDENCIES.md](DEPENDENCIES.md)).
 
 ## Near-term (candidates, not commitments)
 
@@ -49,11 +54,6 @@ on the PQHD draft stabilizing.
   chainpq's BIP-85 step and registry indices with whatever consensus emerges, so
   independently-built wallets derive identical keys. Interoperability depends on
   agreement about derivation, not just the signature scheme.
-- **Dependency trim.** Replace or prune the btcd BIP-32/secp256k1 dependency,
-  whose transitive module graph carries 26 `govulncheck` entries that chainpq
-  does not call (see [DEPENDENCIES.md](DEPENDENCIES.md)). A lighter, reviewed
-  BIP-32 dependency would shrink that surface. This is a supply-chain cleanup,
-  not a response to a reachable vulnerability.
 - **Additional schemes.** The PQHD registry reserves sibling indices (200
   ML-DSA-44, 202 ML-DSA-87); `SLH-DSA` (FIPS 205) is a candidate stateless-hash
   alternative. Any addition must land behind the same `signature` wrapper with

@@ -14,8 +14,11 @@
 //  1. Require a valid BIP-39 mnemonic of exactly 24 words.
 //  2. Derive the 64-byte BIP-39 seed (PBKDF2-HMAC-SHA512, 2048 iters).
 //  3. Derive the secp256k1 private key k at the hardened BIP-32 path
-//     m/83696968'/505153'/<coin_type>'/201'/<account>'/<index>' using a
-//     reviewed BIP-32 library (no hand-rolled curve math).
+//     m/83696968'/505153'/<coin_type>'/201'/<account>'/<index>'. The path is
+//     hardened at every level, so derivation is HMAC-SHA512 plus one scalar
+//     addition mod the group order; that scalar math is delegated to the
+//     reviewed decred secp256k1 library and no curve point math is performed
+//     (see bip32.go and docs/DEPENDENCIES.md).
 //  4. BIP-85 entropy = HMAC-SHA512(key="bip-entropy-from-k", message=k).
 //  5. output = SHAKE256(entropy)[0:32]; xi = output (exactly 32 bytes).
 //
@@ -26,7 +29,7 @@
 // # Secret handling
 //
 // The BIP-39 seed, the BIP-32 extended keys, k, the BIP-85 entropy, and xi are
-// all secret. Extended keys are zeroed with (*ExtendedKey).Zero and no xpub or
+// all secret. Extended keys are zeroed with (*extKey).zero and no xpub or
 // xprv is ever exposed, because the draft warns that exposing them can
 // compromise derivation. Intermediate byte buffers are wiped best-effort; note
 // that Go's garbage collector may copy backing arrays and that the phrase and
@@ -38,8 +41,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/btcsuite/btcd/btcutil/hdkeychain"
-	"github.com/btcsuite/btcd/chaincfg"
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/Pantani/chainpq"
@@ -109,26 +110,21 @@ func deriveXi(seed []byte, params derivation.Params) ([]byte, error) {
 }
 
 // deriveNode derives the leaf secp256k1 private key for the PQHD path and
-// returns its 32 big-endian bytes. The chaincfg network only supplies
-// serialization version bytes, which PQHD never emits, so MainNetParams is used
-// and the extended keys are zeroed rather than serialized.
+// returns its 32 big-endian bytes. Every level is hardened, so no network
+// serialization bytes are involved; the master and intermediate nodes are
+// zeroed rather than serialized.
 func deriveNode(seed []byte, params derivation.Params) ([]byte, error) {
-	master, err := hdkeychain.NewMaster(seed, &chaincfg.MainNetParams)
+	master, err := newMaster(seed)
 	if err != nil {
 		return nil, fmt.Errorf("chainpq: bip32 master: %w", err)
 	}
-	defer master.Zero()
+	defer master.zero()
 	leaf, err := deriveHardenedPath(master, params)
 	if err != nil {
 		return nil, err
 	}
-	defer leaf.Zero()
-	priv, err := leaf.ECPrivKey()
-	if err != nil {
-		return nil, fmt.Errorf("chainpq: leaf private key: %w", err)
-	}
-	defer priv.Zero()
-	return priv.Serialize(), nil
+	defer leaf.zero()
+	return leaf.bytes(), nil
 }
 
 // wipe zeroes b best-effort. Go's garbage collector may already have copied the

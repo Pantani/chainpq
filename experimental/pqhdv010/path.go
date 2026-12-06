@@ -3,8 +3,6 @@ package pqhdv010
 import (
 	"fmt"
 
-	"github.com/btcsuite/btcd/btcutil/hdkeychain"
-
 	"github.com/Pantani/chainpq/derivation"
 )
 
@@ -33,20 +31,20 @@ func pathLevels(params derivation.Params) [pathDepth]uint32 {
 }
 
 // deriveHardenedPath walks master down every PQHD level, hardening each, and
-// returns the leaf extended key. It propagates hdkeychain.ErrInvalidChild (and
-// never skips to another index) when BIP-32 reports an unusable child. Each
-// intermediate node is zeroed as soon as its child is derived; master is left
-// for the caller to zero and the returned leaf is the caller's to zero.
-func deriveHardenedPath(master *hdkeychain.ExtendedKey, params derivation.Params) (*hdkeychain.ExtendedKey, error) {
+// returns the leaf extended key. It propagates errInvalidChild (and never skips
+// to another index) when BIP-32 reports an unusable child. Each intermediate
+// node is zeroed as soon as its child is derived; master is left for the caller
+// to zero and the returned leaf is the caller's to zero.
+func deriveHardenedPath(master *extKey, params derivation.Params) (*extKey, error) {
 	levels := pathLevels(params)
 	node := master
 	for i, level := range levels {
-		child, err := node.Derive(hdkeychain.HardenedKeyStart + level)
+		child, err := node.deriveHardened(level)
 		if err != nil {
 			return nil, fmt.Errorf("chainpq: derive path level %d: %w", i, err)
 		}
 		if node != master {
-			node.Zero()
+			node.zero()
 		}
 		node = child
 	}

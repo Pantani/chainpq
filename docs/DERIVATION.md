@@ -65,8 +65,11 @@ or a zero key), derivation MUST fail — MUST NOT skip to the next index.
    Canonical sentence = NFKD-normalize input, split on whitespace, join with a
    single U+0020. Passphrase whitespace is significant (only NFKD-normalized).
 3. **BIP-32 path**: derive the secp256k1 master key from `seed`, then the
-   hardened path above. `k` = resulting 32-byte private key, big-endian. Use a
-   reviewed BIP-32/secp256k1 library — never hand-rolled curve math.
+   hardened path above. `k` = resulting 32-byte private key, big-endian. The
+   path is hardened at every level, so CKDpriv is HMAC-SHA512 plus one scalar
+   addition mod the group order — no curve point math. chainpq implements it
+   over the standard library and delegates the scalar arithmetic to the reviewed
+   `decred/dcrd/dcrec/secp256k1/v4` — never hand-rolled curve/field math.
 4. **BIP-85 entropy** (64 bytes): `entropy = HMAC-SHA512(key = "bip-entropy-from-k", message = k)`.
 5. **Expansion**: `output = SHAKE256(entropy)[0 .. L]`, with `L = output_bytes`
    from the registry. For ML-DSA-65, `L = 32`. (BIP-85-DRNG-SHAKE256 is used for
