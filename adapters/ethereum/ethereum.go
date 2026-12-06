@@ -56,6 +56,8 @@ import (
 
 	"golang.org/x/crypto/sha3"
 
+	"github.com/Pantani/chainpq"
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/signature"
 )
 
@@ -135,11 +137,18 @@ func Digest(op Operation) []byte {
 
 // SignOperation computes the digest for op and signs it with key using the empty
 // FIPS 204 context. It returns the signature, the digest that was signed, and an
-// error. It returns ErrNilKey if key is nil. The digest is returned so a caller
-// can log or compare it without recomputation; it is not secret.
+// error. It returns ErrNilKey if key is nil and a wrapped
+// chainpq.ErrUnsupportedScheme if key is not an ML-DSA-65 key: signature.MLDSA65Key
+// is a type alias for the scheme-tagged signature.Key, so a key built for
+// ML-DSA-44 or ML-DSA-87 is assignable here, yet this adapter's sizes and
+// VerifyOperation assume ML-DSA-65. The digest is returned so a caller can log or
+// compare it without recomputation; it is not secret.
 func SignOperation(key *signature.MLDSA65Key, op Operation) (sig, digest []byte, err error) {
 	if key == nil {
 		return nil, nil, ErrNilKey
+	}
+	if key.Scheme() != derivation.MLDSA65 {
+		return nil, nil, fmt.Errorf("%w: adapter requires ML-DSA-65, got %s", chainpq.ErrUnsupportedScheme, key.Scheme())
 	}
 	digest = Digest(op)
 	sig, err = key.Sign(digest, nil)

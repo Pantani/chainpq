@@ -7,6 +7,18 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Ethereum adapter rejects non-ML-DSA-65 keys in `SignOperation`.**
+  `signature.MLDSA65Key` is a type alias for the scheme-tagged `signature.Key`,
+  so a key built for ML-DSA-44 or ML-DSA-87 was assignable to
+  `ethereum.SignOperation` and would sign with the wrong parameter set, yielding
+  a signature the adapter's own `VerifyOperation` then rejects on length.
+  `SignOperation` now requires `key.Scheme() == derivation.MLDSA65` after the nil
+  check and returns a wrapped `chainpq.ErrUnsupportedScheme` otherwise, with a
+  table-driven test over ML-DSA-44/87. Mirrors the guard already in the Solana
+  adapter. No new dependency; the root `go.mod` is unchanged.
+
 ### Added
 
 - **Solana verifier-program prototype adapter (`adapters/solana`).** A new,
