@@ -106,11 +106,11 @@ code — never the code alone.
 - **Not for real funds.** The derivation is a draft; the code is unaudited and
   not FIPS-certified.
 - **No native blockchain interop.** chainpq does **not** make Bitcoin, Ethereum,
-  Cosmos, or CometBFT natively accept the ML-DSA-65 keys it generates. A standard
-  Ethereum EOA (secp256k1/ECDSA) cannot verify these signatures. The Cosmos
+  Solana, Cosmos, or CometBFT natively accept the ML-DSA-65 keys it generates. A
+  standard Ethereum EOA (secp256k1/ECDSA) cannot verify these signatures. The Cosmos
   adapter is tested for ML-DSA-65 signature and key-format interoperability with
-  cosmos-sdk v0.55.2, not for derivation or account parity. The Ethereum adapter
-  is a Go-only prototype; nothing is verified on-chain (see
+  cosmos-sdk v0.55.2, not for derivation or account parity. The Ethereum and
+  Solana adapters are Go-only prototypes; nothing is verified on-chain (see
   [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)).
 - **PQHD is not ERC-8499.** They are separate specifications with different
   derivations and are not interoperable. See

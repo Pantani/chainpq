@@ -9,6 +9,21 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Solana verifier-program prototype adapter (`adapters/solana`).** A new,
+  isolated Go submodule that signs and verifies an ML-DSA-65 (FIPS 204)
+  signature over a SHA-256, domain-separated digest built from a minimal
+  `Operation` (`GenesisHash`, `Program`, `Signer`, `Nonce`, `MessageHash`),
+  simulating what an on-chain verifier program would check. It depends only on
+  the standard library (`crypto/sha256`) and chainpq's `signature` package — no
+  Solana SDK, no third-party dependency — so the core `go.mod` is unchanged.
+  `EstimateInstructionBytes` / `FitsInSingleTransaction` illustrate that the
+  5261-byte pubkey+signature does not fit Solana's ~1232-byte transaction limit
+  and must be staged into accounts. Like the Ethereum adapter it is a **Go-only
+  prototype**, not a protocol change: standard ed25519 accounts do not accept
+  ML-DSA and no on-chain ML-DSA verification exists on Solana. The digest is a
+  chainpq prototype encoding (pinned to a golden vector), not a standard and not
+  Solana's off-chain message format. CI runs the full gate suite on the module;
+  see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for the full caveats.
 - **ML-DSA-44 (scheme 200) and ML-DSA-87 (scheme 202).** chainpq now derives,
   signs, and verifies with all three active PQHD ML-DSA parameter sets, not just
   ML-DSA-65. `derivation.MLDSA44`/`MLDSA87` join `MLDSA65` and are accepted by
