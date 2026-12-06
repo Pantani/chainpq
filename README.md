@@ -106,6 +106,7 @@ code — never the code alone.
 - **Not for real funds.** The derivation is a draft; the code is unaudited and
   not FIPS-certified.
 - **No native blockchain interop.** chainpq does **not** make Bitcoin, Ethereum,
+  Solana, Cosmos, CometBFT, Substrate/Polkadot, Sui, or Bitcoin natively accept
   Solana, Cosmos, CometBFT, Substrate/Polkadot, Aptos, or Bitcoin natively accept
   the ML-DSA-65 keys it generates. A standard Ethereum EOA (secp256k1/ECDSA)
   cannot verify these signatures. The Cosmos adapter is tested for ML-DSA-65
@@ -114,6 +115,14 @@ code — never the code alone.
   prototypes; nothing is verified on-chain. The Substrate/Polkadot adapter is
   likewise a Go-only signed-extrinsic prototype: `MultiSignature` has no ML-DSA
   variant, there is no native on-chain ML-DSA verification, and `Signer` is an
+  opaque id with no derivation/SS58 parity. The Sui adapter is a Go-only
+  Move-verifier-module prototype: Sui accounts use ed25519/secp256k1/secp256r1,
+  ML-DSA is not a native key type (it would only work inside a Move module), and
+  while the 3-byte intent prefix is real, the payload after it is a prototype, not
+  Sui's BCS `TransactionData`. The Bitcoin adapter is **purely illustrative**:
+  Bitcoin Script has no ML-DSA opcode and no way to verify ML-DSA on any network
+  (it would need a new soft-fork opcode or a nonexistent covenant), so nothing it
+  produces is spendable and its digest is a prototype, not a real sighash (see
   opaque id with no derivation/SS58 parity. The Aptos adapter is a Go-only
   Move-verifier-module prototype: Aptos accounts use ed25519/multi-ed25519/secp256k1,
   ML-DSA is not a native key type (it would only work inside a Move module), and
