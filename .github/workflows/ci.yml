@@ -75,3 +75,7 @@ jobs:
       - name: Gates — adapters/substrate
         working-directory: adapters/substrate
         run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
+
+      - name: Gates — adapters/aptos
+        working-directory: adapters/aptos
+        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0

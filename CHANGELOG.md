@@ -21,6 +21,27 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Aptos Move-verifier-module prototype adapter** (`adapters/aptos`). A new
+  isolated Go module signs and verifies ML-DSA-65 (FIPS 204) over a SHA3-256,
+  domain-separated digest built from a minimal `Operation` whose fields mirror a
+  subset of an Aptos `RawTransaction` (`ChainID`, `Sender`, `SequenceNum`,
+  `PayloadHash`, `MaxGasAmount`, `GasUnitPrice`, `ExpirationTimestampSecs`),
+  integers little-endian to mirror BCS, simulating what a Move verifier module
+  would check. `crypto/sha3` is in the Go standard library (since Go 1.24), so
+  the module adds **no** third-party dependency and the core `go.mod` is
+  unchanged. `EstimateTxnBytes` / `FitsInMaxTxnSize` illustrate that the
+  5261-byte pubkey+signature **fits** Aptos's 64 KiB `max_transaction_size_in_bytes`
+  default (unlike Solana's ~1232 B cap) yet is ~82× ed25519's 64-byte signature.
+  **Brutally honest scope:** Aptos accounts use ed25519/multi-ed25519/secp256k1,
+  not ML-DSA; ML-DSA verification would only be possible inside a Move module,
+  never in native tx authentication; there is no native on-chain ML-DSA
+  verification on Aptos; the digest is a chainpq prototype encoding (pinned to a
+  golden vector), **not** Aptos's real `APTOS::RawTransaction` signing message
+  (chainpq uses its own domain string and an outer hash, and `PayloadHash` stands
+  in for a real `TransactionPayload`); `Sender` is opaque (no auth-key derivation
+  parity); verification is Go-only and implies no consensus compatibility. Full
+  gate passes (coverage 97.2%, 0 lint issues, govulncheck clean); core
+  `go.mod`/`go.sum` unchanged. See `docs/COMPATIBILITY.md`.
 - **Substrate / Polkadot signed-extrinsic prototype adapter** (`adapters/
   substrate`). A new isolated Go module signs and verifies ML-DSA-65 (FIPS 204)
   over a SCALE-ordered signed payload (`GenesisHash`, `SpecVersion`,
