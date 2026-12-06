@@ -25,6 +25,14 @@ All notable changes to chainpq are recorded here. The format follows
   scheme-generic derivation entry point (`DeriveMLDSA65Seed` is retained and
   delegates to it); `wallet.Create`/`Restore` build a key for the scheme named
   in their `Params`, and `(*Wallet).Scheme()` reports it.
+- **Hand-rolled BIP-32 assurance (fuzzers + focused review).** The in-tree
+  CKDpriv in `experimental/pqhdv010/bip32.go` (which replaced
+  `btcutil/hdkeychain`) now has two white-box fuzzers with a persisted corpus —
+  `FuzzDeriveNode` (full `newMaster → deriveHardened → combine` walk) and
+  `FuzzCombine` (the `parse256(Il) + k_par mod n` scalar add) — asserting it
+  never panics, never emits an invalid/zero/out-of-range child, and is
+  deterministic. A focused correctness and secret-handling review is recorded in
+  [docs/BIP32-REVIEW.md](docs/BIP32-REVIEW.md) and linked from DEPENDENCIES.md.
 - **`(*Wallet).Verify`.** The wallet now has a verify counterpart to `Sign`:
   `w.Verify(message, sig, opts)` checks a signature against the wallet's own
   public key for its scheme, returning `chainpq.ErrWalletDestroyed` on a
@@ -37,8 +45,30 @@ All notable changes to chainpq are recorded here. The format follows
   pinned `public_key_sha256`), and the file headers are pinned to the scheme
   constants. Sign/verify round-trips and the FIPS-encoded sizes are asserted per
   scheme in the `signature` and `wallet` tests.
+- **Registry pin-regression test.** `derivation` now reads
+  `testdata/pqhd-v0.1.0/registry-201.json` and asserts the pinned ML-DSA-65
+  metadata (index / name / family / OID / security category / status /
+  output_bytes / app) against the `derivation.MLDSA65` constant, turning
+  DERIVATION.md's "STOP and re-pin" rule into an executable gate: editing any
+  pinned registry field now fails the suite.
+- **Persisted derivation fuzz corpus.** `FuzzDeriveMLDSA65Seed` now ships a
+  committed seed corpus under
+  `experimental/pqhdv010/testdata/fuzz/FuzzDeriveMLDSA65Seed/`, so the three
+  fuzzers (`mnemonic`, `signature`, `pqhdv010`) are symmetric and the
+  "extended fuzzing with persisted corpus" claim is literal for the most
+  security-sensitive fuzzer.
 
 ### Changed
+
+- **Ethereum on-chain caveat refined for EIP-8051.** `docs/COMPATIBILITY.md` now
+  distinguishes "no precompile is deployed" from "a **Draft** precompile
+  (EIP-8051) is proposed but targets **ML-DSA-44 only**", and is explicit that
+  only the *parameter set* aligns with chainpq's new ML-DSA-44 (scheme 200): the
+  precompile's expanded-key encoding, fixed-size unframed message, and absence of
+  a context input differ from chainpq's FIPS-encoded key and FIPS-framed
+  arbitrary-length messages, so keys/messages would need conversion first (and
+  ML-DSA-65/87 are out of scope entirely). Adds a pointer to ERC-8517 as the
+  validator-key companion of ERC-8499.
 
 - **`signature` key `String()`/`Format` output.** The redacted rendering is now
   `chainpq.Key(<scheme>, <redacted>)` (e.g. `chainpq.Key(ML-DSA-65,

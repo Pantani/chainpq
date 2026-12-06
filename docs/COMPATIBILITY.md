@@ -51,7 +51,7 @@ not make any of these chains natively accept its ML-DSA-65 keys.
 |--------|---------------|---------|-------|
 | Cosmos SDK | v0.55.2 | ✅ signature/format parity (Fase 7) | cross-verify both directions holds; derivation parity ❌; ADR-28 account addresses out of scope. See below |
 | CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity (Fase 7) | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
-| Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; **no** native on-chain ML-DSA verification exists; digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
+| Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
 
 Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
 
@@ -182,20 +182,38 @@ demonstrate domain separation for this prototype.
   account cannot verify an ML-DSA signature. Using this library does not change
   that. ML-DSA account auth needs a smart-contract account (ERC-4337 /
   EIP-7702-style) doing the verification.
-- **No native on-chain ML-DSA verification exists.** Verifying ML-DSA-65 on-chain
-  would require a dedicated precompile or an impractically expensive Solidity
-  verifier. Neither exists on Ethereum today.
+- **No native on-chain ML-DSA verification is deployed.** Verifying ML-DSA
+  on-chain would require a dedicated precompile or an impractically expensive
+  Solidity verifier. This is no longer merely *absent*: **EIP-8051** ("Precompile
+  for ML-DSA signature verification", Status **Draft**) proposes exactly such a
+  precompile — but its scope is **NIST level II = ML-DSA-44 only**; levels III/V
+  (ML-DSA-65 / ML-DSA-87) are explicitly out of scope. Only the *parameter set*
+  aligns with chainpq's new **ML-DSA-44** (scheme 200) — it does **not** follow
+  that chainpq's keys or messages are directly consumable by the precompile. As
+  drafted, EIP-8051 takes an **expanded** public key (not chainpq's FIPS 204
+  1312-byte encoded key), verifies over a fixed-size message **without** the
+  FIPS 204 message framing chainpq applies, and exposes **no context input**,
+  whereas chainpq signs FIPS-framed messages of arbitrary length. So a chainpq
+  ML-DSA-44 key/message pair would need key-encoding conversion and matching of
+  the message-framing convention before such a precompile could verify it; the
+  ML-DSA-65 (201) and ML-DSA-87 (202) schemes are out of scope entirely. And
+  EIP-8051 is Draft and unshipped — nothing is live on any Ethereum network
+  today — so this adapter makes no on-chain claim. (EIP-8164 likewise targets
+  ML-DSA-44 native key delegation via EIP-7702.) See
+  [EIP-8051](https://eips.ethereum.org/EIPS/eip-8051).
 - **The gas number is calldata-ONLY.** `84176` = `(1952 + 3309) × 16` using the
   EIP-2028 nonzero-byte rate as a conservative upper bound. It is the cost of
   **carrying** the pubkey + signature as transaction input. It **excludes** the
-  cost of the (nonexistent) ML-DSA verification opcode/precompile and all other
+  cost of the (undeployed) ML-DSA verification opcode/precompile and all other
   execution. It is **not** a real total gas figure and was **not** measured on
   any EVM — it only illustrates why ML-DSA's large artifacts are expensive to put
   on-chain.
 - **ERC-8499 is a different scheme.** ERC-8499 defines BIP-39-based derivation for
   **SLH-DSA** (hash-based) keys via HKDF-SHA512. chainpq derives **ML-DSA** keys
   via **PQHD v0.1.0** (BIP-85 over a hardened BIP-32 path). This adapter neither
-  implements nor claims interoperability with ERC-8499.
+  implements nor claims interoperability with ERC-8499. (ERC-8499 covers account
+  keys; validator consensus keys are described by its companion **ERC-8517** —
+  also out of scope here.)
 - **No consensus/validator compatibility is implied.** Nothing here touches
   Ethereum consensus, validators, or the protocol.
 
