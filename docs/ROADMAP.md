@@ -33,6 +33,8 @@ against the pinned official vectors:
   ML-DSA-65 compatibility adapter, an Ethereum smart-account prototype adapter,
   a Solana verifier-program prototype adapter (Go-only, stdlib SHA-256, no Solana
   SDK dependency), a Substrate/Polkadot signed-extrinsic prototype adapter, and a
+  NEAR verifier-contract prototype adapter (Go-only, stdlib SHA-256, no NEAR SDK
+  dependency). These are integration experiments, not protocol activation.
   Bitcoin purely-illustrative prototype adapter (Go-only, stdlib SHA-256 BIP-340
   tagged hash, no Bitcoin dependency — Bitcoin has no way to verify ML-DSA, so
   nothing it produces is spendable). These are integration experiments, not
