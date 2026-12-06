@@ -38,6 +38,14 @@ against the pinned official vectors:
   nothing it produces is spendable), and a Sui Move-verifier-module prototype
   adapter (Go-only, BLAKE2b-256 intent-prefixed digest). These are integration
   experiments, not protocol activation.
+  SDK dependency), a Substrate/Polkadot signed-extrinsic prototype adapter, and a
+  NEAR verifier-contract prototype adapter (Go-only, stdlib SHA-256, no NEAR SDK
+  dependency). These are integration experiments, not protocol activation.
+  Bitcoin purely-illustrative prototype adapter (Go-only, stdlib SHA-256 BIP-340
+  tagged hash, no Bitcoin dependency — Bitcoin has no way to verify ML-DSA, so
+  nothing it produces is spendable), and an Aptos Move-verifier-module prototype
+  adapter (Go-only, stdlib SHA3-256, no Aptos SDK dependency). These are
+  integration experiments, not protocol activation.
 - **Hardening**: benchmarks, extended fuzzing with persisted corpus,
   `govulncheck` across all three modules, dependency/license review, CI matrix
   (Linux + macOS), and this release's documentation.

@@ -42,6 +42,49 @@ All notable changes to chainpq are recorded here. The format follows
   verification is Go-only and implies no consensus compatibility. Full gate passes
   (coverage 96.9%, 0 lint issues, govulncheck clean); core `go.mod`/`go.sum`
   unchanged. See `docs/COMPATIBILITY.md`.
+- **Aptos Move-verifier-module prototype adapter** (`adapters/aptos`). A new
+  isolated Go module signs and verifies ML-DSA-65 (FIPS 204) over a SHA3-256,
+  domain-separated digest built from a minimal `Operation` whose fields mirror a
+  subset of an Aptos `RawTransaction` (`ChainID`, `Sender`, `SequenceNum`,
+  `PayloadHash`, `MaxGasAmount`, `GasUnitPrice`, `ExpirationTimestampSecs`),
+  integers little-endian to mirror BCS, simulating what a Move verifier module
+  would check. `crypto/sha3` is in the Go standard library (since Go 1.24), so
+  the module adds **no** third-party dependency and the core `go.mod` is
+  unchanged. `EstimateTxnBytes` / `FitsInMaxTxnSize` illustrate that the
+  5261-byte pubkey+signature **fits** Aptos's 64 KiB `max_transaction_size_in_bytes`
+  default (unlike Solana's ~1232 B cap) yet is ~82× ed25519's 64-byte signature.
+  **Brutally honest scope:** Aptos accounts use ed25519/multi-ed25519/secp256k1,
+  not ML-DSA; ML-DSA verification would only be possible inside a Move module,
+  never in native tx authentication; there is no native on-chain ML-DSA
+  verification on Aptos; the digest is a chainpq prototype encoding (pinned to a
+  golden vector), **not** Aptos's real `APTOS::RawTransaction` signing message
+  (chainpq uses its own domain string and an outer hash, and `PayloadHash` stands
+  in for a real `TransactionPayload`); `Sender` is opaque (no auth-key derivation
+  parity); verification is Go-only and implies no consensus compatibility. Full
+  gate passes (coverage 97.2%, 0 lint issues, govulncheck clean); core
+  `go.mod`/`go.sum` unchanged. See `docs/COMPATIBILITY.md`.
+- **NEAR verifier-contract prototype adapter** (`adapters/near`). A new isolated
+  Go module signs and verifies ML-DSA-65 (FIPS 204) over a SHA-256,
+  domain-separated digest built from a minimal NEAR `Operation` (`NetworkID`,
+  `SignerIDHash`, opaque `PublicKey`, `Nonce`, `ReceiverIDHash`, `BlockHash`,
+  `ActionsHash`), with the nonce little-endian per Borsh. Variable-length account
+  and network ids are carried as their SHA-256 hashes (`HashAccountID`,
+  `HashNetworkID`) to keep the signed preimage fixed-size. SHA-256 comes from the
+  Go standard library (`crypto/sha256`) — **no** NEAR SDK and **no** third-party
+  dependency, so the core `go.mod` is unchanged. `EstimateActionBytes`
+  illustrates the pubkey+sig footprint (ML-DSA-65 5261 B vs NEAR's 64-byte
+  ed25519 signature — a byte count, not gas). Mirrors the Solana adapter's
+  scheme guard: `SignOperation` requires `key.Scheme() == derivation.MLDSA65`
+  after the nil check and returns a wrapped `chainpq.ErrUnsupportedScheme`
+  otherwise, with a table-driven test over ML-DSA-44/87. **Brutally honest
+  scope:** NEAR access keys are ed25519/secp256k1, so ML-DSA is not a native key
+  type; ML-DSA verification is possible only inside a WASM contract (none
+  deployed); the digest is a prototype encoding, **not** the SHA-256 of a real
+  Borsh-serialized NEAR `Transaction`; account ids are opaque hashes with no
+  address/derivation parity; verification is Go-only and implies no consensus
+  compatibility. Full gate passes (coverage 96.4%, 0 lint issues, govulncheck
+  clean); core `go.mod`/`go.sum` unchanged. See `docs/COMPATIBILITY.md`.
+
 - **Bitcoin purely-illustrative prototype adapter** (`adapters/bitcoin`). A new
   isolated Go module signs and verifies ML-DSA-65 (FIPS 204) over a
   domain-separated 32-byte digest built from a minimal spend-authorization
