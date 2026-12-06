@@ -19,13 +19,13 @@ against the pinned official vectors:
   NFKD-normalized validation (wordlist + checksum), and PBKDF2-HMAC-SHA512 seed
   derivation. Validated against the Trezor BIP-39 vectors.
 - **PQHD v0.1.0 derivation** (`experimental/pqhdv010`): the draft path
-  `m/83696968'/505153'/<coin_type>'/201'/<account>'/<index>'`, BIP-85 entropy
+  `m/83696968'/505153'/<coin_type>'/<scheme>'/<account>'/<index>'`, BIP-85 entropy
   (`HMAC-SHA512(key="bip-entropy-from-k", k)`), and `SHAKE256(entropy)[0:32]`
   to a 32-byte `xi`. Byte-for-byte parity with the pinned PQHD v0.1.0 vectors.
   Derivation lives only here, behind the version-named package.
-- **ML-DSA-65 signatures** (`signature`): FIPS 204 signing/verification over the
-  standard-library `crypto/mldsa` backend (Go 1.27+), wrapped behind a small,
-  stable API. No cryptographic primitive is hand-rolled.
+- **ML-DSA signatures** (`signature`): FIPS 204 signing/verification for
+  ML-DSA-44/65/87 over the standard-library `crypto/mldsa` backend (Go 1.27+),
+  wrapped behind a small, stable API. No cryptographic primitive is hand-rolled.
 - **High-level wallet** (`wallet`): `Create` / `Restore` / `Sign` / `Verify` /
   `Scheme` / `Fingerprint` / `Destroy`, deterministic restoration, public
   fingerprint from the public key only, and best-effort secret wiping.
