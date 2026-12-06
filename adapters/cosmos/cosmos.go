@@ -19,9 +19,19 @@
 // mnemonic therefore yields DIFFERENT keys in chainpq versus the SDK default.
 // Do not read any function here as a claim of mnemonic-level interoperability.
 //
-// It also does NOT provide account addresses. The SDK's mldsa65 package is
-// validator-oriented and, by its own documentation, does not implement ADR-28
-// account-address derivation. Account-level addressing is out of scope here.
+// # Account addresses
+//
+// AccountAddress and Bech32Address derive the Cosmos account address of an
+// ML-DSA-65 public key using the SDK's OWN code: mldsa65.PubKey.Address(), which
+// returns SHA256(pubkey)[:20] (CometBFT tmhash.SumTruncated). This is the
+// ed25519-style legacy address scheme, NOT the ADR-028 address.Hash(typ,key)
+// double-hash: the SDK's mldsa65.PubKey.Address wires the former (its own source
+// comment says it matches "the convention used by ed25519 keys"). Nothing here
+// is hand-rolled; the formula is read straight off the pinned v0.55.2 source.
+//
+// This is DERIVATION parity only: no live Cosmos chain activates ML-DSA-65
+// accounts yet, so these addresses are what the SDK WOULD produce, not addresses
+// observed on any running network.
 //
 // # Secret handling
 //
@@ -36,6 +46,7 @@ import (
 	"fmt"
 
 	sdkmldsa "github.com/cosmos/cosmos-sdk/crypto/keys/mldsa65"
+	sdktypes "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/Pantani/chainpq/signature"
 )
@@ -52,6 +63,11 @@ const (
 
 	// SeedSize is the ML-DSA-65 key-generation seed (xi) length in bytes.
 	SeedSize = 32
+
+	// AddressSize is the length in bytes of a Cosmos account address derived
+	// from an ML-DSA-65 public key: SHA256(pubkey)[:20], the ed25519-style
+	// legacy scheme returned by the SDK's mldsa65.PubKey.Address().
+	AddressSize = 20
 )
 
 var (
@@ -63,6 +79,9 @@ var (
 
 	// ErrNilKey indicates a nil *signature.MLDSA65Key passed to the adapter.
 	ErrNilKey = errors.New("chainpq/adapters/cosmos: nil chainpq key")
+
+	// ErrEmptyHRP indicates an empty bech32 human-readable prefix.
+	ErrEmptyHRP = errors.New("chainpq/adapters/cosmos: empty bech32 hrp")
 )
 
 // ToCosmosPubKey wraps a chainpq FIPS-encoded ML-DSA-65 public key (1952 bytes)
@@ -101,6 +120,46 @@ func FromCosmosPubKey(pk *sdkmldsa.PubKey) ([]byte, error) {
 	out := make([]byte, len(pk.Key))
 	copy(out, pk.Key)
 	return out, nil
+}
+
+// AccountAddress derives the Cosmos account address of a chainpq FIPS-encoded
+// ML-DSA-65 public key (1952 bytes). It returns the 20-byte address exactly as
+// the Cosmos SDK computes it, via mldsa65.PubKey.Address() =
+// SHA256(pubkey)[:20] (CometBFT tmhash.SumTruncated, the ed25519-style legacy
+// scheme — NOT the ADR-028 address.Hash double-hash). The returned slice is a
+// fresh copy. It returns a wrapped ErrInvalidPubKey for a wrong-length key; the
+// length check also guarantees the SDK Address() call cannot panic.
+func AccountAddress(chainpqPub []byte) ([]byte, error) {
+	pk, err := ToCosmosPubKey(chainpqPub)
+	if err != nil {
+		return nil, err
+	}
+	addr := pk.Address()
+	out := make([]byte, len(addr))
+	copy(out, addr)
+	return out, nil
+}
+
+// Bech32Address derives the account address and encodes it in bech32 under the
+// human-readable prefix hrp (e.g. "cosmos" yields "cosmos1..."). It uses the
+// SDK's own types.Bech32ifyAddressBytes codec. It returns ErrEmptyHRP for an
+// empty prefix (the one prefix the SDK codec itself rejects); the SDK's bech32
+// encoder does not otherwise validate the prefix, so no claim of HRP
+// well-formedness is made here. It returns a wrapped ErrInvalidPubKey for a
+// wrong-length key, and defensively wraps any error the SDK codec returns.
+func Bech32Address(chainpqPub []byte, hrp string) (string, error) {
+	if hrp == "" {
+		return "", ErrEmptyHRP
+	}
+	addr, err := AccountAddress(chainpqPub)
+	if err != nil {
+		return "", err
+	}
+	s, err := sdktypes.Bech32ifyAddressBytes(hrp, addr)
+	if err != nil {
+		return "", fmt.Errorf("chainpq/adapters/cosmos: bech32 encode: %w", err)
+	}
+	return s, nil
 }
 
 // VerifyWithCosmos verifies a chainpq-produced ML-DSA-65 signature using the

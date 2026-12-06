@@ -145,8 +145,13 @@ code — never the code alone.
   NEAR `Transaction` (see
   Solana, Cosmos, CometBFT, or Substrate/Polkadot natively accept the ML-DSA-65
   keys it generates. A standard Ethereum EOA (secp256k1/ECDSA) cannot verify these
-  signatures. The Cosmos adapter is tested for ML-DSA-65 signature and key-format
-  interoperability with cosmos-sdk v0.55.2, not for derivation or account parity.
+  signatures. The Cosmos adapter is tested for ML-DSA-65 signature/key-format
+  interoperability **and** account-address derivation (`SHA256(pubkey)[:20]` via
+  the SDK's own `mldsa65.PubKey.Address()`) across cosmos-sdk v0.55.2
+  (`adapters/cosmos`) and v0.55.1 (`adapters/cosmos-next`); this is byte-level
+  parity for a shared seed and address derivation the SDK *would* produce — **not**
+  mnemonic-level derivation parity and **not** on-chain account activation (no
+  live Cosmos chain activates ML-DSA-65 accounts).
   The Ethereum and Solana adapters are Go-only prototypes; nothing is verified
   on-chain. The Substrate/Polkadot adapter is likewise a Go-only signed-extrinsic
   prototype: `MultiSignature` has no ML-DSA variant, there is no native on-chain

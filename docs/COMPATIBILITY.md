@@ -46,8 +46,9 @@ asserted in the test suite (owned by the test-engineer), not in the examples.
 
 ## Blockchain adapters
 
-Cosmos SDK is **Fase 7** (implemented — signature/key-format parity tested, see
-the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
+Cosmos SDK is **Fase 7** (implemented — signature/key-format parity **and**
+ML-DSA-65 account-address derivation tested, across two released SDK versions;
+see the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
 (implemented — see the section below), **not** a protocol change. Solana is a
 Go-only verifier-program prototype (implemented — see the section below),
 Substrate / Polkadot is a Go-only signed-extrinsic prototype (implemented — see
@@ -64,8 +65,9 @@ chainpq does not make any of these chains natively accept its ML-DSA-65 keys.
 
 | Target | SDK / version | Tested? | Notes |
 |--------|---------------|---------|-------|
-| Cosmos SDK | v0.55.2 | ✅ signature/format parity (Fase 7) | cross-verify both directions holds; derivation parity ❌; ADR-28 account addresses out of scope. See below |
-| CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity (Fase 7) | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
+| Cosmos SDK | v0.55.2 (`adapters/cosmos`) | ✅ signature/format parity + account-address derivation | cross-verify both directions holds; account address = `SHA256(pubkey)[:20]` via the SDK's own `mldsa65.PubKey.Address()` (see below); **mnemonic**-level derivation parity ❌ |
+| Cosmos SDK | v0.55.1 (`adapters/cosmos-next`) | ✅ same parity + address, re-tested on v0.55.1 | second module pinning the other released SDK that exposes `crypto/keys/mldsa65`; a build-info test asserts the linked version really is v0.55.1 |
+| CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
 | Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
 | Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (a hypothetical `OP_CHECKMLDSA`) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
@@ -83,17 +85,34 @@ The adapter lives in the **separate** Go module `adapters/cosmos`
 dependency stays out of the core chainpq `go.mod`. The core module's `go.mod` is
 unchanged by Fase 7.
 
-**Consuming the adapter.** The module is not published and `adapters/cosmos`
-uses a local `replace github.com/Pantani/chainpq => ../..`. A consumer outside
-this repository must add its own `replace` directive pointing at a checkout of
-chainpq, or wait for a published version.
+**Consuming the adapter.** Neither module is published; `adapters/cosmos` and
+`adapters/cosmos-next` each use a local `replace github.com/Pantani/chainpq =>
+../..`. A consumer outside this repository must add its own `replace` directive
+pointing at a checkout of chainpq, or wait for a published version.
 
-**Pinned versions tested (darwin/arm64, go1.27.4):**
+**Version matrix — ML-DSA-65 parity tested on two cosmos-sdk releases**
+(darwin/arm64, go1.27.4). These are the **only** two released cosmos-sdk
+versions that ship `crypto/keys/mldsa65` (v0.54.5 and earlier do not; no release
+later than v0.55.2 exists yet, so the post-quantum work in cosmos-sdk PR #26872
+has not landed in a newer tag):
 
-| Item | Pinned | Notes |
-|------|--------|-------|
-| `github.com/cosmos/cosmos-sdk` | **v0.55.2** | package `crypto/keys/mldsa65` (`PubKey`, `PrivKey`, `GenPrivKeyFromSeed`, `PubKey.VerifySignature`, `PrivKey.Sign`) |
-| `github.com/cometbft/cometbft` | v0.40.0 (transitive) | SDK's mldsa65 wraps CometBFT's ML-DSA-65 |
+| cosmos-sdk | Module | mldsa65 API | Result |
+|------------|--------|-------------|--------|
+| **v0.55.2** | `adapters/cosmos` | `GenPrivKeyFromSeed`, `PubKey.VerifySignature`, `PrivKey.Sign`, `PubKey.Address` | ✅ keygen + both-direction cross-verify + address golden |
+| **v0.55.1** | `adapters/cosmos-next` | identical API | ✅ same suite; `TestLinkedSDKVersion` asserts the linked SDK is v0.55.1 |
+
+**Honest caveat on the two versions.** v0.55.1 and v0.55.2 ship a **byte-identical**
+`crypto/keys/mldsa65/key.go` and pull the **identical** backend (`cometbft`
+v0.40.0 → `cloudflare/circl` v1.6.3). So `adapters/cosmos-next` proves the adapter
+**builds and parity holds against both released SDK versions** — API / release
+stability — and is **not** a second independent cipher implementation. The
+genuinely independent FIPS 204 cross-check is chainpq's Go stdlib `crypto/mldsa`
+versus the SDK's `circl` backend, asserted in `adapters/cosmos`'s keygen- and
+cross-verify tests.
+
+| Backend | Pinned | Notes |
+|---------|--------|-------|
+| `github.com/cometbft/cometbft` | v0.40.0 (transitive, both modules) | SDK's mldsa65 wraps CometBFT's ML-DSA-65 |
 | ML-DSA backend (CometBFT side) | `github.com/cloudflare/circl` v1.6.3 | FIPS 204; distinct implementation from Go stdlib `crypto/mldsa`, yet byte-compatible |
 
 **Signature / key-format parity = TESTED (both directions).** A throwaway
@@ -119,22 +138,50 @@ adapter bridges keys/signatures by their raw bytes; it makes **no** claim of
 mnemonic-level interoperability. Parity holds only when the **same xi seed** is
 fed to both engines.
 
-**Account addresses (ADR-28) = OUT OF SCOPE.** The SDK's `mldsa65` package is
-validator-oriented and, by its own package documentation, does **not** implement
-ADR-28 account-address derivation. This adapter does not derive or convert
-account addresses.
+**Account addresses = SUPPORTED (derivation parity; no on-chain activation).**
+`AccountAddress(pub)` and `Bech32Address(pub, hrp)` derive a Cosmos account
+address from a 1952-byte ML-DSA-65 public key using the SDK's **own** code — no
+hand-rolled crypto.
 
-**Vulnerabilities (isolated to the `adapters/cosmos` submodule).**
-`govulncheck ./...` in the submodule reports **0 vulnerabilities in called code**
-and 3 in required-but-uncalled transitive modules:
+- **Exact formula (read off the pinned v0.55.2 source):** the address is
+  `mldsa65.PubKey.Address()`, which is
+  `tmhash.SumTruncated(pubKeyBytes)` = **`SHA256(pubkey)[:20]`** — the 20-byte,
+  ed25519-style legacy scheme. The SDK's own source comment says it "matches the
+  convention used by ed25519 keys."
+- **This is NOT the ADR-028 `address.Hash(typ, key)` double-hash.** ADR-028's
+  `address.Hash` (`SHA256(SHA256(typ) ‖ key)`, 32 bytes, untruncated) is used by
+  newer composite/module address types; the SDK's `mldsa65.PubKey.Address` does
+  **not** route through it. We document the scheme the SDK actually wires, not
+  the one the task title assumed.
+- **Bech32** is produced by the SDK's own `types.Bech32ifyAddressBytes(hrp, …)`
+  codec (no global `sdk.Config` needed), so any HRP works: `cosmos1…`, `osmo1…`,
+  etc. The only prefix rejected is the empty string.
+- **Golden (xi case 0 of `testdata/pqhd-v0.1.0/201.json`):** address
+  `5081640742ee9dbd3d277b107a642979fb8d251e`, bech32(`cosmos`)
+  `cosmos12zqkgp6za6wm60f80vg85epf08ac6fg7l4rnn5`. The test pins this and
+  independently re-derives `SHA256(pubkey)[:20]` with the Go stdlib, so the
+  golden is anchored to a computation separate from the code under test. The same
+  golden is re-asserted in `adapters/cosmos-next` against v0.55.1.
+
+**No on-chain activation.** This is **derivation parity only**: no live Cosmos
+chain activates ML-DSA-65 accounts today. These are the addresses the SDK *would*
+produce for such an account, not addresses observed on any running network.
+
+**Mnemonic-level derivation parity still = NO** (see the paragraph above): the
+address parity holds only when the **same xi seed** is fed to both engines.
+
+**Vulnerabilities (isolated to the adapter submodules).** `govulncheck ./...`
+reports **0 vulnerabilities in called code** and 3 in required-but-uncalled
+transitive modules, identically for both `adapters/cosmos` (v0.55.2) and
+`adapters/cosmos-next` (v0.55.1):
 
 | ID | Module | Note |
 |----|--------|------|
 | GO-2025-3442 | cometbft v0.40.0 | blocksync DoS; fixed in v1.0.1. Not called by the adapter |
-| GO-2023-1881 | cosmos-sdk v0.55.2 | x/crisis ConstantFee; no fix published. Not called |
-| GO-2023-1821 | cosmos-sdk v0.55.2 | x/crisis chain-halt; no fix published. Not called |
+| GO-2023-1881 | cosmos-sdk v0.55.1 / v0.55.2 | x/crisis ConstantFee; no fix published. Not called |
+| GO-2023-1821 | cosmos-sdk v0.55.1 / v0.55.2 | x/crisis chain-halt; no fix published. Not called |
 
-These are confined to the adapter submodule's dependency graph and do **not**
+These are confined to the adapter submodules' dependency graphs and do **not**
 affect the core chainpq module, which does not depend on cosmos-sdk.
 
 ## Ethereum (prototype)

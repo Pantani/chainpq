@@ -64,6 +64,13 @@ jobs:
         working-directory: adapters/cosmos
         run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
 
+      # Second cosmos module pinning cosmos-sdk v0.55.1 (adapters/cosmos pins
+      # v0.55.2); proves ML-DSA-65 parity + address derivation on both released
+      # SDK versions that expose crypto/keys/mldsa65.
+      - name: Gates — adapters/cosmos-next
+        working-directory: adapters/cosmos-next
+        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
+
       - name: Gates — adapters/ethereum
         working-directory: adapters/ethereum
         run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0

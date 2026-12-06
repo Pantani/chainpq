@@ -29,6 +29,18 @@ against the pinned official vectors:
 - **High-level wallet** (`wallet`): `Create` / `Restore` / `Sign` / `Verify` /
   `Scheme` / `Fingerprint` / `Destroy`, deterministic restoration, public
   fingerprint from the public key only, and best-effort secret wiping.
+- **Blockchain adapters** (isolated submodules): a Cosmos SDK ML-DSA-65
+  compatibility adapter — a **real** signature/key-format bridge now extended
+  with ADR-28-style account-address derivation (`SHA256(pubkey)[:20]` via the
+  SDK's own `mldsa65.PubKey.Address()`), proven across **two** released SDK
+  versions (`adapters/cosmos` @ v0.55.2 and `adapters/cosmos-next` @ v0.55.1);
+  an Ethereum smart-account prototype adapter; a Solana verifier-program
+  prototype adapter (Go-only, stdlib SHA-256, no Solana SDK dependency); a
+  Substrate/Polkadot signed-extrinsic prototype adapter; and a Bitcoin
+  purely-illustrative prototype adapter (Go-only, stdlib SHA-256 BIP-340 tagged
+  hash, no Bitcoin dependency — Bitcoin has no way to verify ML-DSA, so nothing
+  it produces is spendable). The Cosmos work is derivation parity, not on-chain
+  activation; the rest are integration experiments, not protocol activation.
 - **Blockchain adapters** (prototype, isolated submodules): a Cosmos SDK v0.55
   ML-DSA-65 compatibility adapter, an Ethereum smart-account prototype adapter,
   a Solana verifier-program prototype adapter (Go-only, stdlib SHA-256, no Solana
@@ -69,7 +81,11 @@ on the PQHD draft stabilizing.
   post-quantum / BIP-85 derivation discussion (cosmos-sdk PR #26872) and align
   chainpq's BIP-85 step and registry indices with whatever consensus emerges, so
   independently-built wallets derive identical keys. Interoperability depends on
-  agreement about derivation, not just the signature scheme.
+  agreement about derivation, not just the signature scheme. As of the pinned
+  matrix, only v0.55.1 and v0.55.2 expose `crypto/keys/mldsa65`; the PR #26872
+  derivation work has **not** shipped in a newer release, so chainpq's
+  mnemonic-level derivation still diverges from the SDK default (byte-level
+  key/signature/address parity holds only for a shared xi seed).
 - **Additional schemes.** The three active ML-DSA parameter sets — ML-DSA-44
   (200), ML-DSA-65 (201), and ML-DSA-87 (202) — are now implemented behind the
   `signature` wrapper, each gated on its pinned PQHD v0.1.0 vectors (xi parity

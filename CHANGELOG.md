@@ -21,6 +21,27 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Cosmos adapter: ML-DSA-65 account-address derivation + multi-version
+  parity** (`adapters/cosmos`, new `adapters/cosmos-next`). `AccountAddress(pub)`
+  and `Bech32Address(pub, hrp)` derive a Cosmos account address from a 1952-byte
+  ML-DSA-65 public key using the SDK's **own** `mldsa65.PubKey.Address()` — the
+  exact formula, read off the pinned v0.55.2 source, is `SHA256(pubkey)[:20]`
+  (CometBFT `tmhash.SumTruncated`, the ed25519-style legacy scheme — **not** the
+  ADR-028 `address.Hash` double-hash, which `mldsa65.PubKey.Address` does not
+  use). Bech32 uses the SDK's own `types.Bech32ifyAddressBytes` (any HRP; only
+  the empty prefix is rejected, via `ErrEmptyHRP`). A golden address for xi case
+  0 is pinned and cross-checked against an independent stdlib `SHA256(pub)[:20]`.
+  A second module `adapters/cosmos-next` pins cosmos-sdk **v0.55.1** (the only
+  other released SDK exposing `crypto/keys/mldsa65`) and re-runs the keygen /
+  both-direction cross-verify / tamper / empty-context / address-golden suite; a
+  build-info test asserts the linked SDK really is v0.55.1. **Honest scope:**
+  v0.55.1 and v0.55.2 ship a byte-identical mldsa65 over the identical
+  cometbft→circl backend, so cosmos-next proves API/release stability, not a
+  second independent cipher; and no live Cosmos chain activates ML-DSA-65
+  accounts, so this is derivation parity, not on-chain activation. Both modules'
+  gates pass (coverage 93.6% / 95.8%, 0 lint issues, govulncheck clean: 0 called,
+  same 3 uncalled transitive IDs); root `go.mod`/`go.sum` unchanged. New CI step
+  `Gates — adapters/cosmos-next`. See `docs/COMPATIBILITY.md`.
 - **Sui Move-verifier-module prototype adapter** (`adapters/sui`). A new isolated
   Go module signs and verifies ML-DSA-65 (FIPS 204) over a BLAKE2b-256,
   intent-prefixed digest built from a minimal `Operation` whose fields mirror a

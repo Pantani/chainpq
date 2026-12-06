@@ -1,0 +1,104 @@
+// Package cosmosnext is a SECOND, version-pinned copy of the chainpq ML-DSA-65
+// Cosmos bridge, kept in its own Go module so that it can pin a DIFFERENT
+// cosmos-sdk release than adapters/cosmos. adapters/cosmos pins v0.55.2; this
+// module pins v0.55.1. Both are the only released cosmos-sdk versions that
+// expose crypto/keys/mldsa65.
+//
+// # Why this module exists (and what it does NOT prove)
+//
+// A go.mod pins exactly one version, so proving the ML-DSA-65 signature / key /
+// address parity against two cosmos-sdk releases needs two modules. The parity
+// tests here build against v0.55.1 and are exercised in CI, so the version
+// matrix in docs/COMPATIBILITY.md is TESTED, not merely asserted.
+//
+// Honest caveat: v0.55.1 and v0.55.2 ship a byte-identical crypto/keys/mldsa65
+// and the identical backend (cometbft v0.40.0 -> cloudflare/circl v1.6.3). This
+// module therefore proves the adapter builds and parity holds across both
+// released SDK versions — i.e. API / release stability — and is NOT an
+// independent cipher implementation. The genuinely independent FIPS 204
+// cross-check is chainpq's Go stdlib crypto/mldsa versus the SDK's circl
+// backend, which the adapters/cosmos suite asserts.
+//
+// The TestLinkedSDKVersion test reads the linked build info and fails unless the
+// cosmos-sdk dependency really is v0.55.1, so no untested version can be claimed.
+package cosmosnext
+
+import (
+	"errors"
+	"fmt"
+
+	sdkmldsa "github.com/cosmos/cosmos-sdk/crypto/keys/mldsa65"
+)
+
+const (
+	// PubKeySize is the FIPS 204 packed ML-DSA-65 public-key length in bytes.
+	PubKeySize = 1952
+	// SignatureSize is the ML-DSA-65 signature length in bytes.
+	SignatureSize = 3309
+	// SeedSize is the ML-DSA-65 key-generation seed (xi) length in bytes.
+	SeedSize = 32
+	// AddressSize is the Cosmos account-address length: SHA256(pubkey)[:20].
+	AddressSize = 20
+	// PinnedSDKVersion is the cosmos-sdk release this module is built against.
+	PinnedSDKVersion = "v0.55.1"
+)
+
+// ErrInvalidPubKey indicates a public key whose length is not PubKeySize.
+var ErrInvalidPubKey = errors.New("chainpq/adapters/cosmos-next: invalid ml-dsa-65 public key length")
+
+// pubBytesOf returns a fresh copy of the FIPS public-key bytes of an SDK private
+// key via the cryptotypes.PubKey interface (so there is no concrete-type
+// assertion to defend against).
+func pubBytesOf(priv sdkmldsa.PrivKey) []byte {
+	b := priv.PubKey().Bytes()
+	out := make([]byte, len(b))
+	copy(out, b)
+	return out
+}
+
+// PubFromSeed derives the 1952-byte FIPS public key from the 32-byte xi seed
+// using the v0.55.1 SDK. The returned slice is a fresh copy.
+func PubFromSeed(xi []byte) ([]byte, error) {
+	priv, err := sdkmldsa.GenPrivKeyFromSeed(xi)
+	if err != nil {
+		return nil, fmt.Errorf("chainpq/adapters/cosmos-next: derive from seed: %w", err)
+	}
+	return pubBytesOf(priv), nil
+}
+
+// SignFromSeed signs msg with the v0.55.1 SDK key derived from xi and returns the
+// signature together with the matching public key.
+func SignFromSeed(xi, msg []byte) (sig, pub []byte, err error) {
+	priv, err := sdkmldsa.GenPrivKeyFromSeed(xi)
+	if err != nil {
+		return nil, nil, fmt.Errorf("chainpq/adapters/cosmos-next: derive from seed: %w", err)
+	}
+	sig, err = priv.Sign(msg)
+	if err != nil {
+		return nil, nil, fmt.Errorf("chainpq/adapters/cosmos-next: sign: %w", err)
+	}
+	return sig, pubBytesOf(priv), nil
+}
+
+// Verify reports the v0.55.1 SDK verdict for sig over msg under pub. It returns a
+// wrapped ErrInvalidPubKey when pub has the wrong length.
+func Verify(pub, msg, sig []byte) (bool, error) {
+	if len(pub) != PubKeySize {
+		return false, fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidPubKey, PubKeySize, len(pub))
+	}
+	return (&sdkmldsa.PubKey{Key: pub}).VerifySignature(msg, sig), nil
+}
+
+// AccountAddress derives the account address (SHA256(pub)[:20]) via the v0.55.1
+// SDK's own mldsa65.PubKey.Address(). The returned slice is a fresh copy. It
+// returns a wrapped ErrInvalidPubKey for a wrong-length key; the length check
+// also guarantees the SDK Address() call cannot panic.
+func AccountAddress(pub []byte) ([]byte, error) {
+	if len(pub) != PubKeySize {
+		return nil, fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidPubKey, PubKeySize, len(pub))
+	}
+	addr := (&sdkmldsa.PubKey{Key: pub}).Address()
+	out := make([]byte, len(addr))
+	copy(out, addr)
+	return out, nil
+}
