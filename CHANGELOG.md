@@ -45,8 +45,27 @@ All notable changes to chainpq are recorded here. The format follows
   pinned `public_key_sha256`), and the file headers are pinned to the scheme
   constants. Sign/verify round-trips and the FIPS-encoded sizes are asserted per
   scheme in the `signature` and `wallet` tests.
+- **Registry pin-regression test.** `derivation` now reads
+  `testdata/pqhd-v0.1.0/registry-201.json` and asserts the pinned ML-DSA-65
+  metadata (index / name / family / OID / security category / status /
+  output_bytes / app) against the `derivation.MLDSA65` constant, turning
+  DERIVATION.md's "STOP and re-pin" rule into an executable gate: editing any
+  pinned registry field now fails the suite.
+- **Persisted derivation fuzz corpus.** `FuzzDeriveMLDSA65Seed` now ships a
+  committed seed corpus under
+  `experimental/pqhdv010/testdata/fuzz/FuzzDeriveMLDSA65Seed/`, so the three
+  fuzzers (`mnemonic`, `signature`, `pqhdv010`) are symmetric and the
+  "extended fuzzing with persisted corpus" claim is literal for the most
+  security-sensitive fuzzer.
 
 ### Changed
+
+- **Ethereum on-chain caveat refined for EIP-8051.** `docs/COMPATIBILITY.md` now
+  distinguishes "no precompile is deployed" from "a **Draft** precompile
+  (EIP-8051) is proposed but targets **ML-DSA-44 only**" — so even if it ships
+  it would verify chainpq's new ML-DSA-44 keys (scheme 200), not its ML-DSA-65
+  or ML-DSA-87 keys. Adds a pointer to ERC-8517 as the validator-key companion
+  of ERC-8499.
 
 - **`signature` key `String()`/`Format` output.** The redacted rendering is now
   `chainpq.Key(<scheme>, <redacted>)` (e.g. `chainpq.Key(ML-DSA-65,
