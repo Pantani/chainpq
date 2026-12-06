@@ -78,7 +78,11 @@ func FuzzDeriveNode(f *testing.F) {
 // FuzzCombine fuzzes the scalar addition at the heart of CKDpriv:
 // child = (parse256(Il) + kpar) mod n. It asserts combine never panics for any
 // Il length or parent scalar, only ever fails with errInvalidChild, and on
-// success returns a nonzero child equal to an independent recomputation.
+// success returns a nonzero child. The success-path cross-check re-applies the
+// same SetByteSlice + Add (sharing combine's first-32-byte truncation), so it is
+// a consistency check, not an oracle independent of combine; the independent
+// byte-parity oracle is TestVectorXi. In production Il is always exactly 32
+// bytes, so the truncation never bites.
 func FuzzCombine(f *testing.F) {
 	f.Add(bytes.Repeat([]byte{0x11}, 32), bytes.Repeat([]byte{0x22}, 32))
 	f.Add(bytes.Repeat([]byte{0xFF}, 32), bytes.Repeat([]byte{0x11}, 32)) // Il overflows n
@@ -99,8 +103,11 @@ func FuzzCombine(f *testing.F) {
 		if child.IsZero() {
 			t.Fatalf("combine returned a zero child without an error")
 		}
-		// Independently recompute parse256(Il) + kpar and compare. combine only
-		// reaches here when Il did not overflow, so this recomputation is exact.
+		// Recompute parse256(Il) + kpar and compare. This re-applies the same
+		// SetByteSlice (first-32-byte truncation) + Add that combine uses, so it
+		// is a consistency check against combine, not an independent oracle; for
+		// a >32-byte Il both sides drop the trailing bytes identically. combine
+		// only reaches here when the (truncated) Il did not overflow n.
 		var ilNum, want secp256k1.ModNScalar
 		if overflow := ilNum.SetByteSlice(il); overflow {
 			t.Fatalf("combine accepted an Il that overflows n")

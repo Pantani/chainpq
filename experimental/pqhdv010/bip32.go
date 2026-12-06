@@ -97,6 +97,9 @@ func (k *extKey) deriveHardened(index uint32) (*extKey, error) {
 // resulting scalar is zero — the two cases BIP-32 marks unusable.
 func combine(il []byte, kpar *secp256k1.ModNScalar) (secp256k1.ModNScalar, error) {
 	var ilNum, child secp256k1.ModNScalar
+	// ilNum holds the IL half (and, after Add, the child scalar): wipe it on
+	// every return so the secret does not linger in this stack slot.
+	defer ilNum.Zero()
 	if overflow := ilNum.SetByteSlice(il); overflow {
 		return child, errInvalidChild
 	}

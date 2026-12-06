@@ -52,10 +52,14 @@ vectors bit-for-bit, including the keygen that consumes its output.
 
 ## 3. The delegated/in-house boundary
 
-- `ModNScalar.SetByteSlice` interprets its input big-endian, truncates to the
-  last 32 bytes if longer, and returns whether the value overflowed `n`. The
-  code uses that return as the `IL ≥ n` reject in both `newMaster` and
-  `combine` — the overflow signal is not ignored.
+- `ModNScalar.SetByteSlice` interprets its input big-endian and, if the slice is
+  longer than 32 bytes, keeps the **first** 32 bytes (the trailing bytes are
+  dropped); the returned overflow flag then reflects only that leading 32-byte
+  value, so a `>32`-byte input could pass an `IL ≥ n` check even when the full
+  integer is `≥ n`. This has no effect in chainpq: `newMaster` and `combine` are
+  always called with exactly 32-byte inputs (`sum[:32]` / `il` sliced from a
+  32-byte HMAC half), so no truncation ever occurs and the overflow flag is an
+  exact `IL ≥ n` reject. The code uses that flag (it is not ignored) in both.
 - `ModNScalar.Add` and `IsZero`/`Zero` are the only group operations used; all
   are constant-time per the decred library. No field element, affine/Jacobian
   point, or modular inverse is touched in-tree.
@@ -72,10 +76,16 @@ vectors bit-for-bit, including the keygen that consumes its output.
   copy via a single `defer`.
 - `extKey.zero` zeroes the scalar (`ModNScalar.Zero`) and the chain code; the
   path walk (`deriveHardenedPath`) zeroes each intermediate node as soon as its
-  child is derived, and `deriveXi`/`deriveNode` wipe `k` and the BIP-85 entropy.
+  child is derived — including the current intermediate when a *later* level
+  fails, so an error unwind leaves no derived node un-wiped (only the
+  caller-owned `master` is left for the caller). `combine` likewise `defer`s a
+  `Zero()` of its `ilNum` scalar (which holds the `IL` half and then the child),
+  and `deriveXi`/`deriveNode` wipe `k` and the BIP-85 entropy.
 - No `extKey`, scalar, or chain code is logged, formatted, or returned through
-  an exported type; only the 32-byte leaf (itself secret, the caller's to wipe)
-  leaves the package.
+  an exported type. The BIP-32 leaf never leaves the package either: `deriveNode`
+  hands it to `deriveXi`, which wipes it and returns the 32-byte **xi** (the
+  `SHAKE256` output) via `DeriveSeed`. That `xi` — not the BIP-32 leaf — is the
+  secret the caller receives and must wipe.
 
 **Residual limits (documented, not defects):** Go's GC may copy backing arrays
 before a wipe, immutable `string` inputs (phrase/passphrase upstream) cannot be
@@ -99,8 +109,13 @@ same limits the whole library operates under.
     private key), and derivation is deterministic.
   - `FuzzCombine` drives the scalar add directly: never panics for any `Il`
     length or parent scalar; only ever fails with `errInvalidChild`; on success
-    the child is nonzero and equal to an independent recomputation of
-    `parse256(Il) + k_par mod n`.
+    the child is nonzero. The success-path cross-check re-applies the same
+    `ModNScalar.SetByteSlice` + `Add` that `combine` uses — so it shares
+    `combine`'s first-32-byte truncation and is a *consistency* check, not an
+    independent oracle: for an `Il` longer than 32 bytes both sides drop the
+    trailing bytes identically. In production `Il` is always exactly 32 bytes, so
+    this limit is moot there; the byte-parity oracle that is genuinely
+    independent of `combine` is `TestVectorXi` (pinned vectors).
   - Both ran clean for 20 s (6.2M and 8.3M executions, 0 crashers); a seed
     corpus is persisted under
     `experimental/pqhdv010/testdata/fuzz/FuzzDeriveNode/` and `.../FuzzCombine/`.
@@ -111,8 +126,11 @@ The in-house CKDpriv is a faithful, minimal implementation of hardened-only
 BIP-32: it matches the spec step-for-step, rejects exactly the cases BIP-32
 marks unusable, delegates all arithmetic to a constant-time reviewed library,
 reproduces the pinned vectors bit-for-bit, and now has both error-branch unit
-tests and invariant fuzzers over the scalar path. No correctness or
-secret-leak issue was found in this review.
+tests and invariant fuzzers over the scalar path. No correctness or secret-leak
+issue was found. The review did tighten two best-effort wipes it surfaced — the
+`ilNum` scalar in `combine` and the current intermediate node when a path level
+fails are now zeroed on the error/return paths (§4) — neither a bug, both
+defense-in-depth consistent with the rest of the package.
 
 This does **not** substitute for the independent audit the hard gate requires.
 When that audit happens, `bip32.go` is the single highest-value file to put in

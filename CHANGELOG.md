@@ -62,10 +62,13 @@ All notable changes to chainpq are recorded here. The format follows
 
 - **Ethereum on-chain caveat refined for EIP-8051.** `docs/COMPATIBILITY.md` now
   distinguishes "no precompile is deployed" from "a **Draft** precompile
-  (EIP-8051) is proposed but targets **ML-DSA-44 only**" — so even if it ships
-  it would verify chainpq's new ML-DSA-44 keys (scheme 200), not its ML-DSA-65
-  or ML-DSA-87 keys. Adds a pointer to ERC-8517 as the validator-key companion
-  of ERC-8499.
+  (EIP-8051) is proposed but targets **ML-DSA-44 only**", and is explicit that
+  only the *parameter set* aligns with chainpq's new ML-DSA-44 (scheme 200): the
+  precompile's expanded-key encoding, fixed-size unframed message, and absence of
+  a context input differ from chainpq's FIPS-encoded key and FIPS-framed
+  arbitrary-length messages, so keys/messages would need conversion first (and
+  ML-DSA-65/87 are out of scope entirely). Adds a pointer to ERC-8517 as the
+  validator-key companion of ERC-8499.
 
 - **`signature` key `String()`/`Format` output.** The redacted rendering is now
   `chainpq.Key(<scheme>, <redacted>)` (e.g. `chainpq.Key(ML-DSA-65,

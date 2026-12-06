@@ -41,6 +41,12 @@ func deriveHardenedPath(master *extKey, params derivation.Params) (*extKey, erro
 	for i, level := range levels {
 		child, err := node.deriveHardened(level)
 		if err != nil {
+			// Wipe the current intermediate before unwinding: an error at a
+			// later level must not leave a derived secret node un-zeroed. The
+			// caller-owned master is left for the caller to wipe.
+			if node != master {
+				node.zero()
+			}
 			return nil, fmt.Errorf("chainpq: derive path level %d: %w", i, err)
 		}
 		if node != master {

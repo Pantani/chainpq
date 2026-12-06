@@ -187,11 +187,19 @@ demonstrate domain separation for this prototype.
   Solidity verifier. This is no longer merely *absent*: **EIP-8051** ("Precompile
   for ML-DSA signature verification", Status **Draft**) proposes exactly such a
   precompile — but its scope is **NIST level II = ML-DSA-44 only**; levels III/V
-  (ML-DSA-65 / ML-DSA-87) are explicitly out of scope. So even if it ships, it
-  would verify chainpq's **ML-DSA-44** keys (scheme 200), **not** its ML-DSA-65
-  (201) or ML-DSA-87 (202) keys. EIP-8051 is Draft and unshipped — nothing is
-  live on any Ethereum network today — so this adapter makes no on-chain claim.
-  (EIP-8164 likewise targets ML-DSA-44 native key delegation via EIP-7702.) See
+  (ML-DSA-65 / ML-DSA-87) are explicitly out of scope. Only the *parameter set*
+  aligns with chainpq's new **ML-DSA-44** (scheme 200) — it does **not** follow
+  that chainpq's keys or messages are directly consumable by the precompile. As
+  drafted, EIP-8051 takes an **expanded** public key (not chainpq's FIPS 204
+  1312-byte encoded key), verifies over a fixed-size message **without** the
+  FIPS 204 message framing chainpq applies, and exposes **no context input**,
+  whereas chainpq signs FIPS-framed messages of arbitrary length. So a chainpq
+  ML-DSA-44 key/message pair would need key-encoding conversion and matching of
+  the message-framing convention before such a precompile could verify it; the
+  ML-DSA-65 (201) and ML-DSA-87 (202) schemes are out of scope entirely. And
+  EIP-8051 is Draft and unshipped — nothing is live on any Ethereum network
+  today — so this adapter makes no on-chain claim. (EIP-8164 likewise targets
+  ML-DSA-44 native key delegation via EIP-7702.) See
   [EIP-8051](https://eips.ethereum.org/EIPS/eip-8051).
 - **The gas number is calldata-ONLY.** `84176` = `(1952 + 3309) × 16` using the
   EIP-2028 nonzero-byte rate as a conservative upper bound. It is the cost of
