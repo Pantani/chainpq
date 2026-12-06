@@ -106,15 +106,19 @@ code — never the code alone.
 - **Not for real funds.** The derivation is a draft; the code is unaudited and
   not FIPS-certified.
 - **No native blockchain interop.** chainpq does **not** make Bitcoin, Ethereum,
-  Solana, Cosmos, CometBFT, or Substrate/Polkadot natively accept the ML-DSA-65
-  keys it generates. A standard Ethereum EOA (secp256k1/ECDSA) cannot verify these
-  signatures. The Cosmos adapter is tested for ML-DSA-65 signature and key-format
-  interoperability with cosmos-sdk v0.55.2, not for derivation or account parity.
-  The Ethereum and Solana adapters are Go-only prototypes; nothing is verified
-  on-chain. The Substrate/Polkadot adapter is likewise a Go-only signed-extrinsic
-  prototype: `MultiSignature` has no ML-DSA variant, there is no native on-chain
-  ML-DSA verification, and `Signer` is an opaque id with no derivation/SS58 parity
-  (see
+  Solana, Cosmos, CometBFT, Substrate/Polkadot, or NEAR natively accept the
+  ML-DSA-65 keys it generates. A standard Ethereum EOA (secp256k1/ECDSA) cannot
+  verify these signatures. The Cosmos adapter is tested for ML-DSA-65 signature
+  and key-format interoperability with cosmos-sdk v0.55.2, not for derivation or
+  account parity. The Ethereum and Solana adapters are Go-only prototypes; nothing
+  is verified on-chain. The Substrate/Polkadot adapter is likewise a Go-only
+  signed-extrinsic prototype: `MultiSignature` has no ML-DSA variant, there is no
+  native on-chain ML-DSA verification, and `Signer` is an opaque id with no
+  derivation/SS58 parity. The NEAR adapter is a Go-only verifier-contract
+  prototype: NEAR access keys are ed25519/secp256k1, ML-DSA is not a native key
+  type, ML-DSA verification is possible only inside a WASM contract, and the
+  digest is a prototype encoding — **not** the SHA-256 of a real Borsh-serialized
+  NEAR `Transaction` (see
   [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)).
 - **PQHD is not ERC-8499.** They are separate specifications with different
   derivations and are not interoperable. See
