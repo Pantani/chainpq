@@ -12,6 +12,7 @@ import (
 
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/adapters/solana"
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/signature"
 )
 
@@ -315,6 +316,32 @@ func TestSignOperationNilKey(t *testing.T) {
 	}
 	if sig != nil || digest != nil {
 		t.Fatalf("SignOperation(nil) returned non-nil sig/digest: %v %v", sig, digest)
+	}
+}
+
+// TestSignOperationWrongScheme guards the fact that signature.MLDSA65Key is a
+// type alias for the scheme-tagged signature.Key: a key built for ML-DSA-44 or
+// ML-DSA-87 is assignable to SignOperation, so the adapter must reject it rather
+// than emit a wrong-size signature its own VerifyOperation would then refuse.
+func TestSignOperationWrongScheme(t *testing.T) {
+	t.Parallel()
+	xis := loadXis(t)
+	for _, scheme := range []derivation.Scheme{derivation.MLDSA44, derivation.MLDSA87} {
+		scheme := scheme
+		t.Run(scheme.String(), func(t *testing.T) {
+			t.Parallel()
+			key, err := signature.NewFromSeed(scheme, xis[0])
+			if err != nil {
+				t.Fatalf("NewFromSeed(%s): %v", scheme, err)
+			}
+			sig, digest, err := solana.SignOperation(key, baseOp())
+			if !errors.Is(err, chainpq.ErrUnsupportedScheme) {
+				t.Fatalf("SignOperation(%s) err = %v, want chainpq.ErrUnsupportedScheme", scheme, err)
+			}
+			if sig != nil || digest != nil {
+				t.Fatalf("SignOperation(%s) returned non-nil sig/digest: %v %v", scheme, sig, digest)
+			}
+		})
 	}
 }
 
