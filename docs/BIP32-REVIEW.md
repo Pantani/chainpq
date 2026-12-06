@@ -56,10 +56,14 @@ vectors bit-for-bit, including the keygen that consumes its output.
   longer than 32 bytes, keeps the **first** 32 bytes (the trailing bytes are
   dropped); the returned overflow flag then reflects only that leading 32-byte
   value, so a `>32`-byte input could pass an `IL ≥ n` check even when the full
-  integer is `≥ n`. This has no effect in chainpq: `newMaster` and `combine` are
-  always called with exactly 32-byte inputs (`sum[:32]` / `il` sliced from a
-  32-byte HMAC half), so no truncation ever occurs and the overflow flag is an
-  exact `IL ≥ n` reject. The code uses that flag (it is not ignored) in both.
+  integer is `≥ n`. This has no effect in chainpq: the *scalar* slice that
+  reaches `SetByteSlice` in production is always a 32-byte HMAC-SHA512 half —
+  `sum[:32]` in `newMaster`, and the `IL = sum[:32]` that `deriveHardened` passes
+  to `combine` — so no truncation ever occurs and the overflow flag is an exact
+  `IL ≥ n` reject. (The 16–64-byte length bound applies to the *seed*, i.e. the
+  HMAC message, not to this scalar input; `FuzzCombine` deliberately feeds
+  `combine` arbitrary-length `il` to exercise the truncation path directly.) The
+  code uses that flag (it is not ignored) in both call sites.
 - `ModNScalar.Add` and `IsZero`/`Zero` are the only group operations used; all
   are constant-time per the decred library. No field element, affine/Jacobian
   point, or modular inverse is touched in-tree.
