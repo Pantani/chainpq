@@ -9,6 +9,15 @@ import (
 	"github.com/Pantani/chainpq/derivation"
 )
 
+// Seams over the crypto/mldsa constructors. Production code always binds the
+// real standard-library functions; tests rebind them to exercise the
+// backend-unavailable error paths, which otherwise fire only under the FIPS
+// 140-3 Go module build that CI does not run.
+var (
+	mldsaNewPrivateKey = mldsa.NewPrivateKey
+	mldsaNewPublicKey  = mldsa.NewPublicKey
+)
+
 // paramsFor maps a PQHD scheme index to the crypto/mldsa parameter set that
 // implements it. The MLDSAxx constructors memoize their result in the standard
 // library, so this is a cheap, allocation-free accessor that keeps the
@@ -33,7 +42,7 @@ func paramsFor(scheme derivation.Scheme) (mldsa.Parameters, error) {
 // the only way crypto/mldsa can fail is backend unavailability (the FIPS 140-3
 // module build), so any error is wrapped as chainpq.ErrMLDSAUnavailable.
 func newPrivateKey(params mldsa.Parameters, seed []byte) (*mldsa.PrivateKey, error) {
-	sk, err := mldsa.NewPrivateKey(params, seed)
+	sk, err := mldsaNewPrivateKey(params, seed)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", chainpq.ErrMLDSAUnavailable, err)
 	}
@@ -46,7 +55,7 @@ func newPrivateKey(params mldsa.Parameters, seed []byte) (*mldsa.PrivateKey, err
 // tells these apart so a bad public key reports as a verification failure and
 // only a missing backend reports as unavailable.
 func newPublicKey(params mldsa.Parameters, encoding []byte) (*mldsa.PublicKey, error) {
-	pk, err := mldsa.NewPublicKey(params, encoding)
+	pk, err := mldsaNewPublicKey(params, encoding)
 	if err == nil {
 		return pk, nil
 	}

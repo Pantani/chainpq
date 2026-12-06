@@ -39,6 +39,16 @@ import (
 // to compare restorations without publishing the whole key.
 const fingerprintBytes = 16
 
+// Seams over the collaborators whose failure modes are otherwise unreachable in
+// CI: NewMnemonic24 fails only on a crypto/rand read error, and NewFromSeed
+// fails here only when the crypto/mldsa backend is unavailable (the FIPS 140-3
+// build). Production code binds the real functions; tests rebind them to cover
+// the wrapped-error paths.
+var (
+	newMnemonic24   = mnemonic.NewMnemonic24
+	newSignatureKey = signature.NewFromSeed
+)
+
 // Wallet is a chainpq ML-DSA wallet. The scheme is fixed at creation by the
 // derivation Params. It holds the derived key and secret seed in unexported
 // fields and must be created with Create or Restore; its zero value is not
@@ -58,7 +68,7 @@ type Wallet struct {
 // Restore. It returns a wrapped error if entropy or derivation fails; no error
 // carries secret material.
 func Create(passphrase string, params derivation.Params) (*Wallet, error) {
-	phrase, err := mnemonic.NewMnemonic24()
+	phrase, err := newMnemonic24()
 	if err != nil {
 		return nil, fmt.Errorf("chainpq: create wallet: %w", err)
 	}
@@ -84,7 +94,7 @@ func newWallet(phrase, passphrase string, params derivation.Params) (*Wallet, er
 	if err != nil {
 		return nil, err
 	}
-	key, err := signature.NewFromSeed(params.Scheme, xi)
+	key, err := newSignatureKey(params.Scheme, xi)
 	if err != nil {
 		wipe(xi)
 		return nil, err
