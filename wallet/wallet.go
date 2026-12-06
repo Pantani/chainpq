@@ -132,9 +132,10 @@ func (w *Wallet) String() string {
 	return fmt.Sprintf("chainpq.Wallet(fingerprint=%s)", w.Fingerprint())
 }
 
-// Format writes the same redacted description as String for every verb,
+// Format writes the same redacted description as String for every value verb,
 // including %#v and %d, so reflection-based formatting never reaches the
-// unexported xi or key fields.
+// unexported xi or key fields. %T and %p do not route through Format: they
+// print the type name and pointer address, which carry no secret material.
 func (w *Wallet) Format(f fmt.State, _ rune) {
 	_, _ = fmt.Fprint(f, w.String())
 }

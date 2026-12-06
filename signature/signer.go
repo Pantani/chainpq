@@ -90,8 +90,9 @@ func (k *MLDSA65Key) String() string {
 	return "chainpq.MLDSA65Key(<redacted>)"
 }
 
-// Format writes the same redacted description as String for every verb, so
-// %#v and %d cannot expose the private key through reflection.
+// Format writes the same redacted description as String for every value verb,
+// so %#v and %d cannot expose the private key through reflection. %T and %p do
+// not route through Format: they print the type name and pointer address only.
 func (k *MLDSA65Key) Format(f fmt.State, _ rune) {
 	_, _ = fmt.Fprint(f, k.String())
 }
