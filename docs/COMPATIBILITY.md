@@ -5,7 +5,8 @@ proves it. This is a skeleton pinned in Phase 0; later phases fill the result
 columns with real pass/fail evidence.
 
 > **Experimental.** chainpq wraps a draft (PQHD v0.1.0) and does not make
-> Bitcoin, Ethereum, Cosmos, or CometBFT natively accept the keys it generates.
+> Bitcoin, Ethereum, Cosmos, CometBFT, or Substrate/Polkadot natively accept the
+> keys it generates.
 
 ## Toolchain
 
@@ -45,9 +46,10 @@ asserted in the test suite (owned by the test-engineer), not in the examples.
 Cosmos SDK is **Fase 7** (implemented — signature/key-format parity tested, see
 the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
 (implemented — see the section below), **not** a protocol change. Solana is a
-Go-only verifier-program prototype (implemented — see the section below),
-likewise **not** a protocol change. chainpq does not make any of these chains
-natively accept its ML-DSA-65 keys.
+Go-only verifier-program prototype (implemented — see the section below), and
+Substrate / Polkadot is a Go-only signed-extrinsic prototype (implemented — see
+the section below), likewise **not** protocol changes. chainpq does not make any
+of these chains natively accept its ML-DSA-65 keys.
 
 | Target | SDK / version | Tested? | Notes |
 |--------|---------------|---------|-------|
@@ -55,6 +57,7 @@ natively accept its ML-DSA-65 keys.
 | CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity (Fase 7) | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
 | Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
+| Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
 
 Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
 
@@ -225,6 +228,117 @@ demonstrate domain separation for this prototype.
 `govulncheck ./...` in the `adapters/ethereum` submodule reports **no
 vulnerabilities**. The only dependencies are `golang.org/x/crypto` (keccak256)
 and its transitive `golang.org/x/sys`; **go-ethereum is not pulled in**.
+
+## Substrate / Polkadot (prototype)
+
+> **This is a signed-extrinsic PROTOTYPE, verified in Go only. It is NOT a
+> Substrate/Polkadot protocol change and NOT an on-chain measurement.** Read
+> every caveat below before citing anything from this section.
+
+The adapter lives in the **separate** Go module `adapters/substrate`
+(`github.com/Pantani/chainpq/adapters/substrate`) so its `golang.org/x/crypto`
+(blake2b — Substrate's native blake2-256 hash) dependency stays out of the core
+chainpq `go.mod`, exactly as the Ethereum adapter isolates keccak256. The core
+module's `go.mod` is **unchanged** by this adapter (verified: identical hash,
+empty `git diff`).
+
+### What it does
+
+It signs and verifies an ML-DSA-65 (FIPS 204) signature over a Substrate-style
+signed payload built from a minimal `Operation`:
+
+| Field | Type | Role |
+|-------|------|------|
+| `GenesisHash` | `[32]byte` | additional-signed — binds to a chain |
+| `SpecVersion` | `uint32` | additional-signed — binds to a runtime spec |
+| `TransactionVersion` | `uint32` | additional-signed — binds to a tx version |
+| `Signer` | `[32]byte` | opaque `AccountId32` (not derived, not SS58) |
+| `Nonce` | `uint32` | signed extension — replay protection |
+| `Tip` | `uint64` | signed extension — tip to the block author |
+| `MortalityEra` | `[2]byte` | fixed 2-byte stand-in for the SCALE `Era` |
+| `BlockHash` | `[32]byte` | signed extension — mortality checkpoint |
+| `CallHash` | `[32]byte` | blake2-256 of the SCALE-encoded call |
+
+`VerifyOperation` recomputes the digest and calls `signature.VerifyMLDSA65`.
+Verification runs **entirely in Go**.
+
+### Exact digest encoding (PROTOTYPE — not a real extrinsic)
+
+The payload concatenates the fields in signed-payload order, with every integer
+**little-endian** per the SCALE codec (whose name is literally "Simple
+Concatenated Aggregate **Little-Endian**"):
+
+```
+payload =  GenesisHash                 // 32 bytes
+        || u32_le(SpecVersion)         //  4 bytes
+        || u32_le(TransactionVersion)  //  4 bytes
+        || Signer                      // 32 bytes (opaque AccountId32)
+        || u32_le(Nonce)               //  4 bytes
+        || u64_le(Tip)                 //  8 bytes
+        || MortalityEra                //  2 bytes
+        || BlockHash                   // 32 bytes
+        || CallHash                    // 32 bytes
+                                       // = 150 bytes total
+
+digest  =  payload                     if len(payload) <= 256
+        =  blake2_256(payload)         if len(payload) >  256
+```
+
+The `> 256` rule mirrors `sp_runtime`'s `SignedPayload`, which signs the raw
+payload when its SCALE encoding is ≤ 256 bytes and `blake2_256(payload)` when it
+is longer (confirmed against the `sp_runtime` docs and the independent
+`polkadart` implementation, which uses the identical threshold). **Honesty
+caveat:** because this prototype carries a fixed 32-byte `CallHash` instead of
+the full call, a real `Operation`'s payload is **always 150 bytes**, so the
+blake2-256 branch is **never** taken for any `Operation` — it is retained to
+mirror the rule and is exercised by a test over a synthetic 257-byte payload. A
+real extrinsic embeds the full call and routinely exceeds 256 bytes.
+
+### Self-check (xi from `testdata/pqhd-v0.1.0/201.json`)
+
+- **Golden digest:** `Digest(baseOp)` equals a 150-byte payload assembled
+  **independently** (python3 `-I`, SCALE little-endian layout). ✅
+- **Domain separation:** mutating **any** of the 9 fields changes the digest. ✅
+- **Verify OK / tamper fails:** a signature from `SignOperation` verifies under
+  `VerifyOperation`; a mutated op, signature, or public key fails with
+  `chainpq.ErrVerification`. ✅ (9 xi cases)
+- **>256 rule:** `blake2_256` of a 257-byte payload matches an independently
+  computed `hashlib.blake2b(digest_size=32)` vector. ✅
+- **Size illustration:** `EstimateExtrinsicBytes(1952, 3309) = 5261` bytes vs
+  `EstimateExtrinsicBytes(32, 64) = 96` bytes for sr25519.
+
+### Hard limits — what is NOT true
+
+- **No ML-DSA `MultiSignature` variant.** Substrate's `MultiSignature` enum has
+  exactly `Sr25519`, `Ed25519`, and `Ecdsa`. There is **no** ML-DSA variant, so
+  an ML-DSA signature **cannot** be injected into an extrinsic without a runtime
+  / type change (a new `MultiSignature` variant or a custom `SignedExtension`).
+  Importing this library performs no such change.
+- **No native on-chain ML-DSA verification.** Polkadot and Kusama have **no**
+  deployed ML-DSA verification today. Verifying ML-DSA on-chain would require a
+  runtime upgrade adding a pallet / host function, or a smart contract
+  (pallet-contracts / ink!, or the Frontier EVM). This adapter makes **no**
+  on-chain claim.
+- **The payload is a prototype, not a real extrinsic.** It carries a fixed
+  `CallHash` instead of the full SCALE-encoded call and a fixed 2-byte `Era`, so
+  no node can decode it and no wallet produces it. It models the signed-payload
+  layout; it is not interoperable with any live chain.
+- **No derivation or address parity.** `Signer` is an **opaque** 32-byte id.
+  This adapter does **not** derive it from a key, does **not** build an
+  `AccountId32` from an ML-DSA public key, and does **not** encode/decode SS58
+  addresses.
+- **The size number is a byte count, not weight.** `5261` = `1952 + 3309` is the
+  footprint of carrying the public key and signature; it is **not** a transaction
+  weight or fee and was **not** measured on any chain. It only illustrates how
+  much larger ML-DSA's artifacts are than sr25519's 96 bytes.
+- **No consensus/validator compatibility is implied.** Nothing here touches
+  Substrate/Polkadot consensus, validators, GRANDPA/BABE, or the runtime.
+
+### Vulnerabilities
+
+`govulncheck ./...` in the `adapters/substrate` submodule reports **no
+vulnerabilities**. The only dependencies are `golang.org/x/crypto` (blake2b) and
+its transitive `golang.org/x/sys`; **no Substrate/Polkadot SDK is pulled in**.
 
 ## Solana (prototype)
 

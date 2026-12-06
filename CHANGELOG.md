@@ -9,6 +9,23 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Substrate / Polkadot signed-extrinsic prototype adapter** (`adapters/
+  substrate`). A new isolated Go module signs and verifies ML-DSA-65 (FIPS 204)
+  over a SCALE-ordered signed payload (`GenesisHash`, `SpecVersion`,
+  `TransactionVersion`, opaque `Signer`, `Nonce`, `Tip`, `MortalityEra`,
+  `BlockHash`, `CallHash`) with integers little-endian, replicating
+  `sp_runtime`'s rule of signing `blake2_256(payload)` when the payload exceeds
+  256 bytes. blake2-256 (Substrate's native hash) comes from
+  `golang.org/x/crypto/blake2b`, kept out of the core `go.mod` as the Ethereum
+  adapter keeps keccak256 out. `EstimateExtrinsicBytes` illustrates the
+  pubkey+sig footprint (ML-DSA-65 5261 B vs sr25519 96 B — a byte count, not a
+  weight). **Brutally honest scope:** `MultiSignature` has no ML-DSA variant, so
+  nothing is injectable without a runtime/type change; there is no native
+  on-chain ML-DSA verification on Polkadot/Kusama; the payload carries a fixed
+  `CallHash` (not a real extrinsic); `Signer` is opaque (no derivation/SS58
+  parity); verification is Go-only and implies no consensus compatibility. Full
+  gate passes (coverage 97.6%, 0 lint issues, govulncheck clean); core
+  `go.mod`/`go.sum` unchanged. See `docs/COMPATIBILITY.md`.
 - **Solana verifier-program prototype adapter (`adapters/solana`).** A new,
   isolated Go submodule that signs and verifies an ML-DSA-65 (FIPS 204)
   signature over a SHA-256, domain-separated digest built from a minimal
