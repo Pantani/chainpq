@@ -34,11 +34,13 @@ against the pinned official vectors:
   with ADR-28-style account-address derivation (`SHA256(pubkey)[:20]` via the
   SDK's own `mldsa65.PubKey.Address()`), proven across **two** released SDK
   versions (`adapters/cosmos` @ v0.55.2 and `adapters/cosmos-next` @ v0.55.1);
-  an Ethereum smart-account prototype adapter, a Solana verifier-program
-  prototype adapter (Go-only, stdlib SHA-256, no Solana SDK dependency), and a
-  Substrate/Polkadot signed-extrinsic prototype adapter. The Cosmos work is
-  derivation parity, not on-chain activation; the rest are integration
-  experiments, not protocol activation.
+  an Ethereum smart-account prototype adapter; a Solana verifier-program
+  prototype adapter (Go-only, stdlib SHA-256, no Solana SDK dependency); a
+  Substrate/Polkadot signed-extrinsic prototype adapter; and a Bitcoin
+  purely-illustrative prototype adapter (Go-only, stdlib SHA-256 BIP-340 tagged
+  hash, no Bitcoin dependency — Bitcoin has no way to verify ML-DSA, so nothing
+  it produces is spendable). The Cosmos work is derivation parity, not on-chain
+  activation; the rest are integration experiments, not protocol activation.
 - **Hardening**: benchmarks, extended fuzzing with persisted corpus,
   `govulncheck` across all three modules, dependency/license review, CI matrix
   (Linux + macOS), and this release's documentation.
