@@ -1,382 +1,365 @@
-# chainpq — Next-Steps Plan (refresh after the adapter expansion)
+# chainpq — Next-Steps Plan: *Lift the five README Limits*
 
-_Synthesized on 2026-12-06 by the next-steps harness (spec-tracker + code-auditor
-→ roadmap-synthesizer). Branch `Pantani/next-steps-63e41e`, HEAD `7cd448d`
-(#18 "repair adapter lists mangled by union merges"). The previous plan
-(`_workspace_prev/03_roadmap-synthesizer_plan.md`) was made at HEAD `4f7a4ba`, **before**
-the adapter wave #13–#18 — so this is a refresh with heavy drift, not a cosmetic
-diff._
+_Synthesized 2026-12-07 by the chainpq next-steps harness (spec-tracker +
+code-auditor → roadmap-synthesizer). Worktree HEAD `7cd448d`, branch
+`Pantani/chainpq-remove-limits-a228a4` (after PRs #14–#18)._
 
-Sources: `_workspace/01_code-auditor_findings.md` (internal — all 10 Go modules,
-each check executed and cited), `_workspace/02_spec-tracker_candidates.md`
-(external — each claim tied to a primary source), reconciled with
-`docs/ROADMAP.md`.
+**Lens this cycle:** the maintainer asked *"how do we remove the README Limits?"*
+This plan is organized around the five limits in `README.md:104–131`. For each
+limit it gives a liftability verdict — **liftable in-repo / liftable only via an
+external dependency / fundamentally permanent** — and the concrete work (if any)
+that lifts or softens it. A NOW / NEXT / LATER ordering across all items follows,
+each tagged with effort (S/M/L), dependencies, and a one-line *"what this removes
+from Limits."*
 
----
-
-## Executive summary
-
-**The state is excellent and the cycle is light — honestly.** The code-auditor ran the
-full gate across the **10 modules** (`.`, `adapters/{cosmos, cosmos-next, ethereum,
-bitcoin, near, aptos, sui, substrate, solana}`): all compile, pass `vet`,
-`golangci-lint` 0 issues, `gocyclo ≤6`/`gocognit ≤8`, race-clean tests, ≥90%
-per-package coverage, and `govulncheck` with **0 called vulnerabilities** everywhere.
-No secret-leak path in the seven new adapters. The previous cycle
-(pins 200/202, `xiLen`, multi-scheme godoc sweep) is all
-resolved.
-
-**The most important move this cycle was NOW-1: the missing scheme guard
-in the Substrate adapter (CODE-1), ✅ already fixed in this PR (#19).** It was the only
-real correctness/consistency gap in the code — `substrate.SignOperation` was the only one of
-the seven Go-only adapters that did not reject ML-DSA-44/87, leaving a late
-fail-closed trap with no cross-scheme rejection test; it now rejects, with a
-table-driven test. Everything else is documentation drift
-(internal and `COMPATIBILITY.md` against upstream reality) and
-copy-paste debt.
-
-The two **new and material** external signals: **Sui** now has **native** ML-DSA-65
-on devnet (SPEC-15) and **NEAR** reportedly shipped native in-protocol ML-DSA
-signing (SPEC-16, level unconfirmed). Both make the `docs/COMPATIBILITY.md` caveats
-("no native ML-DSA verification exists") **factually in drift** — it becomes a doc fix
-now and opens real-adapter candidates in the future. None of this implies readiness
-for real funds.
-
-**The hard gate stays fixed and above everything else.**
+Sources: `_workspace/01_code-auditor_findings.md` (internal — every check
+executed and quoted at HEAD `7cd448d`, `go1.27.4`), `_workspace/02_spec-tracker_candidates.md`
+(external — every claim primary-sourced and re-verified 2026-12-07), diffed
+against the prior generic-tier plan in `_workspace_prev/03_roadmap-synthesizer_plan.md`.
 
 ---
 
-## The hard gate (fixed — reaffirmed)
+## 1. Executive summary
 
-chainpq **cannot** protect real funds, production keys, or anything of
-value until **all three** hold:
+**The honest headline: most of these limits are TRUE, and several are permanent.**
+The plan's value is separating the 2–3 genuinely movable items from the rest, and
+being precise about *movable* vs *removable*.
+
+- **The only limit text that is now factually overbroad is Limit 1's "not
+  FIPS-certified" clause** — *at the primitive level*. The Go Cryptographic Module
+  behind `crypto/mldsa` is now CMVP-validated (FIPS 140-3 **cert #5581**, covering
+  ML-DSA + ML-KEM, build-selectable via `GOFIPS140=v1.26.0`). chainpq's **own**
+  derivation/wallet code remains neither validated nor audited, so the system-level
+  gate is unchanged — but the flat "not FIPS-certified" sentence now misstates the
+  primitive. **This synthesizer verified on disk today** that chainpq's core builds
+  **and** passes all 342 core tests under `GOFIPS140=v1.26.0` on the pinned
+  toolchain — so the code-auditor's hard prerequisite for any CMVP-inheritance doc
+  claim is **satisfied**. That makes the single most important next move a **small,
+  now-unblocked doc-precision fix** (NOW-1).
+- **Nothing else is newly removable without new work.** Limit 2's movable sliver
+  (Cosmos mnemonic parity) splits: current-SDK v0.55.x parity is **unblocked** and
+  buildable now (LATER-1a, effort M), while parity with the future PQHD-default
+  SDK stays blocked on cosmos-sdk PR #26872 (re-verified open/blocked, no release;
+  LATER-1b). Limits 3 and 5's GC-copy clause are **permanent**.
+  Limit 4 is **liftable at will** but is a *scope decision*, not a fix. Limit 5 has
+  one cheap in-repo *softener* (a wipe barrier) that cannot lift it.
+- **The cheap, high-value cluster** is doc/hardening: the FIPS doc precision
+  (NOW-1), the still-scrambled `COMPATIBILITY.md` repair (NOW-2, protects the
+  honesty-of-caveats that *is* chainpq's value), and the wipe barrier (NOW-3).
+
+**The hard gate sits above all of this and nothing below implies real-funds
+readiness.**
+
+---
+
+## 2. The hard gate (immovable — restated)
+
+chainpq must **not** protect real funds, production keys, or anything of value
+until **all three** hold (`docs/ROADMAP.md:95–106`):
 
 1. the PQHD derivation it targets reaches a **stable (v1.0, non-draft)** release,
-2. the implementation passes an **independent third-party security audit**, and
-3. the release notes **remove the EXPERIMENTAL marker**.
+2. the implementation passes an **independent, third-party security audit**, and
+3. the release notes **drop the EXPERIMENTAL marker**.
 
-**What currently blocks the gate (re-verified 2026-12-06):**
-- **(1) PQHD is still a draft, no release.** The HEAD of `github.com/pqdh/pqhd` is still
-  exactly the pinned commit `c98c938…`, **with no tags/releases** (SPEC-1). The derivation
-  will change before v1.0; the keys are not stable between draft revisions.
-- **(2) No independent audit has happened.** The in-house CKD glue
-  (`bip32.go`) has a review doc + dedicated fuzzers, but remains home-grown
-  crypto glue and part of the eventual audit surface.
-- **(3) The EXPERIMENTAL marker stays** until (1) and (2) hold.
+**What currently blocks it (re-verified 2026-12-07):**
 
-Nothing in the tiers below implies readiness. Using a stdlib primitive
-(`crypto/mldsa`) does **not** make the surrounding system validated or audited.
+- **(1) PQHD is still a draft with no release.** Upstream `pqdh/pqhd` HEAD is still
+  the exact pinned commit `c98c938…`, **no tags, no Releases** (SPEC-L1a). ~8 weeks
+  with no commits. Keys are not stable across draft revisions.
+- **(2) No independent audit has happened.** CMVP cert #5581 validates the *Go
+  module primitive*, **not** chainpq's `experimental/pqhdv010` glue, wallet
+  lifecycle, or secret handling (SPEC-L1b). The in-house BIP-32/BIP-85 glue is
+  small, isolated, fuzzed, and has `docs/BIP32-REVIEW.md`, but it is still the
+  audit surface.
+- **(3) EXPERIMENTAL marker stays** until (1) and (2) hold.
 
----
-
-## Scheme convergence — the framing that cuts across everything (SPEC-17)
-
-All adapters emit **ML-DSA-65**. But the chains split by *which* PQ scheme
-they adopt, and only two converge with chainpq:
-
-| Upstream scheme | Chains | Situation for chainpq |
-|---|---|---|
-| **ML-DSA-65** (chainpq's) | **Cosmos** (#26872, SPEC-2) · **Sui** (native on devnet, SPEC-15) | only convergent targets |
-| **ML-DSA-44** | Ethereum (EIP-8051/8164, SPEC-7/8) · Solana recovery keys (SPEC-13) | adapter emits 65, not 44 |
-| **Hash-based / SLH-DSA / Falcon (FN-DSA)** | Aptos (AIP-137) · Polkadot (SPEC-14) · Sui's vault track · Bitcoin candidates (SPEC-12) · Falcon "under consideration" on NEAR | chainpq does not implement (blocked on stdlib) |
-
-Honest consequence: most adapters remain **illustrative** even with
-real PQ work landing upstream, because upstream targets a different scheme. Only
-Cosmos and Sui are convergence bets. This should go into `ROADMAP.md` (NEXT-3)
-so the prototypes are not mistaken for convergence.
+**Crucially: the CMVP primitive validation does NOT shrink this gate.** It removes
+the "no FIPS-validated primitive exists anywhere" obstacle and lets the doc be
+precise, but it is *necessary context, not sufficient*. Do not let any doc change
+imply otherwise.
 
 ---
 
-## NOW — small, verified, unblocked
+## 3. The five limits — liftability verdicts and work
 
-### [NOW-1] Fix the missing scheme guard in the Substrate adapter + cross-scheme rejection test ⭐
-- **Status:** ✅ RESOLVED in this PR (#19, `fb688ce`) — `derivation.MLDSA65` guard (with `chainpq.ErrUnsupportedScheme`) + `TestSignOperationWrongScheme` added; 7/7 Go adapters now reject the wrong scheme. The description below reflects the `7cd448d` baseline.
-- **Type:** fix (correctness/consistency + test gap) · **Impact:** high (only
-  real correctness gap in the code; contract inconsistent with the 6 siblings) ·
-  **Effort:** S · **Depends-on:** nothing · **Confidence:** verified (location
-  checked on disk by the auditor)
-- **From:** CODE-1. `adapters/substrate/substrate.go:183-193` — `SignOperation` only does the
-  `key == nil` check; the package imports only `.../signature`, not `chainpq`/`derivation`.
-  Because `signature.MLDSA65Key` is a type alias for `signature.Key` (with a scheme
-  tag), a key made with `signature.NewFromSeed(derivation.MLDSA44/87, xi)` is
-  assignable to `substrate.SignOperation`. The other six adapters reject it with
-  `chainpq.ErrUnsupportedScheme`; Substrate does not — it would sign with ML-DSA-44/87,
-  return a 2420/4627-byte signature advertising `SignatureSize = 3309`, and its
-  own `VerifyOperation` would reject it by size (`substrate.go:204`). A late
-  fail-closed trap, not a security hole. Substrate (#11) predates the guard
-  (#12) and was not swept; it is also the only adapter **without** a cross-scheme
-  rejection test (6/7 have one).
-- **First step:** after the nil-check, add
-  `if key.Scheme() != derivation.MLDSA65 { return nil, nil, fmt.Errorf("%w: adapter requires ML-DSA-65, got %s", chainpq.ErrUnsupportedScheme, key.Scheme()) }`;
-  add the `chainpq` + `derivation` imports; add a table-driven ML-DSA-44/87
-  rejection test mirroring the siblings; update the `SignOperation` doc-comment
-  and the "Fixed" block in `CHANGELOG.md`.
-- **Done-when:** the guard exists, the cross-scheme rejection test passes, and `grep` over
-  `adapters/*/*_test.go` shows 7/7 adapters with a rejection test. All gates
-  green.
-- **Sources:** `adapters/substrate/substrate.go:183-193`, siblings in
-  `adapters/{ethereum:150,solana:169,near:204,aptos:179,sui:186,bitcoin:214}.go`,
-  `CHANGELOG.md:11-19`.
+### Limit 1 — "Not for real funds (draft, unaudited, not FIPS-certified)"
 
-### [NOW-2] Rewrite `docs/DEPENDENCIES.md` for the 10 modules (folds in CODE-3)
-- **Type:** fix (drift / supply-chain) · **Impact:** medium (the dependency/
-  license surface is a headline claim of chainpq; the doc gives an incomplete and
-  misleading picture) · **Effort:** M · **Depends-on:** nothing · **Confidence:** verified
-- **From:** CODE-2 + CODE-3. `docs/DEPENDENCIES.md:8-16` still describes a
-  "three-module" repo (root, Cosmos, Ethereum); the per-module tables (`:41-59`) and the
-  `govulncheck` table (`:66-70`, 3 rows) omit `cosmos-next`, `bitcoin`, `near`, `aptos`,
-  `sui`, `substrate`, `solana`. Not documented concretely: `golang.org/x/crypto`
-  (BLAKE2b) is a new direct dep of **sui** and **substrate** (+ `golang.org/x/sys`
-  indirect); `cosmos-sdk v0.55.1` is a new surface in **cosmos-next**;
-  bitcoin/near/aptos/solana add no third-party dependency — they require only the
-  core module `github.com/Pantani/chainpq` (via `replace => ../..`), which the doc does not state.
-  CODE-3 is the parallel stale claim in `docs/ROADMAP.md:46` ("govulncheck across all
-  three modules") and `docs/DEPENDENCIES.md:64` ("all three modules have 0").
-- **First step:** rewrite the enumeration for the 10 modules; add
-  dependency/license rows (x/crypto BSD-3-Clause for sui+substrate; cosmos-sdk
-  Apache-2.0 for cosmos-next; "only the core module `github.com/Pantani/chainpq`, no
-  third-party dependency" for bitcoin/near/aptos/solana); extend the
-  `govulncheck` table to 10 rows (all
-  **0 called**; cosmos and cosmos-next with **3 not-called** each); swap "three
-  modules" for "all 10 modules" in `ROADMAP.md:46`. _Note: `CHANGELOG.md:303,320` uses
-  the same phrase inside dated release blocks — Keep-a-Changelog is append-only;
-  do **not** touch._
-- **Done-when:** DEPENDENCIES.md enumerates 10 modules with dep/license rows and 10
-  govulncheck rows; no current-state "three modules" claim survives outside
-  the historical CHANGELOG blocks.
+| Clause | Verdict | Work |
+|--------|---------|------|
+| "draft" (PQHD v0.1.0) | **permanent until upstream PQHD v1.0** (external-dep) | LATER-2 re-pin; nothing in-repo accelerates it |
+| "unaudited" | **liftable only via an external, funded independent audit**, gated behind PQHD v1.0 | LATER-3; in-repo *audit-readiness* work NOW-4 + NEXT-1 shrinks the surface |
+| "not FIPS-certified" | **the primitive clause is now overbroad and liftable in-repo as a doc-precision fix** (VERIFIED today); the *system* clause stays true | **NOW-1** |
 
-### [NOW-3] Consolidated drift sweep in `COMPATIBILITY.md`/`ROADMAP.md` (SPEC-12/15/16/17) + typo CODE-5
-- **Type:** fix (doc-drift) · **Impact:** medium (the chain caveats are becoming
-  factually false as real PQ lands upstream) · **Effort:** S–M ·
-  **Depends-on:** nothing for the doc fix · **Confidence:** see per-item below
-- **From:** SPEC-12 + SPEC-15 + SPEC-16 + SPEC-17 + CODE-5 — same root: the adapter
-  wave ran faster than the compatibility docs. Items, **each with its own
-  confidence**:
-  - **Sui (SPEC-15) — _verified_ (native on devnet) / _likely_ (dates).** The
-    Sui section of `docs/COMPATIBILITY.md` states "ML-DSA is **not** a native key type … no
-    native on-chain ML-DSA verification exists". False since devnet protocol 139
-    (devnet-v1.82.0, 12-Oct-2026): Sui adopted **native ML-DSA-65** — exactly the
-    scheme chainpq emits — with testnet **already available** (Sui blog update of
-    3-Dec-2026; the FAQ still says "progressing toward Testnet") and mainnet targeted
-    Q1-2027. → soften to "no native ML-DSA-65 on **mainnet** yet (devnet protocol
-    139 / testnet already have it; mainnet targeted Q1-2027)", keeping that the adapter payload is still a prototype,
-    not the real BCS `TransactionData`.
-  - **NEAR (SPEC-16) — _verified_ (native ML-DSA signing exists) / _level not
-    confirmed_.** The NEAR blog says native ML-DSA signing landed in protocol
-    in Q2-2026; the NEAR caveat in `COMPATIBILITY.md` still says "ML-DSA is not a native
-    key type … possible only inside a WASM contract". → soften to acknowledge
-    native ML-DSA access-keys, **but** without claiming parity: the blog **does not state the level**
-    (44/65/87) — see Open Question #2. Keep the honest scope (the adapter digest
-    is not the real Borsh hash).
-  - **Bitcoin (SPEC-12) — _verified_.** Cite **BIP-360** (P2MR) by name in the
-    Bitcoin section as the real soft-fork vehicle the adapter alludes to, replacing the
-    hypothetical `OP_CHECKMLDSA` framing with "a future BIP scheme layered
-    on top of BIP-360's P2MR", keeping "cannot be spent on any network today". BIP-360
-    **explicitly does not** add PQ signature verification.
-  - **Scheme-split framing (SPEC-17) — _verified_.** Add to
-    `docs/ROADMAP.md` the short "per-chain PQ scheme alignment" note (the table
-    above), so the prototypes are not read as convergence bets.
-  - **Typo (CODE-5) — _nit_.** `adapters/aptos/aptos.go:254`: "Keccac-256" → "Keccak-256"
-    (exported godoc, reaches `go doc`/pkg.go.dev).
-- **First step:** edit the Sui, NEAR, and Bitcoin sections of `docs/COMPATIBILITY.md`,
-  the scheme-split note in `ROADMAP.md`, and the typo in `aptos.go`, in a single docs
-  commit (the typo can ride along since it is one line).
-- **Done-when:** the Sui/NEAR/Bitcoin sections reflect the re-verified upstream reality
-  without claiming unproven parity; `ROADMAP.md` has the scheme-split note; `grep`
-  for "Keccac" returns nothing.
+**Concrete work that moves it:**
+
+- **NOW-1 (the headline).** Correct the overbroad "not FIPS-certified" framing in
+  README/ROADMAP/SECURITY to the precise statement: *chainpq's ML-DSA primitive
+  runs in the CMVP-validated Go Cryptographic Module (FIPS 140-3 cert #5581) when
+  built with `GOFIPS140=v1.26.0`; chainpq's own derivation and wallet code are
+  neither FIPS-validated nor independently audited.* Add a FIPS-mode build recipe
+  to `docs/COMPATIBILITY.md`. **This removes/softens one clause of Limit 1** and is
+  now unblocked (see verification below).
+- **NOW-4 / NEXT-1 (audit-readiness, don't lift but enable the audit).** Document
+  the derivation's constant-time/side-channel posture (CODE-2, S) and add
+  per-adapter fuzz targets (CODE-1, M). These shrink the eventual audit back-and-forth
+  on the "unaudited" clause.
+- **The system-level lift (audit + PQHD v1.0 + drop EXPERIMENTAL) is the hard gate
+  above — out of in-repo scope.**
+
+> **Verification done by this synthesizer (2026-12-07), turning the agents' open
+> question into a fact):** on the pinned `go1.27.4` toolchain, `GOFIPS140=v1.26.0
+> go build ./...` exits 0, and `GOFIPS140=v1.26.0 go test ./signature ./experimental/pqhdv010
+> ./wallet ./mnemonic ./derivation` → **342 passed**. The FIPS module `v1.26.0` is
+> present and selectable. **Nuance to carry into the doc:** this toolchain's
+> bundled metadata lists `v1.26.0` in `lib/fips140/inprocess.txt` (go1.27.4
+> predates the Nov-13 certification), and the spec-tracker notes the validated
+> build is officially available from Go 1.26.12 / 1.27.5 / 1.28. So the primitive
+> *runs in FIPS mode here and the CMVP cert exists*, but phrase the inheritance
+> claim against the officially-certified toolchain floor, not go1.27.4's stale
+> in-process label. Adapters (esp. cosmos, which pulls the SDK) were not FIPS-built
+> this pass — scope the doc claim to the core, or verify adapters before extending
+> it.
+
+**Overall Limit-1 verdict:** the limit stays (real-funds use remains gated), but
+one sub-clause becomes precise now; the rest is gated on the immovable audit gate.
 
 ---
 
-## NEXT — one decision each (sequenced after NOW)
+### Limit 2 — "No native blockchain interop"
 
-### [NEXT-1] Eliminate the copy-paste debt across the seven Go-only adapters — shared helper _or_ consistency gate (CODE-4)
-- **Type:** tech-debt (prevention) · **Impact:** high over time (it is the **root cause** of
-  CODE-1; with no gate, the next adapter repeats the drift) · **Effort:** M (consistency
-  test) / L (shared package + re-point adapters) · **Depends-on:**
-  architectural decision (below) · **Confidence:** verified
-- **From:** CODE-4. Each adapter re-declares, byte-for-byte or nearly: `PubKeySize = 1952` /
-  `SignatureSize = 3309`; the `ErrNilKey`/`ErrInvalidPubKey`/`ErrInvalidSignature` trio;
-  `clampNonNegative`; a `sha256sum`/`sha3sum`/`blake2256` helper;
-  `leUint64`/`appendLEUint64`/`appendLEUint32`; the nil+scheme guard; and the
-  length-check preamble of `VerifyOperation`. The duplication has already produced real
-  divergence: (a) CODE-1 (Substrate lost the guard); (b) API-signature drift —
-  `substrate.EstimateExtrinsicBytes` and its `clampNonNegative` return `uint64`
-  while the structurally identical estimators of aptos/bitcoin/near/solana/sui
-  return `int` (ethereum's `uint64` is defensible — it is gas, not bytes). There is no test
-  nor lint that pins cross-adapter consistency. Structural obstacle: each adapter is its
-  own module with `replace … => ../..`, so a shared helper must live
-  in the importable core module, not in a sibling adapter.
-- **Decision (see Open Question #1):** (i) extract constants/errors/encoders/guards into
-  a core-module package that the adapters import — collapses the ~7× duplication and makes
-  the guard impossible to forget (durable, L); or (ii) keep the adapters isolated and
-  add a cross-adapter consistency test (equal sizes, guard present,
-  and each estimator's signature as expected **per adapter** — not uniform:
-  `substrate.EstimateExtrinsicBytes` and `ethereum`'s gas-estimator return `uint64`,
-  the other five return `int`) — a cheap guardrail (M).
-- **First step:** the maintainer chooses (i) or (ii); if (ii), write the test
-  first (it would close CODE-1 as a regression-blocking side effect).
-- **Done-when:** either a shared core package exists and all adapters import it,
-  or a cross-adapter consistency test fails when an adapter diverges in
-  size/guard/estimator-signature.
+| Sub-claim | Verdict | Work |
+|-----------|---------|------|
+| Cosmos: mnemonic-parity with the **current SDK v0.55.x** default (secp256k1 BIP-32 → `GenPrivKeyFromSeed`) | **liftable in-repo now** — that derivation is already exported by the SDK; no PR #26872 dependency | LATER-1a |
+| Cosmos: mnemonic-parity with the **future PQHD-default SDK** | **liftable only via external dependency** — cosmos-sdk PR #26872 (must merge + ship in a tagged release) | LATER-1b (blocked) |
+| Cosmos: **no on-chain activation** | **fundamentally permanent in-repo** (needs a live chain) | none |
+| Ethereum / Solana / Substrate / NEAR / Aptos / Sui / Bitcoin: prototype-only | **fundamentally not liftable in-repo** (needs a precompile / soft-fork / runtime upgrade off-repo) | none; keep honest caveats |
+| Ethereum EIP-8051 (ML-DSA-44) could *eventually* consume one param set | **external-dep, Draft, years-off, ML-DSA-44-gated** | LATER-6 (tracking only) |
 
-### [NEXT-2] Decide whether the Ethereum adapter moves to ML-DSA-44 (scheme 200) against EIP-8051 — _DECISION (carried over), blocked on draft_
-- **Type:** feature (or tracking) · **Impact:** medium (only adapter whose target spec is
-  ML-DSA-44) · **Effort:** M · **Depends-on:** EIP-8051 reaching Review/Last Call with
-  stable key encoding · **Confidence:** likely (gated on draft)
-- **From:** SPEC-7 + SPEC-8. The Ethereum adapter stays hardwired to ML-DSA-65
-  (`adapters/ethereum/ethereum.go`). The two live PQ proposals in Ethereum target
-  **ML-DSA-44**: EIP-8051 (verification precompile, **Draft**, ML-DSA-44-only, accepts an
-  **expanded** 20,512-byte key — not chainpq's 1312 B FIPS 204 key — and
-  verifies a fixed 32 B message with no FIPS 204 framing) and EIP-8164 (native
-  ML-DSA-44 key delegation via EIP-7702, `0xef0101`, **Draft**). The maintainer's
-  NEXT-1 memory already records: do not re-point the adapter until an EIP reaches Review/Last Call.
-- **First step (before any build):** confirm whether EIP-8051's expanded-key
-  encoding is stable enough to target, and scope the
-  FIPS-204-encoded → expanded-key conversion.
-- **Done-when:** either (a) a recorded decision to defer to track-only until EIP-8051
-  Review/Last Call, or (b) an adapter spike with the conversion, round-trip-tested
-  against EIP-8051 vectors, under the EXPERIMENTAL marker. **A maintainer judgment
-  call, not a free win.**
+**Concrete work that moves it:** only the Cosmos mnemonic-parity sliver, and it
+splits in two. **(a) Parity with the current SDK v0.55.x default is unblocked
+now** (CODE-5 → LATER-1a): that SDK already exports its secp256k1-BIP-32 →
+`GenPrivKeyFromSeed` derivation, so `DeriveSDKCompatibleSeed` + a golden test can
+be built against it today, recording the exact SDK version targeted. **(b) Parity
+with the *future* PQHD-default SDK is blocked** (SPEC-L2-cosmos → LATER-1b):
+#26872 ("derive ML-DSA-65 account keys with PQHD (BIP85) by default") adopts
+chainpq's **byte-identical** path and scheme index 201, but is **still open and
+blocked** (two change-requests outstanding despite zmanian's Dec-3 re-review
+request; no milestone, no target release). **Do not schedule the other 7
+adapters' on-chain work — it is mis-scoped.** The only in-repo lever for them is
+documentation realism (already strong) and the fuzzing in NEXT-1.
 
-### [NEXT-3] (already absorbed into NOW-3) scheme-split note in ROADMAP
-_The SPEC-17 framing note is in NOW-3 because it is pure doc editing; listed here
-only for SPEC-17 traceability._
+**Overall Limit-2 verdict:** keep the limit. The current-SDK parity sliver is
+liftable now (LATER-1a); PQHD-default parity remains blocked until #26872 ships
+(LATER-1b); everything else is honest and should not change.
 
 ---
 
-## LATER — blocked upstream or out of scope (track, don't build)
+### Limit 3 — "PQHD is not ERC-8499"
 
-| Item | From | Why later / confidence |
-|------|----|---------------------------|
-| **[L-1] Mnemonic-level derivation parity test against cosmos-sdk (default PQHD)** | SPEC-2 | The only real feature candidate, and **blocked**. cosmos-sdk **PR #26872** ("derive ML-DSA-65 account keys with PQHD (BIP85) by default") **still open and blocked** (re-verified 2026-12-06): change-requests from dianab-cl (13-Nov) and aljo242 (17-Nov) still block, despite the re-review request on 3-Dec at head `7ba669f103`; no milestone/target release. It adopts the **byte-identical** path + scheme index 201 as the SDK **default**. **When it merges + ships in a tagged release**, add a "same mnemonic → same `xi`/pubkey" test against the SDK default-PQHD and promote the claim "derivation parity = NO". Until then, keep the v0.55.x caveat unchanged. _Verified: path/default/blocked-state; likely: final API shape and target release._ |
-| **[L-2] Real Sui adapter (over native ML-DSA-65)** | SPEC-15 | Genuine convergence (2nd chain, with Cosmos, where chainpq's ML-DSA-65 keys can be natively verifiable). Blocked until the BCS `TransactionData` signature format + ML-DSA-65 flag-byte stabilize on mainnet (ideally a published SIP). _Verified (native devnet + testnet, blog of 3-Dec-2026); likely (mainnet Q1-2027 is a project target)._ |
-| **[L-3] Real NEAR adapter** | SPEC-16 | Blocked on confirming NEAR's ML-DSA **level** and the signature payload format (Borsh `Transaction` hash). The doc-fix goes now (NOW-3); the real adapter waits. _Verified (native signing exists); open question (level)._ |
-| **[L-4] Re-pin PQHD to v1.0** | SPEC-1 | Upstream HEAD is still the pinned commit `c98c938…`, no tags. Pure monitoring; a re-pin is a coordinated move (code + vectors + `PROVENANCE.json` + CHANGELOG), never an isolated bump. Optional: a dated "pin re-verified 2026-12-06" note. _Verified._ |
-| **[L-5] SLH-DSA (FIPS 205, schemes 300–311)** | SPEC-5 | The registry marks 300–311 active, but the Go stdlib still has **no `crypto/slhdsa`** nor an accepted proposal. It violates the stdlib-only / no-hand-rolled-crypto rule. Track the stdlib proposal. **It would unblock Aptos (AIP-137) and Sui's vault track.** _Verified._ |
-| **[L-6] ML-KEM (FIPS 203)** | SPEC-6 | Out of scope by design — chainpq is a *signature* library. The viability blocker is gone (`crypto/mlkem` is stdlib), but if needed it would be a *separate* capability, never on the signing path. _Verified._ |
-| **[L-7] FN-DSA / Falcon (FIPS 206, 400/401)** | SPEC-10 | Genuinely *reserved* (params undefined) pending FIPS 206, still draft (no IPD date confirmed from a primary NIST page). It is the scheme Polkadot (SPEC-14) and NEAR (Falcon "under consideration") name. Revisit after finalization + params in the registry + a Go primitive. _Verified (reserved); publication date not confirmed._ |
-| **[L-8] Multisig / aggregation** | ROADMAP | No new signal; a candidate once single-key derivation + the scheme set stabilize. |
-| **[L-9] EIP-8164 / account abstraction (ML-DSA-44)** | SPEC-8 | Draft; reinforces the NEXT-2 direction. Keep the "prototype, not a ratified ERC" framing. _Likely (Draft status carried from the previous pass, not re-fetched)._ |
-| **[L-10] ERC-8499 / ERC-8517 tracking** | SPEC-9 | PQHD ≠ ERC-8499 (SLH-DSA / HKDF-SHA512, no BIP-32) is correct; the ERC-8517 pointer is already in the docs. Pure tracking. _Likely (lifecycle not exposed on the page)._ |
-| **[L-11] Aptos / non-illustrative adapter** | SPEC-17 | AIP-137 = **SLH-DSA**, not ML-DSA; a real Aptos path needs SLH-DSA (blocked on L-5). The current ML-DSA-65 adapter does not align with Aptos's PQ direction. _Verified (AIP-137=SLH-DSA); likely (Accepted vs proposed status disputed)._ |
+**Verdict: FUNDAMENTALLY PERMANENT — by design, and protective.** Both halves
+agree. ERC-8499 uses a different derivation (HKDF-SHA512, never touches BIP-32)
+**and** a different signature family (SLH-DSA/FIPS 205), whereas PQHD uses
+BIP-85-over-BIP-32 and ML-DSA. ERC-8499 cites BIP-85 only as a *contrast* and
+proposes no convergence. This is a true, protective distinction, not a gap.
+
+**Concrete work: none.** Keep the `docs/DERIVATION.md` PQHD≠ERC-8499 table as
+written. The *only* related decision is the separate, optional question of whether
+chainpq should *also* implement ERC-8499 as a distinct capability — which would not
+change the fact the limit states (LATER-8, tracking).
 
 ---
 
-## Reconciliation vs `docs/ROADMAP.md`
+### Limit 4 — "ML-DSA, not ML-KEM"
+
+**Verdict: LIFTABLE IN-REPO AT WILL — but it is a scope-changing feature decision,
+not a fix.** The feasibility blocker is gone: `crypto/mlkem` is stdlib (FIPS 203)
+and CMVP-validated (cert #5581). It is *not* spec-gated.
+
+**Concrete work (CODE-4 / SPEC-L4), only if the maintainer decides to:** add a new
+`kem/` package **parallel to** `signature/`, wrapping `crypto/mlkem`
+`DecapsulationKey768`/`EncapsulationKey768` behind an opaque, redacted handle with
+a new `ErrMLKEMUnavailable` sentinel; give it its own 64-byte derivation branch in
+`experimental/pqhdv010` (ML-KEM-768's seed is 64 bytes, not the 32-byte `xi`
+path); **never** add ML-KEM to `derivation.Scheme`'s ML-DSA registry or to
+`wallet`. This preserves the "signatures-only" contract.
+
+**Recommendation: a clear maintainer DECISION, not a default-to-build.** chainpq is
+a signature library; absent a concrete key-establishment need, keeping the limit
+(and a one-line doc note that the feasibility blocker is gone) is the honest
+default. (NEXT-2 = the decision; build is M–L if chosen.)
+
+---
+
+### Limit 5 — "Best-effort secret wiping"
+
+| Ceiling | Verdict | Work |
+|---------|---------|------|
+| Dead-store elimination risk | **liftable in-repo (hardening, zero deps)** | **NOW-3** |
+| GC copies / stack temporaries | **FUNDAMENTALLY NOT LIFTABLE in pure Go** | none — keep caveat |
+| Pages swapped / core-dumped | **liftable only via external dependency** (`x/sys` mlock) behind a build tag | LATER-4 (optional) |
+| Stronger-than-best-effort guarantee | **can only ever be SOFTENED** (`runtime/secret`, experimental) | LATER-5 (tracking) |
+
+**Concrete work that moves it:**
+
+- **NOW-3 (CODE-3.1).** Add a barrier so the compiler cannot prove the zeroing
+  store dead: `runtime.KeepAlive(b)` after the wipe loop, or route zeroing through
+  a `//go:noinline` function var. Applies to the identical `wipe` in
+  `wallet/wallet.go:193–197` and `experimental/pqhdv010/derive.go:147–151`. **Zero
+  new dependencies**, keeps the stdlib-only posture. **This SOFTENS Limit 5 (makes
+  the best-effort wipe robust against a future compiler) but does NOT lift it.**
+- **LATER-4 (CODE-3.3), optional.** A build-tagged locked-buffer path
+  (`golang.org/x/sys/unix` `Mlock` + `Madvise(MADV_DONTDUMP)`) **in a submodule or
+  behind a build tag only**, so the core's stdlib-only posture is untouched. Buys
+  swap/core-dump protection at a portability cost.
+- **GC-copy ceiling is inherent.** Keep the honest caveat (`docs/SECURITY.md:61–68`,
+  `wallet.Destroy` godoc). **Do not let NOW-3 imply a guarantee.** A cgo/locked-pool
+  approach is **not worth it** for an experimental library — state so and stop.
+
+**Overall Limit-5 verdict:** cannot be lifted; softenable in-repo (NOW-3) and,
+optionally, via an external build-tagged dependency.
+
+---
+
+## 4. NOW / NEXT / LATER (ordered across all items)
+
+### NOW — cheap, verified, unblocked, high-value
+
+> **Status: ✅ all five NOW items (NOW-1 … NOW-5) are implemented and merged-pending in this PR (#20).** They are kept below for provenance and the "what this removes from Limits" mapping; a future refresh should treat them as done, not re-schedule them.
+
+| # | Item | Type | Effort | Depends-on | What this removes/softens from Limits |
+|---|------|------|--------|------------|----------------------------------------|
+| **NOW-1** ⭐ | **FIPS doc precision** — replace the overbroad "not FIPS-certified" in README/ROADMAP/SECURITY with the CMVP-inheritance sentence; add a FIPS-mode build recipe to `COMPATIBILITY.md` | fix (doc) | **S** | none — **verified unblocked today** (core builds+passes under `GOFIPS140=v1.26.0`) | **Limit 1:** makes the "not FIPS-certified" clause precise at the primitive level (does not lift the system clause) |
+| **NOW-2** | **Repair `docs/COMPATIBILITY.md`** — de-dup the `:7–12` warning block; separate the interleaved Sui/Aptos (`:503/:515`) and NEAR/Bitcoin (`:715/:726`) sections so each header owns its own block; cross-check each against adapter source/goldens (CODE-8) | fix (doc drift) | **M** | none | **Limit 2 (indirect):** restores the doc README cites as "what's actually tested" — protects the honesty-of-caveats that underpins Limit 2 |
+| **NOW-3** | **Wipe barrier** — `runtime.KeepAlive`/`//go:noinline` on both `wipe` sites (CODE-3.1) | fix (hardening) | **S** | none | **Limit 5:** softens (robustness vs dead-store elimination); does **not** lift |
+| **NOW-4** | **Document side-channel posture** of the derivation path in `SECURITY.md`/`BIP32-REVIEW.md` (CODE-2) | security/doc | **S** | none | **Limit 1:** audit-readiness for the "unaudited" clause |
+| **NOW-5** | **Guard the discarded type-assertion** `pk, _ := priv.PubKey().(*sdkmldsa.PubKey)` in `adapters/cosmos` (CODE-9; `cosmos-next` reads the key via `.Bytes()`, so it has no such assertion) | tech-debt (nit) | **S** | none | none (robustness nit; general) |
+
+### NEXT — bigger in-repo work, or a decision the maintainer owns
+
+| # | Item | Type | Effort | Depends-on | What this removes/softens from Limits |
+|---|------|------|--------|------------|----------------------------------------|
+| **NEXT-1** | **Per-adapter fuzz targets** — `FuzzVerifyOperation` (+`FuzzDigest` where a decoder exists), seeded from each adapter's goldens, persisted `testdata/fuzz/`; start with cosmos (CODE-1) | coverage/test | **M** | none (but larger than a NOW) | **Limit 1:** shrinks the audit surface; hardens Limit 2 prototypes |
+| **NEXT-2** | **DECISION: build an ML-KEM `kem/` capability?** If yes, scope per CODE-4 (parallel package, 64-byte seed branch, off the signing path) | feature **decision** | decision; build **M–L** | maintainer scope call only (feasibility unblocked) | **Limit 4:** *would* lift it — but only as a deliberate scope expansion |
+
+### LATER — blocked upstream, tracking, or fundamentally permanent
+
+| # | Item | From | Verdict / why later | What it would remove from Limits |
+|---|------|------|---------------------|----------------------------------|
+| **LATER-1a** | Cosmos mnemonic-parity against the **current SDK v0.55.x** derivation (`DeriveSDKCompatibleSeed` targeting secp256k1 BIP-32 → `GenPrivKeyFromSeed`, + golden test; record the exact SDK version targeted) | CODE-5 | **Unblocked** — the v0.55.x derivation is already exported, so this does **not** depend on #26872. A later SDK default change would need its own handling. Effort **M**. | Limit 2: lifts the *current-SDK* mnemonic-parity sliver (not on-chain activation) |
+| **LATER-1b** | Cosmos mnemonic-parity against the **PQHD-default SDK** | SPEC-L2-cosmos | **Blocked** on cosmos-sdk #26872 merging **and** shipping in a tagged release (still open/blocked, no ETA). Effort **L**. | Limit 2: the future PQHD-default parity sliver |
+| **LATER-2** | PQHD v1.0 re-pin (code+vectors+`PROVENANCE.json`+`DERIVATION.md`+CHANGELOG, together) | SPEC-L1a | **Blocked** — upstream still at `c98c938`, no tags. Gate (1). | Limit 1: necessary for the "draft" clause + gate |
+| **LATER-3** | Commission the independent third-party audit | SPEC-L1b / ROADMAP | **Gated** behind PQHD v1.0; funding/scheduling decision. Gate (2). | Limit 1: the "unaudited" clause + gate |
+| **LATER-4** | Optional build-tagged `mlock`/`MADV_DONTDUMP` locked-buffer path (submodule/tag only) | CODE-3.3 | **External-dep** (`x/sys`); keep out of core `go.mod`. Effort **M**. | Limit 5: softens swap/core-dump ceiling (never fully lifts) |
+| **LATER-5** | `runtime/secret` adoption for `Destroy`/intermediate wiping | SPEC-L5 | **Blocked** — experimental, `GOEXPERIMENT`-gated, outside Go 1 compat promise; premature in a security lib. | Limit 5: future *softening* only |
+| **LATER-6** | Ethereum adapter → ML-DSA-44 (scheme 200) against EIP-8051 | CODE-6 / SPEC-L2-eth | **Tracking** — EIP-8051/8164 both Draft, ML-DSA-44-only, expanded-key encoding ≠ chainpq's FIPS-204 key; defer until Review/Last Call (MEMORY: NEXT-1 tracking-only). | Limit 2: eventually, for ML-DSA-44 only |
+| **LATER-7** | Solana / Substrate / NEAR / Aptos / Sui / Bitcoin on-chain | CODE-6 / SPEC-L2-other/btc | **Not liftable in-repo** — no native ML-DSA path exists or is activatable (Bitcoin ~7yr horizon, no `OP_CHECKMLDSA`). Keep caveats. | Limit 2: none achievable in-repo |
+| **LATER-8** | ERC-8499 as a *separate* capability (does not lift Limit 3) | CODE-7 / SPEC-L3 | **Permanent distinction;** optional separate feature only. | Limit 3: none — the limit is correct by design |
+
+---
+
+## 5. Reconciliation vs `docs/ROADMAP.md`
 
 | ROADMAP item | Status | Plan item |
-|-----------------|--------|---------------|
-| Alpha scope: isolated adapters — real Cosmos + ETH/Solana/Substrate/NEAR/Aptos/Sui/Bitcoin prototypes (L32-44) | **done / listed** — the 10 modules exist and are gated in CI | cycle context |
-| Alpha: "govulncheck across all three modules" (L46) | **superseded / drift** — CI runs on the 10, all 0-called | NOW-2 (CODE-3) |
-| Additional schemes ML-DSA-44/65/87 behind `signature` (L73-79) | **done** — three schemes live, table-driven pins | shipped (previous cycle) |
-| PQHD draft tracking (L61-63) | **listed** — pinned commit, no tags | L-4 |
-| BIP-85 alignment w/ Cosmos, PR #26872 (L64-72) | **listed** — sharpened: PQHD is the *default* in #26872, still open/blocked | L-1 |
-| Additional schemes → SLH-DSA (L76-79) | **listed** — blocked on Go stdlib | L-5 |
-| ML-KEM (L80-82) | **listed** — parked, out of scope | L-6 |
-| Multisig / aggregation (L83-84) | **listed** — unchanged | L-8 |
-| Ethereum post-quantum (tracking only) (L85-93) | **listed** — decision carried over | NEXT-2 |
-| _(new)_ Substrate with no scheme guard (`substrate.go:183-193`) | **new → ✅ resolved in this PR (#19)** — only correctness gap | NOW-1 |
-| _(new)_ `DEPENDENCIES.md` covers 3 of 10 modules | **new** | NOW-2 |
-| _(new)_ Sui/NEAR/Bitcoin caveats in `COMPATIBILITY.md` in drift (SPEC-12/15/16) | **new** | NOW-3 |
-| _(new)_ Copy-paste debt with no helper/gate (7 adapters) | **new** | NEXT-1 |
-| _(new)_ Per-chain scheme-split note (SPEC-17) | **new** | NOW-3 |
-| _(new)_ "Keccac" godoc typo (`aptos.go:254`) | **new** | NOW-3 |
-| _(new)_ Real Sui/NEAR adapter over native ML-DSA | **new** (blocked) | L-2 / L-3 |
+|--------------|--------|-----------|
+| Alpha scope: ML-DSA-44/65/87 behind `signature`, Cosmos address derivation across 2 SDK versions, 7 prototype adapters, dependency trim / `bip32.go` review+fuzzers | **done** (shipped; all 10 modules green per code-auditor) | — |
+| Prior cycle's single-scheme godoc/`201'` drift (prior NOW-1) | **done** — code-auditor confirms `errors.go`/`doc.go`/ROADMAP/`path.go` all fixed; no TODO/FIXME in library | shipped since prior plan |
+| Hard gate: PQHD v1.0 + independent audit + drop EXPERIMENTAL (`:95–106`) | **listed — unchanged** | §2 gate; LATER-2, LATER-3 |
+| "not FIPS-certified" framing (`:104–106`; README `:106–107`; SECURITY) | **superseded / overbroad** at the primitive level (CMVP cert #5581; verified FIPS build) | **NOW-1** |
+| PQHD draft tracking (`:61–62`) | **listed** — still pinned commit, no tags | LATER-2 |
+| BIP-85 alignment w/ Cosmos #26872 (`:64–72`) | **listed** — re-verified still open/blocked | LATER-1b |
+| Additional schemes → SLH-DSA (`:73–79`) | **listed** — blocked on `crypto/slhdsa` stdlib (no change) | (tracking; not re-opened this cycle) |
+| ML-KEM (`:80–82`) | **listed** — feasibility unblocked; scope decision | **NEXT-2** |
+| Multisig / aggregation (`:83–84`) | **listed** — no new signal | (tracking) |
+| Ethereum PQ tracking-only (`:85–93`) | **listed** — EIP-8051/8164 still Draft | LATER-6 |
+| _(new)_ `docs/COMPATIBILITY.md` scrambled by union merge (survived PR #18) | **new** | **NOW-2** |
+| _(new)_ no adapter fuzz targets | **new** | **NEXT-1** |
+| _(new)_ wipe has no DSE barrier | **new** | **NOW-3** |
+| _(new)_ derivation side-channel posture undocumented | **new** | **NOW-4** |
+| _(new)_ cosmos discarded type-assertion `ok` | **new** | **NOW-5** |
 
 ---
 
-## What changed vs the previous plan (diff — a cycle with heavy drift)
+## 6. What changed vs the prior plan (this is a refresh + lens change)
 
-The previous plan was at HEAD `4f7a4ba`, **before** adapters #13–#18 — so the
-drift is large, not cosmetic.
+The prior plan (`_workspace_prev/`, 2026-12-06, branch `proximos-passos`) was a
+**generic NOW/NEXT/LATER** plan. This cycle is **re-framed around the five
+Limits** per the maintainer's question, so items are re-homed rather than
+rewritten. Diff:
 
-- **Resolved / dropped:** the **previous NOW-1** (multi-scheme godoc sweep: `errors.go`,
-  `doc.go`, `backend.go`, `ROADMAP.md`, `pqhdv010/path.go`) was applied in full —
-  the auditor confirms prior-CODE-1..4 all FIXED. The **previous NEXT-2** (seam for the
-  backend-unavailable path + `wallet` coverage headroom) is **resolved**:
-  `signature` and `wallet` are now at **100.0%** (were 93.8% / 91.4%) via a test seam,
-  no package near the floor.
-- **Carried over:** the **previous NEXT-1** (Ethereum ML-DSA-44 / EIP-8051 decision) remains
-  as **NEXT-2** — still a decision, still gated on draft.
-- **New this cycle (fruit of the adapter wave):**
-  - **NOW-1** — missing scheme guard in Substrate (CODE-1), the only real fix.
-  - **NOW-2** — rewrite of `DEPENDENCIES.md` for 10 modules (CODE-2/3).
-  - **NOW-3** — drift of the chain caveats against upstream reality: **Sui with
-    native ML-DSA-65** (SPEC-15) and **NEAR with native ML-DSA** (SPEC-16) are genuinely new
-    convergence signals; Bitcoin BIP-360 by name (SPEC-12); scheme-split
-    (SPEC-17).
-  - **NEXT-1** — copy-paste debt across the seven adapters (CODE-4), a new category.
-  - **L-2 / L-3 / L-11** — real-adapter candidates (Sui/NEAR) and the Aptos mismatch,
-    all new.
-- **Headline re-prioritization:** the previous plan had "a cosmetic doc sweep" as its
-  headline (the pins were already locked). **This cycle the headline is a real code
-  fix (NOW-1)** — more substantive than the previous one, though still
-  light overall.
-- **Trackers (LATER):** L-1 (#26872 re-verified open/blocked), L-4 (PQHD),
-  L-5 (SLH-DSA), L-6 (ML-KEM), L-7 (FN-DSA), L-8 (multisig), L-9/L-10 (EIPs/ERCs)
-  carried over; no material upstream movement beyond the Sui/NEAR convergence.
+- **Resolved / dropped:** the prior **NOW-1 doc-sweep** (single-scheme godoc /
+  `201'` drift) is **done** — the code-auditor re-confirmed every location fixed.
+  The prior NEXT-2 (backend-unavailable seam / wallet headroom) is **resolved** —
+  signature/wallet are now **100%** coverage via the backend-probe seams.
+- **New this cycle (material):** **NOW-1 FIPS doc precision**, promoted to the
+  headline by the new CMVP cert #5581 finding **and verified buildable/testable
+  under FIPS mode by this synthesizer today**. Also new: **NOW-2** COMPATIBILITY
+  repair (PR #18 fixed the README lists but left this doc mangled), **NOW-3** wipe
+  barrier, **NOW-4** side-channel doc, **NOW-5** type-assertion guard, **NEXT-1**
+  adapter fuzz targets.
+- **Re-prioritized:** the prior headline was a cosmetic doc-sweep; **this cycle's
+  headline (NOW-1) is a genuine accuracy fix driven by a real external status
+  shift** (CMVP validation) — the one place a limit's wording is now wrong.
+- **Carried forward unchanged (still blocked/tracking):** Cosmos mnemonic parity
+  (LATER-1b, #26872 still open/blocked), PQHD v1.0 (LATER-2), ML-KEM scope
+  (NEXT-2, was a LATER park — promoted to an explicit decision), Ethereum EIP-8051
+  (LATER-6), ERC-8499 (LATER-8). No upstream movement except the CMVP cert.
 
 ---
 
-## Open questions / maintainer decisions (nothing silently discarded)
+## 7. Open questions / decisions needed from the maintainer
 
-1. **NEXT-1 — shared helper vs consistency gate.** Extract a shared core
-   package (durable, L, makes the guard impossible to forget, but breaks the adapters'
-   per-module isolation) or add a cross-adapter consistency test
-   (cheap, M, keeps isolation)? The debt already caused CODE-1 and the
-   `uint64` vs `int` drift in the estimators.
-2. **SPEC-16 — NEAR's ML-DSA level (spec-vs-reality conflict).** The NEAR blog
-   confirms native in-protocol ML-DSA signing (Q2-2026) **but does not state the level**
-   (44/65/87). The current `COMPATIBILITY.md` caveat says "not a native key type".
-   We keep both: the NOW-3 doc-fix acknowledges native existence **without** claiming
-   parity; a real adapter (L-3) is blocked until the level is confirmed. _How
-   far to soften the caveat before confirming the level?_
-3. **SPEC-15 — Sui, how far to soften.** ML-DSA-65 is native on **devnet** (protocol 139);
-   testnet already available (Sui blog, 3-Dec-2026; FAQ still says "progressing toward
-   Testnet") and mainnet "Q1-2027" is a project target, with no formal SIP found. NOW-3 softens to "not on mainnet yet"; the real adapter (L-2) waits for the
-   signature format to stabilize. _Confirm: softening now is safe, but do not
-   claim mainnet._
-4. **L-1 — final shape of #26872.** A breaking PR (`!`), still blocked on two
-   change-requests; helper names / error sentinels / the spelling of `--legacy-bip44`
-   read from the live PR may change before merge, and the "PQHD by default"
-   decision itself may be revised. Do **not** build the parity test against the captured
-   names until merge + tagged release.
-5. **NEXT-2 — Ethereum ML-DSA-44 adapter.** Point scheme 200 at an EIP-8051 path now
-   (accepting a Draft target + 1312 B → 20,512 B key conversion), or defer to
-   track-only until Review/Last Call? The maintainer's memory (NEXT-1) favors deferring.
-6. **Non-201 parity vectors.** Upstream exposes `public_key_sha256` keygen vectors
-   but **no signature vectors** for 200/201/202 — sign/verify stays round-trip-
-   tested, not vector-compared (consistent across the three schemes, but worth noting
-   before any external parity claim).
-7. **SPEC-17 — status of Aptos's AIP-137.** Sources diverge between "Accepted" and
-   "proposed"; the canonical AIP-cycle state was not fetched from the AIP repo this pass.
+1. **NOW-1 scope — core only, or adapters too?** Verified: the **core** (ML-DSA +
+   derivation + wallet + mnemonic) builds and passes under `GOFIPS140=v1.26.0` on
+   `go1.27.4`. **Not** verified: the cosmos/cosmos-next adapters under FIPS mode
+   (they pull the SDK), and the official certified-toolchain floor (Go 1.26.12 /
+   1.27.5 / 1.28 — this toolchain's bundled metadata still files `v1.26.0` under
+   `inprocess.txt`). **Decision:** scope the inheritance claim to the core and the
+   officially-certified toolchain floor, or authorize an adapter FIPS build first?
+2. **NEXT-2 — build ML-KEM, or keep the limit?** Liftable at will, but a scope
+   expansion for a signature library. Default recommendation: **keep the limit**
+   plus a one-line "feasibility unblocked" doc note, unless a concrete
+   key-establishment need exists. Maintainer's call.
+3. **LATER-1b — do not build the Cosmos parity test against captured #26872 API
+   names yet.** The PR is breaking (`!`) and still blocked on two change-requests;
+   helper names / `--legacy-bip44` spelling / the PQHD-by-default decision may
+   change before merge, and the first tagged SDK release carrying it is unknown.
+4. **LATER-4 — is swap/core-dump protection wanted at all?** It requires an
+   `x/sys` dependency (build-tagged, out of core). If the stdlib-only posture is
+   sacrosanct, record "not worth it" and close it rather than carrying it.
+5. **Limit 5 wording after NOW-3.** NOW-3 makes the wipe *robust*, not *guaranteed*.
+   Confirm the limit text stays "best-effort" (it must — the GC-copy ceiling is
+   inherent).
 
 ---
 
-## Signal conflicts made explicit (spec vs code/docs)
+## 8. Conflicts surfaced (nothing silently dropped)
 
-- **Native Sui/NEAR vs the "non-native" caveat (SPEC-15/16 vs `COMPATIBILITY.md`):** the biggest
-  conflict this cycle. The spec-tracker verified native ML-DSA-65 on Sui devnet and
-  native ML-DSA signing on NEAR; the docs say "no native ML-DSA verification
-  exists". It is real drift. Resolved as a doc fix (NOW-3) **with limits**: Sui only on
-  devnet/testnet (not mainnet), NEAR with level unconfirmed — we do not claim parity.
-  Real adapters stay in LATER (L-2/L-3) behind format stabilization.
-- **Ethereum scheme (SPEC-7/8 vs `adapters/ethereum`):** upstream targets ML-DSA-44; the
-  adapter implements ML-DSA-65. Both kept as the NEXT-2 decision — "just switch to
-  44" is not a safe default while EIP-8051 is Draft with divergent key encoding.
-- No other conflicts. CODE-1 and CODE-4 share a root (copy-paste) and are chained
-  (NOW-1 fixes the instance, NEXT-1 the cause), not double-counted.
+- **"FIPS-certified" — spec status vs repo text.** Spec-tracker: the primitive is
+  CMVP-validated (cert #5581). Repo (README/ROADMAP/SECURITY): "not
+  FIPS-certified." Both kept; reconciled as **NOW-1** (make the clause precise)
+  rather than silently flipping it — because the *system* is still not validated,
+  so a blanket "now FIPS-certified" would be a worse error than the current one.
+- **Toolchain nuance.** Spec-tracker cites the certified build as available from Go
+  1.26.12 / 1.27.5 / 1.28; the pinned `go1.27.4` predates that and lists `v1.26.0`
+  as in-process in its own bundled metadata — yet the FIPS build **works** here.
+  Surfaced as Open Question #1, not silently resolved.
+- No other conflicts. The code-auditor (CODE-5/CODE-6) and spec-tracker
+  (SPEC-L2-*) agree on every Limit-2 verdict; merged, not double-counted.
 
 ---
 
-## Input quality note
+## 9. Input-quality note
 
-Both upstream artifacts are current (re-verified 2026-12-06 against HEAD `7cd448d`
-and primary sources) and mutually consistent. The code-auditor ran and cited every
-gate check across the 10 modules; the spec-tracker tied each claim to a primary
-source with a confidence label. No decision-critical gap requires re-tasking
-an agent. Aggregate confidence: **NOW-1 high** (verified bug, S); **NOW-2/NOW-3 high on
-fact / medium on wording** (verified drift; NEAR level open); **NEXT-1
-verified** (measured debt); **NEXT-2 likely** (gated on Draft); **LATER tier
-blocked upstream by design** — the most valuable convergence bets (Cosmos
-parity, real Sui/NEAR adapter, Ethereum ML-DSA-44) are all externally blocked,
-and that is why the cycle is legitimately light.
+Both upstream artifacts are current (re-verified 2026-12-07 at HEAD `7cd448d` and
+against primary sources) and mutually consistent; each limit is covered from both
+the internal and external side. This synthesizer independently **verified the one
+decision-critical open question** (FIPS build/test), turning NOW-1 from "assumed
+unblocked" into "verified unblocked." No decision-critical gap remains that
+requires re-tasking an agent.
+
+**Confidence per tier:** NOW-1 **verified** (FIPS build+tests run today; doc-only
+change); NOW-2/3/4/5 **verified** (on-disk, code-auditor-confirmed locations);
+NEXT-1 **verified** (gap confirmed); NEXT-2 **high** (feasibility verified, scope
+is a judgment call); LATER tier **upstream-blocked or permanent by design** — which
+is the honest reason this cycle has only one genuinely new, now-unblocked movable
+item (NOW-1).

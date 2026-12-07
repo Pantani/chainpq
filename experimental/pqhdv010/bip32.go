@@ -7,6 +7,8 @@ import (
 	"errors"
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
+
+	"github.com/Pantani/chainpq/internal/wipe"
 )
 
 // This file implements the single BIP-32 operation PQHD v0.1.0 needs: hardened
@@ -58,7 +60,7 @@ func newMaster(seed []byte) (*extKey, error) {
 		return nil, errInvalidSeedLen
 	}
 	sum := hmacSHA512(masterKey, seed)
-	defer wipe(sum)
+	defer wipe.Bytes(sum)
 	var k secp256k1.ModNScalar
 	if overflow := k.SetByteSlice(sum[:32]); overflow || k.IsZero() {
 		return nil, errUnusableSeed
@@ -80,9 +82,9 @@ func (k *extKey) deriveHardened(index uint32) (*extKey, error) {
 	binary.BigEndian.PutUint32(data[33:], hardenedKeyStart+index)
 	sum := hmacSHA512(k.chainCode, data[:])
 	defer func() {
-		wipe(sum)
-		wipe(data[:])
-		wipe(kpar[:])
+		wipe.Bytes(sum)
+		wipe.Bytes(data[:])
+		wipe.Bytes(kpar[:])
 	}()
 
 	child, err := combine(sum[:32], &k.key)
@@ -120,7 +122,7 @@ func (k *extKey) bytes() []byte {
 // zero wipes the node's secret scalar and chain code best-effort.
 func (k *extKey) zero() {
 	k.key.Zero()
-	wipe(k.chainCode)
+	wipe.Bytes(k.chainCode)
 }
 
 // hmacSHA512 returns HMAC-SHA512(key, data).
