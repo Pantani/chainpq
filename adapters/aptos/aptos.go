@@ -251,7 +251,7 @@ func serialize(op Operation) []byte {
 
 // sha3sum returns the SHA3-256 (FIPS 202) hash of the concatenated chunks.
 // SHA3-256 is the hash Aptos uses for its signing-message domain prefix. It is
-// the NIST standard, distinct from Ethereum's legacy Keccac-256.
+// the NIST standard, distinct from Ethereum's legacy Keccak-256.
 func sha3sum(chunks ...[]byte) []byte {
 	// Write through the hash.Hash interface: (hash.Hash).Write is documented
 	// never to return an error, and routing through the interface keeps gosec's

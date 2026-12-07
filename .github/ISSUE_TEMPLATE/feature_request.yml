@@ -1,0 +1,48 @@
+name: 💡 Feature request / new adapter
+description: Propose new functionality, a scheme, or a chain adapter.
+title: "feat: <short description>"
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Proposals are weighed against the [roadmap](https://github.com/Pantani/chainpq/blob/main/docs/ROADMAP.md)
+        and the project's experimental, pre-audit scope. Please check it first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / motivation
+      description: What are you trying to do, and why can't you today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What API, scheme, or adapter would you add? Sketch the surface.
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - New chain adapter
+        - New signature scheme (ML-DSA-44/87, SLH-DSA, …)
+        - Derivation / spec alignment (PQHD, ERC-8499, …)
+        - Core API (mnemonic / derivation / signature / wallet)
+        - Tooling / CI / docs
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: spec
+    attributes:
+      label: Spec / upstream references
+      description: >-
+        Links to the relevant specification, EIP/ADR, or upstream work. chainpq
+        does not roll its own cryptography and pins draft specs to a commit.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
