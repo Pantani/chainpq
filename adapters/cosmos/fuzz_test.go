@@ -270,24 +270,60 @@ func FuzzSignVerifyBridge(f *testing.F) {
 	})
 }
 
+// fuzzMsg is the fixed message FuzzAssembleMultisig verifies over. The valid
+// member signature in that fuzzer's corpus is produced over exactly these bytes,
+// so the threshold-boundary oracle has a true==true case as well as the
+// overwhelmingly common invalid-signature false==false case.
+var fuzzMsg = []byte("chainpq cosmos multisig fuzz message")
+
 // FuzzAssembleMultisig treats AssembleMultisig as the parser of untrusted member
-// bytes: the fuzzer supplies arbitrary pubkey and signature bytes for one part
-// against a fixed, valid 2-of-3 multisig. It asserts the assembler never panics,
-// never returns MultiSignatureData alongside an error, maps every rejection to a
-// documented typed sentinel, and that an accepted part (real member + correct
-// signature length) yields usable data that VerifyMultisig consumes without
-// panicking. The corpus is seeded with blobs truncated at the pubkey (1952) and
-// signature (3309) field boundaries so each bounds-checked read path runs under
-// `go test`.
+// bytes AND exercises the verification path at the threshold boundary. The
+// fuzzer supplies arbitrary pubkey and signature bytes for one part against two
+// fixed multisigs built from the same members: a 2-of-3 and a 1-of-3.
+//
+// Against the 2-of-3 it asserts the assembler never panics, never returns
+// MultiSignatureData alongside an error, maps every rejection to a documented
+// typed sentinel, and that a single part can never satisfy the 2-of-3 threshold.
+// That last guard holds even if signature verification were broken, so on its
+// own it tests only the threshold, not the signature check.
+//
+// Against the 1-of-3 a single valid member part DOES meet the threshold, so
+// VerifyMultisig reaches the real per-member signature check. Its verdict is
+// compared with the single-key SDK verifier (VerifyWithCosmos) over the same
+// member, message and signature: the two must always agree. A valid signature is
+// a permitted (and corpus-seeded) input, so the oracle compares verdicts rather
+// than requiring rejection — this is what would catch a skipped or weakened
+// signature check that the threshold guard alone cannot see.
+//
+// The corpus is seeded with blobs truncated at the pubkey (1952) and signature
+// (3309) field boundaries so each bounds-checked read path runs under `go test`.
 func FuzzAssembleMultisig(f *testing.F) {
 	pubs := fuzzMembers(f, 3)
 	mpk, err := NewMultisigPubKey(2, pubs)
 	if err != nil {
-		f.Fatalf("NewMultisigPubKey: %v", err)
+		f.Fatalf("NewMultisigPubKey(2-of-3): %v", err)
+	}
+	mpk1, err := NewMultisigPubKey(1, pubs)
+	if err != nil {
+		f.Fatalf("NewMultisigPubKey(1-of-3): %v", err)
 	}
 	sigLen := make([]byte, SignatureSize) // correct length, not a valid signature
 
+	// A genuinely valid signature by member 0 over fuzzMsg gives the verdict
+	// oracle a true==true case. Member 0 is re-derived from the same seed
+	// fuzzMembers uses (sha256 of {index, 'm'}).
+	m0Seed := sha256.Sum256([]byte{byte(0), 'm'})
+	m0Key, err := signature.NewMLDSA65FromSeed(m0Seed[:])
+	if err != nil {
+		f.Fatalf("member 0 key: %v", err)
+	}
+	validSig, err := m0Key.Sign(fuzzMsg, nil)
+	if err != nil {
+		f.Fatalf("member 0 sign: %v", err)
+	}
+
 	f.Add(pubs[0], sigLen)
+	f.Add(pubs[0], validSig) // valid member + valid signature: positive-verdict agreement
 	f.Add(pubs[0], sigLen[:SignatureSize-1])
 	f.Add(pubs[0], append(append([]byte(nil), sigLen...), 0x00))
 	f.Add(pubs[0][:PubKeySize-1], sigLen)
@@ -315,11 +351,29 @@ func FuzzAssembleMultisig(f *testing.F) {
 		if md == nil {
 			t.Fatalf("nil MultiSignatureData with nil error")
 		}
-		// Verdict is irrelevant (fuzzed signature bytes are not valid ML-DSA
-		// signatures); the assertion is that verification does not panic and
-		// never reports success for a forged signature.
-		if verr := VerifyMultisig(mpk, []byte("fuzz-msg"), md); verr == nil {
-			t.Fatalf("VerifyMultisig accepted a non-signature as valid")
+
+		// A single part can never satisfy the 2-of-3 threshold, so verification
+		// must reject it whether or not the signature is valid (a threshold guard,
+		// not a signature check).
+		if verr := VerifyMultisig(mpk, fuzzMsg, md); verr == nil {
+			t.Fatalf("2-of-3 accepted a single-part signature")
+		}
+
+		// The same accepted part DOES meet the 1-of-3 threshold, so VerifyMultisig
+		// now reaches the per-member signature check. Its verdict must agree with
+		// the single-key verifier for the same member, message and signature — the
+		// assertion that actually exercises (and guards) signature verification.
+		md1, err := AssembleMultisig(mpk1, []MultisigSignature{part})
+		if err != nil || md1 == nil {
+			t.Fatalf("1-of-3 assembly of an already-validated part failed: err=%v", err)
+		}
+		multisigOK := VerifyMultisig(mpk1, fuzzMsg, md1) == nil
+		singleOK, serr := VerifyWithCosmos(pubBytes, fuzzMsg, sigBytes)
+		if serr != nil {
+			t.Fatalf("VerifyWithCosmos on a member key errored: %v", serr)
+		}
+		if multisigOK != singleOK {
+			t.Fatalf("1-of-3 multisig verdict %v disagrees with single-key verdict %v", multisigOK, singleOK)
 		}
 	})
 }
