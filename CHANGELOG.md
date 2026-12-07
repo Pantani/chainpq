@@ -52,6 +52,23 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Sui adapter: ML-DSA-65 k-of-n multisig over the core primitive**
+  (`adapters/sui`, new `multisig.go`). Layers the chain-agnostic
+  `github.com/Pantani/chainpq/multisig` primitive onto the Sui verifier-module
+  prototype so several ML-DSA-65 members jointly authorize one `Operation`:
+  `NewMultisig(threshold, memberPubKeys)` builds the member set,
+  `SignOperationMember` produces each member's signature over `Digest(op)`,
+  `AssembleMultisig` collects them, and `VerifyOperationMultisig` /
+  `VerifyOperationMultisigParts` simulate the k-of-n check a Move module would
+  run — **entirely in Go**, proving nothing about a live Sui network, exactly
+  like the single-key path. `MultisigAddress` derives a 32-byte **prototype**
+  identifier under a chainpq-specific domain tag (deliberately NOT Sui's real
+  weighted-multisig address scheme), and `EstimateMultisigTxnBytes` /
+  `MultisigFitsInMaxTxnSize` illustrate the no-aggregation size cost (a 2-of-3 is
+  3×1952 + 2×3309 = 12474 bytes). No new third-party dependency; the
+  `adapters/sui` `go.mod` is unchanged. First adapter to adopt the shared
+  multisig primitive. Gate: `adapters/sui` coverage 98.4%, race-clean, 0 lint
+  issues, govulncheck clean.
 - **Chain-agnostic k-of-n ML-DSA multisig primitive** (new core package
   `multisig/`). `New(threshold, members)` composes independent chainpq ML-DSA
   members (any of ML-DSA-44/65/87, possibly mixed) into a `PubKey`; `Assemble`
