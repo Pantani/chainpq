@@ -1022,15 +1022,17 @@ produces or consumes this digest.
 - **On-chain ML-DSA would require a soft fork.** Adding on-chain ML-DSA
   verification would need a **new consensus opcode** introduced by a soft fork or
   a covenant construction that does **not** exist on mainnet, testnet, signet, or
-  any other Bitcoin network. The live post-quantum effort — **BIP-360
-  (Pay-to-Merkle-Root; earlier drafts carried the names "QuBit" and P2QRH)**,
-  Draft and merged into the BIPs repository in 2026 — defines a new output type
-  that commits **only** to a script-tree Merkle root and **removes Taproot's
-  key-path spend** (the key path is what exposes an elliptic-curve public key
-  on-chain, the quantum-vulnerable part), leaving room for future post-quantum
-  spend scripts. It **does not itself add an ML-DSA signature-verification
-  opcode** (a second BIP would be required; a co-author estimated a multi-year
-  rollout). This adapter makes **no** on-chain claim.
+  any other Bitcoin network. The live post-quantum effort —
+  [**BIP-360**](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
+  (Pay-to-Merkle-Root; earlier drafts carried the names "QuBit" and P2QRH, per
+  the [proposal history](https://github.com/bitcoin/bips/pull/1670)), Draft and
+  merged into the BIPs repository in 2026 — defines a new output type that commits
+  **only** to a script-tree Merkle root and **removes Taproot's key-path spend**
+  (the key path is what exposes an elliptic-curve public key on-chain, the
+  quantum-vulnerable part), leaving room for future post-quantum spend scripts. It
+  **does not itself add an ML-DSA signature-verification opcode** (a second BIP
+  would be required; a co-author estimated a multi-year rollout). This adapter
+  makes **no** on-chain claim.
 - **The output cannot be spent.** There is no verifier, so there is no address,
   no `scriptPubKey`, and no wallet that accepts this adapter's output. Nothing it
   produces is spendable on any Bitcoin network.
