@@ -102,6 +102,25 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **NEAR adapter: ML-DSA-65 k-of-n multisig over the core primitive**
+  (`adapters/near`, new `multisig.go`). Layers the chain-agnostic
+  `github.com/Pantani/chainpq/multisig` primitive onto the NEAR
+  verifier-contract prototype: `NewMultisig(threshold, memberPubKeys)` builds the
+  member set, `SignOperationMember` signs `Digest(op)`, `AssembleMultisig`
+  collects the parts, and `VerifyOperationMultisig` / `VerifyOperationMultisigParts`
+  simulate the k-of-n check a WASM verifier contract would run — **entirely in
+  Go**, proving nothing about a live NEAR network, like the single-key path.
+  `MultisigAccountIDHash` derives a 32-byte **prototype** identifier with SHA-256
+  (NEAR's hash) under a chainpq-specific domain prefix — deliberately NOT a NEAR
+  account id or access key, in the same hashed-id form the adapter already uses
+  for signer/receiver ids. `EstimateMultisigActionBytes` illustrates the
+  no-aggregation size cost (a 2-of-3 is 3×1952 + 2×3309 = 12474 bytes), and
+  `MultisigFitsInMaxTxnSize(members, signers, maxTxnBytes)` takes the limit as a
+  parameter because NEAR's `max_transaction_size` is a runtime-config value read
+  from chain, not pinned. Mirrors the Sui/Aptos multisig adapters (SHA-256 in
+  place of their chain hash). No new third-party dependency; the `adapters/near`
+  `go.mod` is unchanged. Gate: `adapters/near` coverage 98.1%, race-clean, 0 lint
+  issues, govulncheck clean.
 - **Aptos adapter: ML-DSA-65 k-of-n multisig over the core primitive**
   (`adapters/aptos`, new `multisig.go`). Layers the chain-agnostic
   `github.com/Pantani/chainpq/multisig` primitive onto the Aptos verifier-module
