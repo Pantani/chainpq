@@ -7,7 +7,27 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`docs/DEPENDENCIES.md` now documents all ten modules.** The file described a
+  three-module repository (root, Cosmos, Ethereum) and its per-module and
+  `govulncheck` tables omitted `cosmos-next`, `bitcoin`, `near`, `aptos`, `sui`,
+  `substrate`, and `solana`. It now enumerates all ten modules with per-module
+  dependency/license rows — `golang.org/x/crypto` (BLAKE2b) as a direct
+  dependency of `sui` and `substrate`, `cosmos-sdk` v0.55.1 in `cosmos-next`,
+  and "core module only, no third-party dependency" for `bitcoin`/`near`/
+  `aptos`/`solana` — and a ten-row `govulncheck` table (all **0** called;
+  `cosmos` and `cosmos-next` each 3 not-called), re-measured 2026-12-07.
+- **`docs/ROADMAP.md`:** the hardening bullet now says `govulncheck` runs across
+  "all ten modules" (was "all three modules"), and a new *Per-chain PQ scheme
+  alignment* note records that every adapter emits ML-DSA-65 while chains diverge
+  by scheme — only Cosmos and Sui converge — so the prototype adapters are not
+  read as convergence bets.
+
 ### Fixed
+
+- **Doc typo:** `adapters/aptos/aptos.go` godoc said "Keccac-256"; corrected to
+  "Keccak-256".
 
 - **Substrate adapter rejects non-ML-DSA-65 keys in `SignOperation`.**
   `signature.MLDSA65Key` is a type alias for the scheme-tagged `signature.Key`,
