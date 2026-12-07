@@ -102,6 +102,22 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Aptos adapter: ML-DSA-65 k-of-n multisig over the core primitive**
+  (`adapters/aptos`, new `multisig.go`). Layers the chain-agnostic
+  `github.com/Pantani/chainpq/multisig` primitive onto the Aptos verifier-module
+  prototype: `NewMultisig(threshold, memberPubKeys)` builds the member set,
+  `SignOperationMember` signs `Digest(op)`, `AssembleMultisig` collects the
+  parts, and `VerifyOperationMultisig` / `VerifyOperationMultisigParts` simulate
+  the k-of-n check a Move module would run — **entirely in Go**, proving nothing
+  about a live Aptos network, like the single-key path. `MultisigAddress`
+  derives a 32-byte **prototype** identifier with SHA3-256 under a
+  chainpq-specific domain prefix (deliberately NOT Aptos's real multisig
+  authentication-key scheme), and `EstimateMultisigTxnBytes` /
+  `MultisigFitsInMaxTxnSize` illustrate the no-aggregation size cost (a 2-of-3 is
+  3×1952 + 2×3309 = 12474 bytes). Mirrors the Sui multisig adapter (SHA3-256 in
+  place of BLAKE2b-256). No new third-party dependency; the `adapters/aptos`
+  `go.mod` is unchanged. Gate: `adapters/aptos` coverage 98.3%, race-clean, 0
+  lint issues, govulncheck clean.
 - **Sui adapter: ML-DSA-65 k-of-n multisig over the core primitive**
   (`adapters/sui`, new `multisig.go`). Layers the chain-agnostic
   `github.com/Pantani/chainpq/multisig` primitive onto the Sui verifier-module
