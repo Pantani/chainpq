@@ -46,6 +46,17 @@ All notable changes to chainpq are recorded here. The format follows
   `priv.PubKey().(*mldsa65.PubKey)`; a failed assertion now returns a wrapped
   `ErrUnexpectedPubKeyType` instead of a silent nil, and `SignFromSeed`
   propagates it.
+- **Substrate adapter rejects non-ML-DSA-65 keys in `SignOperation`.**
+  `signature.MLDSA65Key` is a type alias for the scheme-tagged `signature.Key`,
+  so a key built for ML-DSA-44 or ML-DSA-87 was assignable to
+  `substrate.SignOperation` and would sign with the wrong parameter set, yielding
+  a signature the adapter's own `VerifyOperation` then rejects on length.
+  `SignOperation` now requires `key.Scheme() == derivation.MLDSA65` after the nil
+  check and returns a wrapped `chainpq.ErrUnsupportedScheme` otherwise, with a
+  table-driven test over ML-DSA-44/87. The Substrate adapter predated the guard
+  added to its siblings and was the last of the seven Go-only prototype adapters
+  without it; all seven now reject the wrong scheme. No new dependency; the
+  `adapters/substrate` `go.mod` is unchanged.
 - **Ethereum adapter rejects non-ML-DSA-65 keys in `SignOperation`.**
   `signature.MLDSA65Key` is a type alias for the scheme-tagged `signature.Key`,
   so a key built for ML-DSA-44 or ML-DSA-87 was assignable to
