@@ -13,6 +13,7 @@ import (
 
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/adapters/substrate"
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/signature"
 )
 
@@ -348,6 +349,28 @@ func TestSignOperationNilKey(t *testing.T) {
 	}
 	if sig != nil || digest != nil {
 		t.Fatalf("SignOperation(nil) returned non-nil sig/digest: %v %v", sig, digest)
+	}
+}
+
+func TestSignOperationWrongScheme(t *testing.T) {
+	t.Parallel()
+	xis := loadXis(t)
+	for _, scheme := range []derivation.Scheme{derivation.MLDSA44, derivation.MLDSA87} {
+		scheme := scheme
+		t.Run(scheme.String(), func(t *testing.T) {
+			t.Parallel()
+			key, err := signature.NewFromSeed(scheme, xis[0])
+			if err != nil {
+				t.Fatalf("NewFromSeed(%s): %v", scheme, err)
+			}
+			sig, digest, err := substrate.SignOperation(key, baseOp())
+			if !errors.Is(err, chainpq.ErrUnsupportedScheme) {
+				t.Fatalf("SignOperation(%s) err = %v, want chainpq.ErrUnsupportedScheme", scheme, err)
+			}
+			if sig != nil || digest != nil {
+				t.Fatalf("SignOperation(%s) returned non-nil sig/digest: %v %v", scheme, sig, digest)
+			}
+		})
 	}
 }
 

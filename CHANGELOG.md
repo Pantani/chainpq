@@ -7,8 +7,39 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`docs/DEPENDENCIES.md` now documents all ten modules.** The file described a
+  three-module repository (root, Cosmos, Ethereum) and its per-module and
+  `govulncheck` tables omitted `cosmos-next`, `bitcoin`, `near`, `aptos`, `sui`,
+  `substrate`, and `solana`. It now enumerates all ten modules with per-module
+  dependency/license rows — `golang.org/x/crypto` (BLAKE2b) as a direct
+  dependency of `sui` and `substrate`, `cosmos-sdk` v0.55.1 in `cosmos-next`,
+  and "core module only, no third-party dependency" for `bitcoin`/`near`/
+  `aptos`/`solana` — and a ten-row `govulncheck` table (all **0** called;
+  `cosmos` and `cosmos-next` each 3 not-called), re-measured 2026-12-07.
+- **`docs/ROADMAP.md`:** the hardening bullet now says `govulncheck` runs across
+  "all ten modules" (was "all three modules"), and a new *Per-chain PQ scheme
+  alignment* note records that every adapter emits ML-DSA-65 while chains diverge
+  by scheme — only Cosmos and Sui converge — so the prototype adapters are not
+  read as convergence bets.
+
 ### Fixed
 
+- **Doc typo:** `adapters/aptos/aptos.go` godoc said "Keccac-256"; corrected to
+  "Keccak-256".
+
+- **Substrate adapter rejects non-ML-DSA-65 keys in `SignOperation`.**
+  `signature.MLDSA65Key` is a type alias for the scheme-tagged `signature.Key`,
+  so a key built for ML-DSA-44 or ML-DSA-87 was assignable to
+  `substrate.SignOperation` and would sign with the wrong parameter set, yielding
+  a signature the adapter's own `VerifyOperation` then rejects on length.
+  `SignOperation` now requires `key.Scheme() == derivation.MLDSA65` after the nil
+  check and returns a wrapped `chainpq.ErrUnsupportedScheme` otherwise, with a
+  table-driven test over ML-DSA-44/87. The Substrate adapter predated the guard
+  added to its siblings and was the last of the seven Go-only prototype adapters
+  without it; all seven now reject the wrong scheme. No new dependency; the
+  `adapters/substrate` `go.mod` is unchanged.
 - **Ethereum adapter rejects non-ML-DSA-65 keys in `SignOperation`.**
   `signature.MLDSA65Key` is a type alias for the scheme-tagged `signature.Key`,
   so a key built for ML-DSA-44 or ML-DSA-87 was assignable to
@@ -21,6 +52,41 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Cosmos adapter: ML-DSA-65 threshold multisig wiring** (`adapters/cosmos`,
+  new `multisig.go`). `NewMultisigPubKey(threshold, memberPubs)` composes chainpq
+  ML-DSA-65 members into the Cosmos SDK's native
+  `cosmos.crypto.multisig.LegacyAminoPubKey`; `MultisigAccountAddress` /
+  `MultisigBech32Address` derive the multisig account address via the SDK's own
+  `LegacyAminoPubKey.Address()` (`AddressHash` over the amino-proto bytes — the
+  secp256k1-style scheme, sensitive to both the member set and its order, and
+  **distinct** from the single-key `SHA256(pub)[:20]`); `AssembleMultisig`
+  gathers member signatures (named by public key, supplied in any order) into a
+  `MultiSignatureData`; and `VerifyMultisig` / `VerifyMultisigParts` run k-of-n
+  verification through the SDK's `VerifyMultisignature` (empty FIPS 204 context
+  per member, matching `mldsa65.PubKey.VerifySignature`). The pinned cosmos-sdk
+  v0.55.2 already registers `*mldsa65.PubKey` in its amino/proto codecs and
+  handles it in the ante-handler gas consumer, so this is **pure wiring over the
+  SDK's own code — no SDK change**. Input is validated before the SDK's panicking
+  constructor (empty set, out-of-range threshold, duplicate members,
+  wrong-length keys). **Honest scope:** ML-DSA (FIPS 204) has no signature
+  aggregation, so a multisig is a k-of-n collection of independent 3309-byte
+  signatures (the blob grows linearly with the number of signers), not a single
+  aggregate; and, as with the single-key address work, no live Cosmos chain
+  activates ML-DSA-65 accounts, so this is composition/format parity, not
+  on-chain activation. Gate: `adapters/cosmos` package coverage 96.0%,
+  race-clean, 0 lint issues; `go.mod` gains two indirect deps pulled in by the
+  multisig codec path. See `docs/ROADMAP.md` (Multisig / aggregation).
+- **Project governance, repository metadata, and PR-convention CI.** Added an
+  MIT `LICENSE` (the README previously referenced license terms that did not
+  exist), `.github/CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant
+  2.1), `CODEOWNERS`, a pull-request template, and structured issue forms
+  (bug report / feature request) with a config that routes vulnerabilities to
+  private reporting. Added two PR-gating workflows — **Semantic PR title**
+  (`amannn/action-semantic-pull-request`, enforcing Conventional-Commit PR
+  titles) and **Changelog Enforcer** (`dangoslen/changelog-enforcer`, requiring
+  a `CHANGELOG.md` entry unless the `skip-changelog` label is applied) — plus a
+  Dependabot config covering all ten Go modules and the GitHub Actions
+  versions. No library code, dependency, or `go.mod` changed.
 - **Cosmos adapter: ML-DSA-65 account-address derivation + multi-version
   parity** (`adapters/cosmos`, new `adapters/cosmos-next`). `AccountAddress(pub)`
   and `Bech32Address(pub, hrp)` derive a Cosmos account address from a 1952-byte

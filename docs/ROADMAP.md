@@ -43,7 +43,7 @@ against the pinned official vectors:
   derivation parity, not on-chain activation; the rest are integration
   experiments, not protocol activation.
 - **Hardening**: benchmarks, extended fuzzing with persisted corpus,
-  `govulncheck` across all three modules, dependency/license review, CI matrix
+  `govulncheck` across all ten modules, dependency/license review, CI matrix
   (Linux + macOS), and this release's documentation.
 - **Minimal derivation dependency surface**: the hardened PQHD path is derived
   in-tree over the standard library plus the reviewed `decred secp256k1`
@@ -52,6 +52,25 @@ against the pinned official vectors:
   entries (down from 26; see [DEPENDENCIES.md](DEPENDENCIES.md)). The one
   in-tree key-combination file (`bip32.go`) has a focused review and dedicated
   scalar-path fuzzers — see [BIP32-REVIEW.md](BIP32-REVIEW.md).
+
+### Per-chain PQ scheme alignment (read the prototypes honestly)
+
+Every adapter emits **ML-DSA-65** (scheme 201), because that is what chainpq
+derives. But the chains themselves diverge by *which* post-quantum scheme they
+are adopting, and only two converge with chainpq's choice. A prototype adapter
+existing for a chain does **not** mean that chain will natively verify a chainpq
+key:
+
+| Upstream scheme | Chains moving toward it | Relationship to chainpq |
+|-----------------|-------------------------|-------------------------|
+| **ML-DSA-65** (chainpq's) | Cosmos SDK (`mldsa65`), Sui (native in devnet/testnet) | **convergent** — the only targets where a chainpq key could be natively verifiable |
+| **ML-DSA-44** | Ethereum (EIP-8051 / EIP-8164), Solana recovery keys | adapter emits 65, not 44 |
+| **Hash-based / SLH-DSA / FN-DSA (Falcon)** | Aptos (AIP-137 = SLH-DSA), Polkadot, Sui vault track, Bitcoin PQ candidates, NEAR (Falcon under consideration) | chainpq does not implement these (blocked on a Go stdlib backend) |
+
+Consequence: most adapters stay **illustrative** even as real PQ work lands
+upstream, because the upstream target is a different parameter set. Only the
+Cosmos and Sui tracks are genuine convergence bets. None of this implies
+real-funds readiness.
 
 ## Near-term (candidates, not commitments)
 
@@ -80,8 +99,17 @@ on the PQHD draft stabilizing.
 - **ML-KEM (key establishment).** Signatures are not a KEM. If chainpq ever
   needs encryption/key-agreement, ML-KEM (FIPS 203) would be a separate
   capability, not a change to the signing path.
-- **Multisig / aggregation.** Out of scope for the alpha; a candidate once the
-  single-key derivation and scheme set are stable.
+- **Multisig / aggregation.** Cosmos native threshold multisig (k-of-n) is now
+  wired in `adapters/cosmos` (`multisig.go`): chainpq ML-DSA-65 members compose
+  into the SDK's `LegacyAminoPubKey`, with multisig address derivation, signature
+  assembly, and M-of-N verification run over the SDK's own code (the pinned
+  v0.55.2 already registers `*mldsa65.PubKey` and accounts for it in the
+  ante-handler gas consumer, so no SDK change is needed). ML-DSA (FIPS 204) has
+  **no native signature aggregation**, so this is a collection of independent
+  signatures — the blob grows linearly with the number of signers — not a single
+  aggregate; true aggregation stays out of scope. Multisig on other chains is
+  bounded by each chain's own support: Ethereum and the remaining prototypes have
+  none at the protocol level, so it would be contract-level there.
 - **Ethereum post-quantum (tracking only).** The Ethereum account-abstraction
   proposals — EIP-8051 (ML-DSA precompile) and EIP-8164 (ML-DSA-44 via
   EIP-7702) — are both Draft and target ML-DSA-44 with their own key encoding
