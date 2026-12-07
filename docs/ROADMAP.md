@@ -2,9 +2,13 @@
 
 **Status: v0.1.0-alpha — EXPERIMENTAL.** chainpq is a post-quantum wallet
 interoperability laboratory built on the **PQHD v0.1.0 draft** derivation. It
-has **not** been independently audited, is **not** FIPS-certified, and must
-**not** protect real funds. See [SECURITY.md](SECURITY.md) for the full status
-and threat model.
+has **not** been independently audited and must **not** protect real funds. Its
+ML-DSA primitive runs inside the CMVP-validated Go Cryptographic Module (FIPS
+140-3 certificate #5581) when built with `GOFIPS140` on an officially certified
+toolchain (Go 1.26.12 / 1.27.5 / 1.28+; an earlier 1.27.x selects the module as
+*in-process*, not certified), but chainpq's own derivation, wallet, and secret
+handling are neither FIPS-validated nor audited. See
+[SECURITY.md](SECURITY.md) for the full status and threat model.
 
 This roadmap records what the alpha covers, what is being considered next, and
 the hard gate that stands before any production use.
@@ -130,5 +134,7 @@ real funds, production keys, or anything of value until:
 3. the release notes drop the EXPERIMENTAL marker.
 
 Using a standard-library primitive (`crypto/mldsa`) does **not** make the
-surrounding system validated or audited. Until all three conditions above hold,
-treat every chainpq release as experimental.
+surrounding system validated or audited: the Go Cryptographic Module's CMVP
+validation (FIPS 140-3 certificate #5581) covers the ML-DSA primitive, not
+chainpq's derivation, wallet, or secret handling. Until all three conditions
+above hold, treat every chainpq release as experimental.

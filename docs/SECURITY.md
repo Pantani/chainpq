@@ -2,9 +2,14 @@
 
 **Status: EXPERIMENTAL. Do not use chainpq to protect real funds or production
 keys.** chainpq is an interoperability laboratory for post-quantum wallet
-derivation. It has **not** been independently audited, is **not** FIPS-certified,
-and is **not** production-ready. Using a standard-library cryptographic primitive
-(`crypto/mldsa`) does not make the surrounding system validated or audited.
+derivation. It has **not** been independently audited and is **not**
+production-ready. Its ML-DSA primitive runs inside the CMVP-validated Go
+Cryptographic Module (FIPS 140-3 certificate #5581, which covers ML-DSA and
+ML-KEM) when built with `GOFIPS140=v1.26.0` on a toolchain carrying the
+validated module — but that validation covers the primitive only. chainpq's own
+derivation, wallet, and secret handling are neither FIPS-validated nor audited;
+using a standard-library cryptographic primitive (`crypto/mldsa`) does not make
+the surrounding system validated or audited.
 
 The derivation scheme chainpq targets is the **PQHD v0.1.0 draft**, which the
 authors state is non-final and must not protect real assets before v1.0. The
@@ -58,14 +63,47 @@ derived keys, paths, and byte layout may change between draft revisions.
   signature; this affects transaction size, gas, blocks, and networking in any
   integration.
 
+## Side-channel posture
+
+chainpq's hot-path secret arithmetic is constant-time, but its code is **not**
+uniformly free of secret-dependent branching, and the exceptions are named here.
+The hardened BIP-32 derivation delegates all secp256k1 scalar arithmetic to
+`decred/dcrd/dcrec/secp256k1/v4` (`ModNScalar`), whose add / zero / compare
+operations are constant-time by construction, and ML-DSA signing and
+verification inherit whatever constant-time guarantees the standard-library
+`crypto/mldsa` backend provides. The surrounding in-tree glue (HMAC-SHA512,
+SHAKE256, fixed byte-layout assembly) does not branch on secret values. The
+known secret-dependent paths are:
+
+- **BIP-39 mnemonic encoding** (`mnemonic`): `readIndex` branches on entropy
+  bits and `indicesToWords` indexes the word list with secret-derived indices.
+  This is inherent to turning entropy into words.
+- **Hardened BIP-32 derivation** (`experimental/pqhdv010/bip32.go`): `newMaster`
+  and `combine` take an early error return (`errUnusableSeed` / `errInvalidChild`)
+  when a derived scalar overflows the group order `n` or is zero. These are the
+  standard BIP-32 reject cases; they fire only with probability below 1/2^127 for
+  valid seeds, so the timing signal is confined to that negligible error path.
+
+This posture is established by code review (see
+[BIP32-REVIEW.md](BIP32-REVIEW.md)), **not** by a timing-measurement harness.
+Adding statistical timing tests for the derivation path is on the pre-audit
+hardening list, and no claim of resistance to a physical side-channel (power,
+electromagnetic, or cache-timing) attacker is made.
+
 ## Best-effort memory wiping caveat
 
-chainpq zeroes intermediate secret buffers where it can
-(`for i := range b { b[i] = 0 }`). **This is best-effort only.** Go's garbage
-collector may copy or relocate values, slices may be reallocated, and the
-runtime does not guarantee that a secret is removed from all memory. Do not rely
-on wiping as a security guarantee; treat the host memory as potentially
-compromised for anything protecting real value.
+chainpq zeroes intermediate secret buffers where it can. All packages (wallet,
+derivation, BIP-32, and the BIP-39 `mnemonic` encoder) clear secrets through one
+centralized helper, `internal/wipe.Bytes`, which sits behind a `//go:noinline`
+boundary with a trailing `runtime.KeepAlive`, discouraging the compiler from
+eliminating the zeroing stores as dead; neither directive is a language-level
+guarantee that the stores are retained — so **this is still best-effort only.**
+Go's garbage collector may copy or relocate values before
+they are wiped, slices may be reallocated, immutable `string` inputs (phrase and
+passphrase) cannot be wiped at all, and the runtime does not guarantee that a
+secret is removed from all memory. Do not rely on wiping as a security
+guarantee; treat the host memory as potentially compromised for anything
+protecting real value.
 
 ## Reporting a vulnerability (responsible disclosure)
 
