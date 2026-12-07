@@ -36,9 +36,15 @@ against the pinned official vectors:
 - **Blockchain adapters** (isolated submodules): a Cosmos SDK ML-DSA-65
   compatibility adapter — a **real** signature/key-format bridge now extended
   with ADR-28-style account-address derivation (`SHA256(pubkey)[:20]` via the
-  SDK's own `mldsa65.PubKey.Address()`), proven across **two** released SDK
-  versions (`adapters/cosmos` @ v0.55.2 and `adapters/cosmos-next` @ v0.55.1);
-  an Ethereum smart-account prototype adapter; a Solana verifier-program
+  SDK's own `mldsa65.PubKey.Address()`), kept in **two independent Go modules**
+  (`adapters/cosmos` and `adapters/cosmos-next`, both currently @
+  `cosmos-sdk v0.55.2` — the latest release exposing `crypto/keys/mldsa65`) so
+  that CI exercises API / release stability across two separate module graphs;
+  when a newer release adds `crypto/keys/mldsa65`, `adapters/cosmos` moves to
+  it while `adapters/cosmos-next` holds the previous release, re-establishing
+  the cross-SDK-version matrix. The genuinely independent FIPS 204 cross-check
+  (chainpq's Go stdlib `crypto/mldsa` vs the SDK's circl backend) lives in the
+  `adapters/cosmos` suite; an Ethereum smart-account prototype adapter; a Solana verifier-program
   prototype adapter; a Substrate/Polkadot signed-extrinsic prototype adapter; a
   NEAR verifier-contract prototype adapter; Aptos and Sui Move-verifier-module
   prototype adapters; and a Bitcoin purely-illustrative prototype adapter

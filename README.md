@@ -116,7 +116,8 @@ code — never the code alone.
   cannot verify these signatures. The Cosmos adapter is tested for ML-DSA-65
   signature/key-format interoperability **and** account-address derivation
   (`SHA256(pubkey)[:20]` via the SDK's own `mldsa65.PubKey.Address()`) across
-  cosmos-sdk v0.55.2 (`adapters/cosmos`) and v0.55.1 (`adapters/cosmos-next`) —
+  two independent Go modules both pinning cosmos-sdk v0.55.2 (`adapters/cosmos`
+  and `adapters/cosmos-next`) —
   byte-level parity for a shared seed, **not** mnemonic-level derivation parity
   and **not** on-chain account activation. The Ethereum, Solana,
   Substrate/Polkadot, NEAR, Aptos, and Sui adapters are Go-only prototypes:

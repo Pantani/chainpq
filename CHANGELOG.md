@@ -72,6 +72,18 @@ All notable changes to chainpq are recorded here. The format follows
   single-key `SHA256(pubkey)[:20]` over the raw ML-DSA-65 public key.
   `DEPENDENCIES.md` notes the `crypto/keys/multisig` usage (same module, no new
   third-party dependency).
+- **Cosmos "two SDK versions" narrative reframed to "two independent Go
+  module graphs".** `docs/ROADMAP.md`, `docs/DEPENDENCIES.md`,
+  `docs/COMPATIBILITY.md`, `README.md`, and `.github/workflows/ci.yml` still
+  described `adapters/cosmos-next` as pinning `cosmos-sdk v0.55.1` to prove
+  multi-version parity, but both Cosmos adapter modules currently pin the same
+  release (`v0.55.2`, the latest exposing `crypto/keys/mldsa65`). The second
+  module instead exercises **API / release stability through a second,
+  independent Go module graph**; when a newer SDK release adds
+  `crypto/keys/mldsa65`, `adapters/cosmos` will move first while
+  `adapters/cosmos-next` holds the previous release, re-establishing the
+  cross-SDK-version matrix. Wording updated everywhere the stale claim
+  appeared; no code change.
 - **FIPS framing corrected to match the now-CMVP-validated Go module.** The flat
   "not FIPS-certified" wording in `README.md`, `docs/ROADMAP.md`, and
   `docs/SECURITY.md` was overbroad: the Go Cryptographic Module behind
@@ -127,7 +139,7 @@ All notable changes to chainpq are recorded here. The format follows
   `govulncheck` tables omitted `cosmos-next`, `bitcoin`, `near`, `aptos`, `sui`,
   `substrate`, and `solana`. It now enumerates all ten modules with per-module
   dependency/license rows — `golang.org/x/crypto` (BLAKE2b) as a direct
-  dependency of `sui` and `substrate`, `cosmos-sdk` v0.55.1 in `cosmos-next`,
+  dependency of `sui` and `substrate`, `cosmos-sdk` v0.55.2 in both Cosmos adapters,
   and "core module only, no third-party dependency" for `bitcoin`/`near`/
   `aptos`/`solana` — and a ten-row `govulncheck` table (all **0** called;
   `cosmos` and `cosmos-next` each 3 not-called), re-measured 2026-12-07.

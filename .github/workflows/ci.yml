@@ -64,9 +64,12 @@ jobs:
         working-directory: adapters/cosmos
         run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
 
-      # Second cosmos module pinning cosmos-sdk v0.55.1 (adapters/cosmos pins
-      # v0.55.2); proves ML-DSA-65 parity + address derivation on both released
-      # SDK versions that expose crypto/keys/mldsa65.
+      # Second cosmos module, currently pinned to the same cosmos-sdk release
+      # as adapters/cosmos (v0.55.2) but through its own Go module graph, so
+      # API/release stability is exercised in CI. When a newer release exposes
+      # crypto/keys/mldsa65, adapters/cosmos moves first while this module
+      # holds the previous release, re-establishing the cross-SDK-version
+      # matrix.
       - name: Gates — adapters/cosmos-next
         working-directory: adapters/cosmos-next
         run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0

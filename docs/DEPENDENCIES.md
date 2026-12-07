@@ -44,14 +44,19 @@ concrete need for an alternative backend.
 
 ## Cosmos adapters (`adapters/cosmos` and `adapters/cosmos-next`, submodules)
 
-Two submodules pin two released SDK versions to prove multi-version parity; they
-are otherwise identical in dependency shape.
+Two submodules exercise the same adapter surface across **two independent Go
+module graphs**, so CI verifies API / release stability on every build. Both
+currently pin `cosmos-sdk v0.55.2` — the latest release that exposes
+`crypto/keys/mldsa65`; when a newer release adds the package, `adapters/cosmos`
+tracks it first while `adapters/cosmos-next` holds the previous release,
+re-establishing the cross-SDK-version matrix. The two modules are otherwise
+identical in dependency shape.
 
 | Module | Dependency | Version | License | Why it is used |
 |--------|------------|---------|---------|----------------|
 | `adapters/cosmos` | `github.com/cosmos/cosmos-sdk` | v0.55.2 | Apache-2.0 | Supplies the ML-DSA-65 key types (`crypto/keys/mldsa65`), ADR-28-style account-address derivation (`mldsa65.PubKey.Address()`), native threshold multisig (`crypto/keys/multisig`, `LegacyAminoPubKey`) for the k-of-n wiring, and cross-verifies signatures in both directions. It does not produce canonical sign-bytes: callers supply the protocol sign-bytes. |
 | `adapters/cosmos` | `github.com/Pantani/chainpq` | (local `replace`) | — | The core library. |
-| `adapters/cosmos-next` | `github.com/cosmos/cosmos-sdk` | v0.55.1 | Apache-2.0 | Same adapter surface pinned to the **earlier** released SDK that also exposes `crypto/keys/mldsa65`, demonstrating version parity. |
+| `adapters/cosmos-next` | `github.com/cosmos/cosmos-sdk` | v0.55.2 | Apache-2.0 | Same adapter surface pinned through a **second, independent Go module graph**, so API / release stability is exercised in CI. Will hold the previous release when `adapters/cosmos` moves to a newer `mldsa65`-exposing SDK. |
 | `adapters/cosmos-next` | `github.com/Pantani/chainpq` | (local `replace`) | — | The core library. |
 
 The Cosmos SDK drags in a large transitive graph (cometbft, cosmos-db, pebble,

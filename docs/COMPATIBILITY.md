@@ -65,7 +65,7 @@ asserted in the test suite (owned by the test-engineer), not in the examples.
 ## Blockchain adapters
 
 Cosmos SDK is **Fase 7** (implemented — signature/key-format parity **and**
-ML-DSA-65 account-address derivation tested, across two released SDK versions;
+ML-DSA-65 account-address derivation tested, through two independent Go module graphs;
 see the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
 (implemented — see the section below), **not** a protocol change. Solana
 (verifier-program), Substrate / Polkadot (signed-extrinsic), NEAR
@@ -78,7 +78,7 @@ natively accept its ML-DSA-65 keys.
 | Target | SDK / version | Tested? | Notes |
 |--------|---------------|---------|-------|
 | Cosmos SDK | v0.55.2 (`adapters/cosmos`) | ✅ signature/format parity + account-address derivation | cross-verify both directions holds; account address = `SHA256(pubkey)[:20]` via the SDK's own `mldsa65.PubKey.Address()` (see below); **mnemonic**-level derivation parity ❌ |
-| Cosmos SDK | v0.55.1 (`adapters/cosmos-next`) | ✅ same parity + address, re-tested on v0.55.1 | second module pinning the other released SDK that exposes `crypto/keys/mldsa65`; a build-info test asserts the linked version really is v0.55.1 |
+| Cosmos SDK | v0.55.2 (`adapters/cosmos-next`) | ✅ same parity + address, re-asserted through a second, independent Go module graph | second module currently pinning the same `cosmos-sdk v0.55.2` as `adapters/cosmos` but through its own Go module graph, so API/release stability is exercised in CI; a build-info test (`TestLinkedSDKVersion`) asserts the linked version really is v0.55.2. When a newer SDK release adds `crypto/keys/mldsa65`, `adapters/cosmos` moves first while this module holds the previous release, re-establishing the cross-SDK-version matrix |
 | CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
 | Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
@@ -102,25 +102,32 @@ unchanged by Fase 7.
 ../..`. A consumer outside this repository must add its own `replace` directive
 pointing at a checkout of chainpq, or wait for a published version.
 
-**Version matrix — ML-DSA-65 parity tested on two cosmos-sdk releases**
-(darwin/arm64, go1.27.4). These are the **only** two released cosmos-sdk
-versions that ship `crypto/keys/mldsa65` (v0.54.5 and earlier do not; no release
-later than v0.55.2 exists yet, so the post-quantum work in cosmos-sdk PR #26872
-has not landed in a newer tag):
+**Version matrix — ML-DSA-65 parity tested across two independent Go module graphs**
+(darwin/arm64, go1.27.4). Only two released cosmos-sdk versions ship
+`crypto/keys/mldsa65` — v0.55.1 and v0.55.2 (v0.54.5 and earlier do not; no
+release later than v0.55.2 exists yet, so the post-quantum work in cosmos-sdk
+PR #26872 has not landed in a newer tag). Both adapter modules currently pin
+the latest, `v0.55.2`; when a newer SDK release adds `crypto/keys/mldsa65`,
+`adapters/cosmos` moves first while `adapters/cosmos-next` holds the previous
+release, re-establishing the cross-SDK-version matrix:
 
 | cosmos-sdk | Module | mldsa65 API | Result |
 |------------|--------|-------------|--------|
 | **v0.55.2** | `adapters/cosmos` | `GenPrivKeyFromSeed`, `PubKey.VerifySignature`, `PrivKey.Sign`, `PubKey.Address` | ✅ keygen + both-direction cross-verify + address golden |
-| **v0.55.1** | `adapters/cosmos-next` | identical API | ✅ same suite; `TestLinkedSDKVersion` asserts the linked SDK is v0.55.1 |
+| **v0.55.2** | `adapters/cosmos-next` | identical API | ✅ same suite re-asserted through a second, independent Go module graph; `TestLinkedSDKVersion` asserts the linked SDK is v0.55.2 |
 
-**Honest caveat on the two versions.** v0.55.1 and v0.55.2 ship a **byte-identical**
+**Honest caveat on the two modules.** v0.55.1 and v0.55.2 ship a **byte-identical**
 `crypto/keys/mldsa65/key.go` and pull the **identical** backend (`cometbft`
-v0.40.0 → `cloudflare/circl` v1.6.3). So `adapters/cosmos-next` proves the adapter
-**builds and parity holds against both released SDK versions** — API / release
+v0.40.0 → `cloudflare/circl` v1.6.3), and both adapter modules currently pin
+`v0.55.2`. So `adapters/cosmos-next` proves the adapter **builds and parity
+holds through a second, independent Go module graph** — API / release
 stability — and is **not** a second independent cipher implementation. The
-genuinely independent FIPS 204 cross-check is chainpq's Go stdlib `crypto/mldsa`
-versus the SDK's `circl` backend, asserted in `adapters/cosmos`'s keygen- and
-cross-verify tests.
+golden address was originally established against v0.55.1 and is byte-stable
+to v0.55.2, so re-pointing `adapters/cosmos-next` back to v0.55.1 (or forward
+to any future `mldsa65`-exposing release) would not change the pinned golden.
+The genuinely independent FIPS 204 cross-check is chainpq's Go stdlib
+`crypto/mldsa` versus the SDK's `circl` backend, asserted in
+`adapters/cosmos`'s keygen- and cross-verify tests.
 
 | Backend | Pinned | Notes |
 |---------|--------|-------|
@@ -173,7 +180,9 @@ hand-rolled crypto.
   `cosmos12zqkgp6za6wm60f80vg85epf08ac6fg7l4rnn5`. The test pins this and
   independently re-derives `SHA256(pubkey)[:20]` with the Go stdlib, so the
   golden is anchored to a computation separate from the code under test. The same
-  golden is re-asserted in `adapters/cosmos-next` against v0.55.1.
+  golden is re-asserted in `adapters/cosmos-next` against v0.55.2 (same
+  byte-stable address derivation — the golden was originally established
+  against v0.55.1 and is unchanged under v0.55.2).
 
 **No on-chain activation.** This is **derivation parity only**: no live Cosmos
 chain activates ML-DSA-65 accounts today. These are the addresses the SDK *would*
@@ -222,14 +231,14 @@ consumer, so this is **pure wiring over the SDK's own code — no SDK change**.
 
 **Vulnerabilities (isolated to the adapter submodules).** `govulncheck ./...`
 reports **0 vulnerabilities in called code** and 3 in required-but-uncalled
-transitive modules, identically for both `adapters/cosmos` (v0.55.2) and
-`adapters/cosmos-next` (v0.55.1):
+transitive modules, identically for both `adapters/cosmos` and
+`adapters/cosmos-next` (both currently pinning cosmos-sdk v0.55.2):
 
 | ID | Module | Note |
 |----|--------|------|
 | GO-2025-3442 | cometbft v0.40.0 | blocksync DoS; fixed in v1.0.1. Not called by the adapter |
-| GO-2023-1881 | cosmos-sdk v0.55.1 / v0.55.2 | x/crisis ConstantFee; no fix published. Not called |
-| GO-2023-1821 | cosmos-sdk v0.55.1 / v0.55.2 | x/crisis chain-halt; no fix published. Not called |
+| GO-2023-1881 | cosmos-sdk v0.55.2 | x/crisis ConstantFee; no fix published. Not called |
+| GO-2023-1821 | cosmos-sdk v0.55.2 | x/crisis chain-halt; no fix published. Not called |
 
 These are confined to the adapter submodules' dependency graphs and do **not**
 affect the core chainpq module, which does not depend on cosmos-sdk.
