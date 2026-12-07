@@ -82,11 +82,11 @@ natively accept its ML-DSA-65 keys.
 | CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
 | Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
-| Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (a hypothetical `OP_CHECKMLDSA`) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
+| Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (none exists — **BIP-360** (Pay-to-Merkle-Root; earlier drafts were named "QuBit" / P2QRH) proposes a new output type that commits only to a script-tree Merkle root and **removes Taproot's key-path spend**, but adds **no** ML-DSA verification opcode) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
-| Sui | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a BLAKE2b-256 intent-prefixed digest | Accounts use ed25519/secp256k1/secp256r1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B; the 3-byte intent prefix is real ({0,0,0} = TransactionData/V0/Sui) but the payload after it is a prototype, **not** Sui's real BCS `TransactionData`; Sender is an opaque id (no address derivation parity). See below |
+| Sui | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a BLAKE2b-256 intent-prefixed digest | Sui added **native ML-DSA-65** account authentication (flag `0x07`) on **devnet** and **testnet** — the scheme chainpq emits — but **not mainnet** yet (targeted Q1 2027); this adapter still verifies **off-chain in Go** and makes no on-chain claim; the 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B; the 3-byte intent prefix is real ({0,0,0} = TransactionData/V0/Sui) but the payload after it is a prototype, **not** Sui's real BCS `TransactionData`; Sender is an opaque id (no address derivation parity). See below |
 | Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
-| NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Access keys are ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification is possible only **inside a WASM contract**, not natively, and none is deployed; digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction`; account/network ids are carried as SHA-256 hashes (opaque, no address parity). See below |
+| NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | NEAR shipped **native ML-DSA-65 access keys** on **mainnet** (v2.13 / NEP-645, mid-2026) — the scheme chainpq emits — so ML-DSA *is* a native key type there now; but this adapter still verifies **off-chain in Go** and its digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction` (NEAR hashes pubkeys with SHA3-256, not SHA-256); account/network ids are carried as hashes (opaque, no address/derivation parity). See below |
 
 Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
 
@@ -181,6 +181,44 @@ produce for such an account, not addresses observed on any running network.
 
 **Mnemonic-level derivation parity still = NO** (see the paragraph above): the
 address parity holds only when the **same xi seed** is fed to both engines.
+
+**Threshold multisig = SUPPORTED (native SDK wiring; no on-chain activation).**
+`adapters/cosmos/multisig.go` bridges chainpq ML-DSA-65 members to the SDK's
+**native** threshold multisig (`crypto/keys/multisig`,
+`cosmos.crypto.multisig.LegacyAminoPubKey`). The SDK multisig is generic over
+`cryptotypes.PubKey`, and the pinned v0.55.2 fork already registers
+`*mldsa65.PubKey` in its amino/proto codecs and in the ante-handler gas
+consumer, so this is **pure wiring over the SDK's own code — no SDK change**.
+
+- **API:** `NewMultisigPubKey(threshold, memberPubs)` composes an ordered,
+  distinct member set into a `*LegacyAminoPubKey`; `AssembleMultisig` /
+  `VerifyMultisig` / `VerifyMultisigParts` collect and k-of-n–verify member
+  signatures (each member named by public key, supplied in any order);
+  `MultisigAccountAddress` / `MultisigBech32Address` derive the address.
+- **No aggregation.** ML-DSA (FIPS 204) has no native signature aggregation, so a
+  k-of-n multisig is a **collection** of independent ML-DSA-65 signatures — one
+  3309-byte signature per participating signer — and the assembled blob grows
+  **linearly** with the number of signers.
+- **Same message, empty context.** Every member signs the **same** sign-bytes
+  with the empty FIPS 204 context (what `mldsa65.PubKey.VerifySignature` uses), so
+  a member signature from `SignFromSeed` / `signature.Key.Sign(msg, nil)` verifies
+  here. The per-part sign-mode tag is a non-semantic SDK routing detail, not a
+  claim that `msg` is a `SignDoc`.
+- **The multisig address is derived from a DIFFERENT preimage than the single-key
+  one above — same hash family, different input.** It is
+  `LegacyAminoPubKey.Address()` = `AddressHash(m.Bytes())` =
+  **`SHA256(legacy-amino bytes)[:20]`** (CometBFT's `tmhash.SumTruncated`),
+  computed by the SDK's own code. Both this and the single-key address are
+  truncated SHA-256 — there is **no** RIPEMD160 step — but the single-key path
+  hashes the raw 1952-byte ML-DSA-65 public key, whereas the multisig path hashes
+  `m.Bytes()`, the legacy-amino encoding of the `LegacyAminoPubKey` (threshold +
+  ordered member pubkeys). So the address depends on both the member set **and its
+  order**, and `NewMultisigPubKey` preserves caller order. Bech32 uses the SDK's
+  own `Bech32ifyAddressBytes`.
+- **Same gate as the single-key path:** derivation parity is still NO, and **no
+  on-chain activation** — no live Cosmos chain activates ML-DSA-65 (multisig or
+  single) accounts today. This is format/address wiring the SDK *would* accept,
+  not anything observed on a running network.
 
 **Vulnerabilities (isolated to the adapter submodules).** `govulncheck ./...`
 reports **0 vulnerabilities in called code** and 3 in required-but-uncalled
@@ -599,16 +637,24 @@ demonstrate the intent-prefixed, domain-separated construction.
 
 ### Hard limits — what is NOT true
 
-- **Accounts do not accept ML-DSA.** A Sui account authenticates with ed25519
-  (pure), ECDSA secp256k1, or ECDSA secp256r1 signatures checked by the protocol.
-  ML-DSA is **not** a native key type, and using this library does not change
-  that. ML-DSA verification would only be possible **inside a Move module** (a
-  smart contract doing the check), never in native transaction authentication.
-- **No native on-chain ML-DSA verification exists.** Sui exposes ed25519, ECDSA,
-  BLS12-381, and Groth16 primitives to Move, but **no** ML-DSA (Dilithium)
-  verification. An on-chain check would require a Move module performing the full
-  FIPS 204 verification within the gas budget; no deployed module provides this.
-  This adapter makes **no** on-chain claim.
+- **This adapter does not use Sui's native ML-DSA — it verifies off-chain in
+  Go.** As of late 2026 Sui *has* added **native ML-DSA-65** account
+  authentication (signature flag `0x07`, standalone and as a multisig member) on
+  **devnet** (protocol 139, Oct 2026) and **testnet** (~protocol 143, Nov 2026).
+  That is the same FIPS 204 parameter set chainpq emits — a genuine convergence
+  point. But this adapter performs its own Go-side `crypto/mldsa` check: it does
+  **not** submit to, or depend on, Sui's native verifier, and makes **no**
+  on-chain claim. (Historically ML-DSA was verifiable only inside a Move module;
+  that is no longer the only path, but it remains the path this adapter does
+  *not* take either.)
+- **Native verification is devnet/testnet only — not mainnet.** Sui mainnet does
+  **not** yet accept ML-DSA-65 accounts (the Dec 2026 mainnet release keeps the
+  scheme enabled on testnet only); native account authentication is **targeted
+  for Q1 2027**, subject to audits, and Sui's own guidance is that post-quantum
+  accounts do not keep funds safe at rest yet. Sui's separate high-value-vault
+  track uses hash-based **SLH-DSA-SHA2-128s** inside Move — a different scheme
+  chainpq does not implement. This adapter neither calls the native verifier nor
+  a Move module; it is Go-only.
 - **The payload is a prototype, not Sui's `TransactionData`.** The intent prefix
   is real, but the bytes after it carry a fixed `PayloadHash` and a minimal
   gas/epoch subset, not a BCS-encoded `TransactionData`. No node can decode it
@@ -836,17 +882,20 @@ only to demonstrate domain separation.
 
 ### Hard limits — what is NOT true
 
-- **Access keys are ed25519/secp256k1 — ML-DSA is not a native key type.** A
-  NEAR account is controlled by ed25519 (or secp256k1) access keys, and
-  transactions are authenticated with those signatures checked by the protocol.
-  NEAR does **not** accept an ML-DSA signature as a native access key, and using
-  this library does not change that.
-- **ML-DSA verification would only be possible inside a WASM contract.** There
-  is **no** native on-chain ML-DSA verification on NEAR — no ML-DSA host
-  function, precompile, or native key type. A deployed WASM smart contract could
-  in principle run the FIPS 204 check in contract logic, but that is application
-  logic, not protocol support, and no such contract is deployed here. This
-  adapter makes **no** on-chain claim.
+- **NEAR now supports native ML-DSA-65 access keys — but this adapter does not
+  use them.** As of protocol **v2.13** (NEP-645, mid-2026) NEAR accepts
+  **ML-DSA-65** as a native full-access-key scheme on **mainnet**, alongside
+  ed25519 and secp256k1: a user can add an ML-DSA-65 key to an existing account
+  (the public key is stored on-chain as a 32-byte **SHA3-256** hash; verification
+  is charged roughly an extra 100 Ggas) and then revoke the older key. That is
+  the same FIPS 204 parameter set chainpq emits — a genuine convergence point.
+  This adapter, however, verifies **off-chain in Go** and makes **no** on-chain
+  claim; it does not build, sign, or submit a real NEAR transaction.
+- **Consensus/validator signatures stay classical.** NEAR's post-quantum work
+  covers account (transaction) signatures; block and chunk signatures remain
+  ed25519, with post-quantum consensus targeted later. This adapter exercises
+  neither — it deploys no WASM contract and calls no native verifier; its digest
+  is the prototype described below.
 - **The digest is a prototype, not a real Borsh Transaction hash.** It hashes a
   fixed chainpq concatenation of opaque/hashed fields after a domain tag, not the
   Borsh serialization of a real NEAR `Transaction`. No node can decode it and no
@@ -971,10 +1020,19 @@ produces or consumes this digest.
   BIP-340 Schnorr — but **no** opcode, precompile, or feature that verifies an
   ML-DSA signature. Importing this library does not change that.
 - **On-chain ML-DSA would require a soft fork.** Adding on-chain ML-DSA
-  verification would need a **new consensus opcode** introduced by a soft fork (a
-  hypothetical `OP_CHECKMLDSA`) or a covenant construction that does **not** exist
-  on mainnet, testnet, signet, or any other Bitcoin network. This adapter makes
-  **no** on-chain claim.
+  verification would need a **new consensus opcode** introduced by a soft fork or
+  a covenant construction that does **not** exist on mainnet, testnet, signet, or
+  any other Bitcoin network. The live post-quantum effort —
+  [**BIP-360**](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki)
+  (Pay-to-Merkle-Root; earlier drafts carried the names "QuBit" and P2QRH, per
+  the [proposal history](https://github.com/bitcoin/bips/pull/1670)), Draft and
+  merged into the BIPs repository in 2026 — defines a new output type that commits
+  **only** to a script-tree Merkle root and **removes Taproot's key-path spend**
+  (the key path is what exposes an elliptic-curve public key on-chain, the
+  quantum-vulnerable part), leaving room for future post-quantum spend scripts. It
+  **does not itself add an ML-DSA signature-verification opcode** (a second BIP
+  would be required; a co-author estimated a multi-year rollout). This adapter
+  makes **no** on-chain claim.
 - **The output cannot be spent.** There is no verifier, so there is no address,
   no `scriptPubKey`, and no wallet that accepts this adapter's output. Nothing it
   produces is spendable on any Bitcoin network.

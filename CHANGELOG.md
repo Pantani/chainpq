@@ -9,6 +9,36 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Changed
 
+- **`docs/COMPATIBILITY.md` caveats corrected for upstream native ML-DSA (Sui,
+  NEAR) and BIP-360 (Bitcoin).** The Sui and NEAR sections asserted ML-DSA was
+  "not a native key type" and verifiable only inside a Move module / WASM
+  contract; that is now out of date. Sui added **native ML-DSA-65** account
+  authentication (flag `0x07`) on devnet and testnet (mainnet targeted Q1 2027,
+  not live), and NEAR shipped **native ML-DSA-65 access keys** on mainnet
+  (v2.13 / NEP-645) — both the parameter set chainpq emits. The sections now say
+  so while keeping every adapter caveat that is still true (each adapter verifies
+  off-chain in Go, submits no real transaction, and has no derivation/address
+  parity). The Bitcoin section names **BIP-360 ("QuBit")** as the live
+  post-quantum effort and records that it does **not** add an ML-DSA verification
+  opcode, so "cannot be spent on any network" stands. `docs/ROADMAP.md`'s
+  per-chain scheme-alignment table is reconciled to match: NEAR moves into the
+  ML-DSA-65 **convergent** row (it was filed under "Falcon under consideration"),
+  giving **three** convergence points — Cosmos, NEAR, Sui. Verified against public
+  reporting 2026-12-07; confirm against the chains' primary release notes before
+  relying on protocol-version specifics.
+- **`docs/COMPATIBILITY.md` + `docs/DEPENDENCIES.md` document the Cosmos
+  threshold-multisig surface.** The merged multisig wiring
+  (`adapters/cosmos/multisig.go`) was tested and in the CHANGELOG/ROADMAP but
+  absent from the compatibility doc the README cites as "what is actually
+  tested." The Cosmos section now covers the API (`NewMultisigPubKey`,
+  `AssembleMultisig`, `VerifyMultisig(Parts)`, `MultisigAccountAddress`), the
+  no-aggregation/linear-size reality of k-of-n ML-DSA-65, and — importantly —
+  that the multisig address is derived from a **different preimage** than the
+  single-key one (same truncated-SHA256 family, no RIPEMD160):
+  `LegacyAminoPubKey.Address()` = `SHA256(legacy-amino bytes)[:20]`, versus the
+  single-key `SHA256(pubkey)[:20]` over the raw ML-DSA-65 public key.
+  `DEPENDENCIES.md` notes the `crypto/keys/multisig` usage (same module, no new
+  third-party dependency).
 - **FIPS framing corrected to match the now-CMVP-validated Go module.** The flat
   "not FIPS-certified" wording in `README.md`, `docs/ROADMAP.md`, and
   `docs/SECURITY.md` was overbroad: the Go Cryptographic Module behind
@@ -202,9 +232,11 @@ All notable changes to chainpq are recorded here. The format follows
   ML-DSA-65 members into the Cosmos SDK's native
   `cosmos.crypto.multisig.LegacyAminoPubKey`; `MultisigAccountAddress` /
   `MultisigBech32Address` derive the multisig account address via the SDK's own
-  `LegacyAminoPubKey.Address()` (`AddressHash` over the amino-proto bytes — the
-  secp256k1-style scheme, sensitive to both the member set and its order, and
-  **distinct** from the single-key `SHA256(pub)[:20]`); `AssembleMultisig`
+  `LegacyAminoPubKey.Address()` (`AddressHash` over the legacy-amino bytes =
+  `SHA256(amino-bytes)[:20]` — the same truncated-SHA256 family as the single-key
+  path but over a different preimage, sensitive to both the member set and its
+  order, and **distinct** from the single-key `SHA256(pub)[:20]` over the raw
+  pubkey); `AssembleMultisig`
   gathers member signatures (named by public key, supplied in any order) into a
   `MultiSignatureData`; and `VerifyMultisig` / `VerifyMultisigParts` run k-of-n
   verification through the SDK's `VerifyMultisignature` (empty FIPS 204 context

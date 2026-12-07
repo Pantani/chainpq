@@ -61,20 +61,25 @@ against the pinned official vectors:
 
 Every adapter emits **ML-DSA-65** (scheme 201), because that is what chainpq
 derives. But the chains themselves diverge by *which* post-quantum scheme they
-are adopting, and only two converge with chainpq's choice. A prototype adapter
+are adopting, and only three converge with chainpq's choice. A prototype adapter
 existing for a chain does **not** mean that chain will natively verify a chainpq
 key:
 
 | Upstream scheme | Chains moving toward it | Relationship to chainpq |
 |-----------------|-------------------------|-------------------------|
-| **ML-DSA-65** (chainpq's) | Cosmos SDK (`mldsa65`), Sui (native in devnet/testnet) | **convergent** — the only targets where a chainpq key could be natively verifiable |
+| **ML-DSA-65** (chainpq's) | Cosmos SDK (`mldsa65` key types) · NEAR (native access keys, **live on mainnet**, NEP-645) · Sui (native, **devnet/testnet**; mainnet targeted Q1 2027) | **convergent** — the targets where a chainpq ML-DSA-65 key is or will be natively verifiable |
 | **ML-DSA-44** | Ethereum (EIP-8051 / EIP-8164), Solana recovery keys | adapter emits 65, not 44 |
-| **Hash-based / SLH-DSA / FN-DSA (Falcon)** | Aptos (AIP-137 = SLH-DSA), Polkadot, Sui vault track, Bitcoin PQ candidates, NEAR (Falcon under consideration) | chainpq does not implement these (blocked on a Go stdlib backend) |
+| **Hash-based / SLH-DSA / FN-DSA (Falcon)** | Aptos (AIP-137 = SLH-DSA), Polkadot, Sui vault track (SLH-DSA), Bitcoin PQ candidates | chainpq does not implement these (blocked on a Go stdlib backend) |
 
-Consequence: most adapters stay **illustrative** even as real PQ work lands
-upstream, because the upstream target is a different parameter set. Only the
-Cosmos and Sui tracks are genuine convergence bets. None of this implies
-real-funds readiness.
+Consequence: the Bitcoin/Solana/Substrate/Aptos adapters stay **illustrative**,
+because their chains target a different parameter set (or no PQ signature path at
+all). The **Cosmos, NEAR, and Sui** tracks are the genuine convergence bets —
+NEAR and Sui now verify native ML-DSA-65 (NEAR on mainnet; Sui on devnet/testnet,
+mainnet Q1 2027) — though real adapters there still depend on the hard gate
+below. None of this implies real-funds readiness. _(Native-PQ status verified
+against public reporting 2026-12-07; schemes/merge facts are primary-sourced,
+protocol-version/date specifics secondary — confirm against primary release
+notes before building.)_
 
 ## Near-term (candidates, not commitments)
 
