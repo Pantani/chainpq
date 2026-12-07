@@ -1,6 +1,6 @@
 ---
 name: chainpq-next-steps
-description: Orchestrate the chainpq next-steps harness — study the project across its specs and its Go code and produce a prioritized plan of features, steps, and fixes. Runs a spec-tracker (external specs and upstream) and a code-auditor (internal Go across all modules) in parallel, then a roadmap-synthesizer merges them into one plan reconciled with docs/ROADMAP.md. Use for any request to plan, audit, or decide chainpq's next steps or roadmap, and for follow-ups like "run it again", "update the plan", "just re-audit the code", "próximos passos", "o que fazer agora". Answer trivial one-off questions directly without it.
+description: Orchestrate the chainpq next-steps harness — study the project across its specs and its Go code and produce a prioritized plan of features, steps, and fixes. Runs a spec-tracker (external specs and upstream) and a code-auditor (internal Go across all modules) in parallel, then a roadmap-synthesizer merges them into one plan reconciled with docs/ROADMAP.md. Use for any request to plan, audit, or decide chainpq's next steps or roadmap, and for follow-ups like "run it again", "update the plan", "just re-audit the code". Answer trivial one-off questions directly without it.
 ---
 
 # chainpq next-steps orchestrator
