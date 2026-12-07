@@ -102,6 +102,25 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Solana adapter: ML-DSA-65 k-of-n multisig over the core primitive**
+  (`adapters/solana`, new `multisig.go`). Layers the chain-agnostic
+  `github.com/Pantani/chainpq/multisig` primitive onto the Solana
+  verifier-program prototype: `NewMultisig(threshold, memberPubKeys)` builds the
+  member set, `SignOperationMember` signs `Digest(op)`, `AssembleMultisig`
+  collects the parts, and `VerifyOperationMultisig` / `VerifyOperationMultisigParts`
+  simulate the k-of-n check an on-chain verifier program would run — **entirely
+  in Go**, proving nothing about a live Solana cluster, like the single-key path.
+  `MultisigAuthority` derives a 32-byte **prototype** authority id with SHA-256
+  under a chainpq-specific domain prefix — deliberately NOT a real Solana
+  account, PDA, or ed25519 key. Solana is the one chain where the no-aggregation
+  size cost is fatal to a single transaction: even a 1-of-1 multisig (1952 + 3309
+  = 5261 bytes) overflows the hard ~1232-byte packet (`MaxTransactionBytes`), so
+  `MultisigFitsInSingleTransaction` is false for every real member/signer count,
+  and `MinTransactionsForMultisig` makes the staging cost concrete (a 2-of-3's
+  12474 bytes need 11 packets) — the artifacts must be staged into on-chain
+  buffer accounts across many transactions. No new third-party dependency; the
+  `adapters/solana` `go.mod` is unchanged. Gate: `adapters/solana` coverage
+  98.2% (all multisig funcs 100%), race-clean, 0 lint issues, govulncheck clean.
 - **Sui adapter: ML-DSA-65 k-of-n multisig over the core primitive**
   (`adapters/sui`, new `multisig.go`). Layers the chain-agnostic
   `github.com/Pantani/chainpq/multisig` primitive onto the Sui verifier-module
