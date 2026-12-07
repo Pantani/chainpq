@@ -7,6 +7,39 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- **Bounded the `multisig` byte parsers against a memory-amplification DoS.**
+  `multisig.ParsePubKey` and `multisig.ParseSignature` read a 4-byte member /
+  signer `count` from an untrusted blob and passed it straight to
+  `make([]T, 0, count)` **before** any record bytes were read or validated. A
+  tiny (~9-byte) blob declaring `count = 0xFFFFFFFF` therefore drove a
+  multi-gigabyte pre-allocation (→ OOM) even though the parse ultimately returned
+  `ErrMalformed` on the first short read. `readMembers` / `readSigners` now reject
+  a `count` that cannot fit in the remaining bytes (each record is at least
+  `minMemberRecord` / `minSignerRecord` = 8 bytes) *before* allocating, so the
+  pre-allocation is bounded by the input length. No wire-format or API change —
+  the same `ErrMalformed` is returned, only sooner and without the large
+  allocation. Found during the security audit; a regression test pins both the
+  rejection and a bounded-allocation guard, and deep-truncation cases cover the
+  inner short-read branches the bound now guards.
+
+### Added
+
+- **Resilience, fuzz, and mutation-driven test hardening across every module
+  (tests only).** Added Go native fuzz targets and edge-case / idempotency suites
+  throughout the root module and all nine `adapters/*`: byte-parser round-trip
+  and panic-freedom fuzzing (`Bytes∘Parse == input` for every accepted blob, with
+  corpus seeds truncated at each field boundary), digest / address determinism
+  and field-sensitivity (domain separation), sign→verify plus one-bit-tamper
+  rejection, k-of-n threshold and assemble-order-independence properties, and the
+  BIP-39 11-bit pack/unpack round-trip for all 2048 indices. Guided by mutation
+  testing (`gremlins`): `multisig` and `mnemonic` reach **100%** statement
+  coverage and **100%** mutation efficacy, `derivation` stays 100% / 100%, and
+  `experimental/pqhdv010` rises to **95%** efficacy; every adapter keeps its
+  ≥94.6% coverage with new invariant assertions rather than line padding. No
+  non-test source changed other than the multisig DoS fix above.
+
 ### Changed
 
 - **`docs/COMPATIBILITY.md` caveats corrected for upstream native ML-DSA (Sui,

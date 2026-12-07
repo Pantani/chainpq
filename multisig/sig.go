@@ -196,6 +196,13 @@ func ParseSignature(b []byte) (*Signature, error) {
 // enforcing strictly ascending indices so the blob is canonical. It returns a
 // wrapped ErrMalformed on a short or non-canonical blob.
 func readSigners(r *reader, count uint32) ([]int, [][]byte, error) {
+	// int(count) is exact on chainpq's 64-bit targets (a uint32 always fits) and
+	// mirrors lenPrefixed's int(n) idiom; comparing against the non-negative
+	// remaining()/minSignerRecord avoids an int->uint64 conversion while bounding
+	// the pre-allocation to the input size.
+	if int(count) > r.remaining()/minSignerRecord {
+		return nil, nil, fmt.Errorf("%w: signer count %d exceeds remaining bytes", ErrMalformed, count)
+	}
 	signers := make([]int, 0, count)
 	sigs := make([][]byte, 0, count)
 	prev := -1

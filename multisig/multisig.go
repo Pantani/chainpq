@@ -16,6 +16,19 @@ import (
 // misinterpreting an old blob; Parse rejects any other version.
 const encodingVersion = 0x01
 
+// minMemberRecord and minSignerRecord are the smallest byte lengths a single
+// member or signer record can occupy in a canonical encoding: a 4-byte scheme
+// (or signer index) plus a 4-byte length prefix, with a zero-length key or
+// signature. readMembers and readSigners use them to reject a count that cannot
+// possibly fit in the remaining bytes before allocating, so a crafted blob with
+// a huge count cannot drive an unbounded pre-allocation (memory-amplification
+// DoS): without the check a ~9-byte blob declaring count 0xFFFFFFFF would
+// request tens of gigabytes before the first short read is detected.
+const (
+	minMemberRecord = 8
+	minSignerRecord = 8
+)
+
 var (
 	// ErrNoMembers indicates an empty member set passed to New.
 	ErrNoMembers = errors.New("chainpq/multisig: at least one member is required")
@@ -197,6 +210,13 @@ func ParsePubKey(b []byte) (*PubKey, error) {
 // readMembers decodes count member records (scheme + length-prefixed public
 // key) from r. It returns a wrapped ErrMalformed on a short or ill-formed blob.
 func readMembers(r *reader, count uint32) ([]Member, error) {
+	// int(count) is exact on the 64-bit targets chainpq supports (a uint32
+	// always fits), matching the int(n) idiom lenPrefixed already uses; comparing
+	// against remaining()/minMemberRecord (a non-negative int) avoids an
+	// int->uint64 conversion while bounding the pre-allocation to the input size.
+	if int(count) > r.remaining()/minMemberRecord {
+		return nil, fmt.Errorf("%w: member count %d exceeds remaining bytes", ErrMalformed, count)
+	}
 	members := make([]Member, 0, count)
 	for i := uint32(0); i < count; i++ {
 		scheme, err := r.u32()
@@ -265,6 +285,12 @@ func (r *reader) lenPrefixed() ([]byte, error) {
 }
 
 func (r *reader) empty() bool { return r.pos == len(r.buf) }
+
+// remaining reports the number of unread bytes left in the buffer. It bounds
+// the pre-allocation of a count-prefixed collection (see readMembers and
+// readSigners) so an attacker-controlled count cannot drive an unbounded
+// allocation before the records themselves are read and validated.
+func (r *reader) remaining() int { return len(r.buf) - r.pos }
 
 // appendLen appends a non-negative length n as a big-endian uint32. The range
 // check makes the conversion provably in-range; it is unreachable in practice
