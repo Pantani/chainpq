@@ -1039,9 +1039,12 @@ produces or consumes this digest.
   **only** to a script-tree Merkle root and **removes Taproot's key-path spend**
   (the key path is what exposes an elliptic-curve public key on-chain, the
   quantum-vulnerable part), leaving room for future post-quantum spend scripts. It
-  **does not itself add an ML-DSA signature-verification opcode** (a second BIP
-  would be required; a co-author estimated a multi-year rollout). This adapter
-  makes **no** on-chain claim.
+  **does not itself add an ML-DSA signature-verification opcode** — BIP-360's
+  own Security Considerations are explicit that the proposal **does not
+  introduce a post-quantum signature scheme**, and the quantum-safe spend
+  script would land in a separate, still-draft BIP (the companion
+  migration-timeline proposal **BIP-361** is itself Draft; a BIP-360 co-author
+  estimated a multi-year rollout). This adapter makes **no** on-chain claim.
 - **The output cannot be spent.** There is no verifier, so there is no address,
   no `scriptPubKey`, and no wallet that accepts this adapter's output. Nothing it
   produces is spendable on any Bitcoin network.

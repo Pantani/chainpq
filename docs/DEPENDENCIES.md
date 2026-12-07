@@ -128,7 +128,17 @@ no btcd package is imported), confined to that submodule.
 
 **Cosmos and Cosmos-next — the 3 entries each.** Isolated transitive advisories
 in the Cosmos SDK's dependency graph, none reachable from either adapter's
-called code. They are confined to the `adapters/cosmos*` submodules.
+called code; they are confined to the `adapters/cosmos*` submodules. The three
+entries are:
+
+| ID | Module | Note |
+|----|--------|------|
+| GO-2025-3442 | cometbft v0.40.0 | blocksync DoS; fixed in v1.0.1. Not called |
+| GO-2023-1881 | cosmos-sdk v0.55.2 | x/crisis ConstantFee; no fix published. Not called |
+| GO-2023-1821 | cosmos-sdk v0.55.2 | x/crisis chain-halt; no fix published. Not called |
+
+(These are the same three entries re-tabulated from `docs/COMPATIBILITY.md`, so
+this dependency doc is self-contained for a supply-chain review.)
 
 **Ethereum, Sui, Substrate, Bitcoin, NEAR, Aptos, Solana — all clean.** No
 vulnerabilities found at any level: 0 called, 0 in imported packages, 0 in

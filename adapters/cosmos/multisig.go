@@ -229,7 +229,7 @@ func addMultisigPart(md *signing.MultiSignatureData, keys []cryptotypes.PubKey, 
 	if err := multisigtypes.AddSignatureFromPubKey(md, ssd, pk, keys); err != nil {
 		// memberIndex already proved membership, so this cannot be the
 		// not-found path; surface anything unexpected without leaking state.
-		return fmt.Errorf("%w: part %d: %v", ErrUnknownMember, i, err)
+		return fmt.Errorf("%w: part %d: %w", ErrUnknownMember, i, err)
 	}
 	return nil
 }
@@ -250,7 +250,7 @@ func VerifyMultisig(mpk *kmultisig.LegacyAminoPubKey, msg []byte, sigData *signi
 	}
 	getSignBytes := func(signing.SignMode) ([]byte, error) { return msg, nil }
 	if err := mpk.VerifyMultisignature(getSignBytes, sigData); err != nil {
-		return fmt.Errorf("%w: %v", ErrMultisigVerification, err)
+		return fmt.Errorf("%w: %w", ErrMultisigVerification, err)
 	}
 	return nil
 }

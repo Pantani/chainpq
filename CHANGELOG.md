@@ -72,6 +72,30 @@ All notable changes to chainpq are recorded here. The format follows
   single-key `SHA256(pubkey)[:20]` over the raw ML-DSA-65 public key.
   `DEPENDENCIES.md` notes the `crypto/keys/multisig` usage (same module, no new
   third-party dependency).
+- **`docs/COMPATIBILITY.md` Bitcoin section cites BIP-360 Security
+  Considerations.** The BIP-360 paragraph now explicitly notes that the
+  proposal's own Security Considerations section states it **does not
+  introduce a post-quantum signature scheme**, and that the companion
+  migration-timeline proposal `BIP-361` is itself Draft. The existing
+  "no ML-DSA verification opcode" fact is kept; nothing else about the
+  Bitcoin adapter changes.
+- **`docs/DEPENDENCIES.md` surfaces the three Cosmos `govulncheck` advisory
+  IDs.** The Cosmos/Cosmos-next paragraph previously said "the 3 entries
+  each" without listing them, so a supply-chain reviewer had to cross
+  `docs/COMPATIBILITY.md`. The three entries (`GO-2025-3442` cometbft
+  blocksync DoS; `GO-2023-1881` and `GO-2023-1821` `x/crisis` ConstantFee
+  / chain-halt; all **not called** by either adapter) are now re-tabulated
+  in-place so the dependency doc is self-contained.
+- **`adapters/cosmos/multisig.go` wraps the inner SDK error with `%w` in
+  addition to the sentinel.** Two `fmt.Errorf("%w: … %v", sentinel, …, err)`
+  sites — `AddSignatureFromPubKey` and the `VerifyMultisignature` path —
+  dropped the inner SDK error from `errors.Is` / `errors.As` reachability.
+  Go 1.20+ supports multiple `%w` verbs, so both sites now use `%w` for
+  both errors (sentinel + inner SDK error), preserving the existing wrapping
+  behaviour while letting downstream callers introspect the SDK's own error.
+  No wire-format or API change; the sentinel chosen for `errors.Is` is
+  unchanged. The SDK errors wrapped here are structural (member mismatch,
+  signature-count mismatch) and carry no secret material.
 - **Native-ML-DSA uplift propagated to adapter Go docs, root `doc.go`, and
   example banners.** `docs/COMPATIBILITY.md` and `docs/ROADMAP.md` were
   already corrected for NEAR mainnet (NEP-645 Final, nearcore 2.13) and Sui
