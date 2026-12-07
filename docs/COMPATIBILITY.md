@@ -82,7 +82,7 @@ natively accept its ML-DSA-65 keys.
 | CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
 | Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
-| Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (none exists — **BIP-360** (Pay-to-Merkle-Root, nicknamed "QuBit") proposes a new output type that commits to a script tree via a Merkle root, **not** an ML-DSA verification opcode) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
+| Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (none exists — **BIP-360** (Pay-to-Merkle-Root; earlier drafts were named "QuBit" / P2QRH) proposes a new output type that commits only to a script-tree Merkle root and **removes Taproot's key-path spend**, but adds **no** ML-DSA verification opcode) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
 | Sui | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a BLAKE2b-256 intent-prefixed digest | Sui added **native ML-DSA-65** account authentication (flag `0x07`) on **devnet** and **testnet** — the scheme chainpq emits — but **not mainnet** yet (targeted Q1 2027); this adapter still verifies **off-chain in Go** and makes no on-chain claim; the 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B; the 3-byte intent prefix is real ({0,0,0} = TransactionData/V0/Sui) but the payload after it is a prototype, **not** Sui's real BCS `TransactionData`; Sender is an opaque id (no address derivation parity). See below |
 | Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
@@ -1023,12 +1023,14 @@ produces or consumes this digest.
   verification would need a **new consensus opcode** introduced by a soft fork or
   a covenant construction that does **not** exist on mainnet, testnet, signet, or
   any other Bitcoin network. The live post-quantum effort — **BIP-360
-  (Pay-to-Merkle-Root, nicknamed "QuBit")**, Draft and merged into the BIPs
-  repository in 2026 — defines a new output type that commits to a script tree
-  via a Merkle root (leaving room for future PQ spend scripts) but **does not
-  itself add an ML-DSA signature-verification opcode** (a second BIP would be
-  required; a co-author estimated a multi-year rollout). This adapter makes **no**
-  on-chain claim.
+  (Pay-to-Merkle-Root; earlier drafts carried the names "QuBit" and P2QRH)**,
+  Draft and merged into the BIPs repository in 2026 — defines a new output type
+  that commits **only** to a script-tree Merkle root and **removes Taproot's
+  key-path spend** (the key path is what exposes an elliptic-curve public key
+  on-chain, the quantum-vulnerable part), leaving room for future post-quantum
+  spend scripts. It **does not itself add an ML-DSA signature-verification
+  opcode** (a second BIP would be required; a co-author estimated a multi-year
+  rollout). This adapter makes **no** on-chain claim.
 - **The output cannot be spent.** There is no verifier, so there is no address,
   no `scriptPubKey`, and no wallet that accepts this adapter's output. Nothing it
   produces is spendable on any Bitcoin network.

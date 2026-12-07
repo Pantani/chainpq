@@ -2,6 +2,7 @@ package cosmos
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -232,6 +233,28 @@ func TestMultisigAddress(t *testing.T) {
 	}
 	if len(addr1) != AddressSize {
 		t.Fatalf("address length = %d, want %d", len(addr1), AddressSize)
+	}
+
+	// Pinned vector: the exact bytes the SDK's LegacyAminoPubKey.Address()
+	// (= SHA256(legacy-amino bytes)[:20]) produces for a 2-of-3 multisig over
+	// the first three pinned xi members, in order. This locks the documented
+	// address scheme to the real SDK output so any drift in the amino encoding,
+	// the hash family, or the member ordering is caught. Values are reproducible
+	// from the pinned vectors; they are the oracle and are never adjusted to make
+	// the test pass.
+	const (
+		wantAddrHex = "2d5efcc82f8cce1b1caf08a333afb830bc32e980"
+		wantBech32  = "cosmos19400ejp03n8pk890pz3n8tacxz7r96vqsjqn9s"
+	)
+	if got := hex.EncodeToString(addr1); got != wantAddrHex {
+		t.Fatalf("pinned multisig address = %s, want %s", got, wantAddrHex)
+	}
+	gotBech, err := MultisigBech32Address(mpk, "cosmos")
+	if err != nil {
+		t.Fatalf("MultisigBech32Address (pinned): %v", err)
+	}
+	if gotBech != wantBech32 {
+		t.Fatalf("pinned multisig bech32 = %s, want %s", gotBech, wantBech32)
 	}
 
 	// Determinism: rebuilding the same multisig yields the same address.
