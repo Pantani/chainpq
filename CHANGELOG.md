@@ -9,6 +9,14 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Changed
 
+- **Clean-code audit cleanups (internal, no behavior change).**
+  `examples/sign-message` now returns errors up to `main` instead of calling
+  `log.Fatal` in a helper; `wallet.Create` returns its construction error with
+  the same `chainpq:`-namespaced context as `Restore`/`newWallet` (no doubled
+  prefix); and the three identical best-effort secret-wipe helpers in `wallet`,
+  `mnemonic`, and `experimental/pqhdv010` are consolidated into a new
+  module-private `internal/wipe` package (`wipe.Bytes`) with its own test. Adds
+  `CLEAN-CODE-AUDIT.md` recording the audit, findings, and resolutions.
 - **`docs/DEPENDENCIES.md` now documents all ten modules.** The file described a
   three-module repository (root, Cosmos, Ethereum) and its per-module and
   `govulncheck` tables omitted `cosmos-next`, `bitcoin`, `near`, `aptos`, `sui`,
