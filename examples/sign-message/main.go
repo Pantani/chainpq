@@ -40,7 +40,9 @@ func main() {
 		log.Fatalf("restore wallet: %v", err)
 	}
 	defer w.Destroy()
-	runDemo(w)
+	if err := runDemo(w); err != nil {
+		log.Fatalf("%v", err)
+	}
 }
 
 // demoParams is a throwaway derivation scope: SLIP-44 coin type 1 (all
@@ -55,16 +57,18 @@ func demoParams() derivation.Params {
 }
 
 // runDemo signs the demo message, verifies it against the wallet's public key,
-// and reports the outcome. It never prints the signature bytes, the private
-// key, the seed, or the mnemonic.
-func runDemo(w *wallet.Wallet) {
+// and reports the outcome. It returns any signing error to main rather than
+// exiting itself, so the process terminates from one place. It never prints the
+// signature bytes, the private key, the seed, or the mnemonic.
+func runDemo(w *wallet.Wallet) error {
 	sig, err := w.Sign(demoMessage, nil)
 	if err != nil {
-		log.Fatalf("sign message: %v", err)
+		return fmt.Errorf("sign message: %w", err)
 	}
 	pub := w.PublicKey()
 	verifyErr := w.Verify(demoMessage, sig, nil)
 	report(pub, sig, verifyErr)
+	return nil
 }
 
 // report prints whether verification succeeded and the non-secret public-key and

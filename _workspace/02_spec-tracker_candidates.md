@@ -1,528 +1,450 @@
-# spec-tracker candidates
+# spec-tracker candidates — "lift the five Limits" lens
 
-External-signal pass for the chainpq next-steps harness. Scope: the specs and
-upstream efforts chainpq depends on — PQHD v0.1.0 draft, the PQHD registry,
-FIPS 203/204/205/206, the Cosmos SDK PQ/BIP-85 effort, Ethereum PQ work, and
-(new this pass) the per-chain post-quantum signature efforts of every chain the
-newly-added adapters target (Bitcoin, Solana, Substrate/Polkadot, NEAR, Aptos,
-Sui). Facts first (with primary sources), then what chainpq could do. Nothing
-here implies real-funds readiness; the independent-audit gate stands above every
-candidate.
+External-signal pass for the chainpq next-steps harness, run this cycle with a
+**specific lens**: the README **Limits** section (`README.md:104–131`) lists five
+limits the maintainer wants a plan to **lift**. This file is the external/
+spec-and-upstream half: for each limit, the external milestone that must land
+before the limit can be **truthfully removed**, its **current status re-verified
+today (2026-12-07)** against primary sources, what chainpq would do once it
+lands, and an honest verdict on whether the lift is **realistic** or
+**effectively permanent**. The in-repo code half is the code-auditor's job.
 
-Re-verified **2026-12-06** against primary sources (upstream repos, EIP/ERC
-pages, BIP repo, project blogs, pkg.go.dev, NIST/IETF). The repo pin was set
-2026-12-05. This is an **update** of the prior same-day pass.
+Nothing here implies real-funds readiness; the independent-audit gate
+(`docs/ROADMAP.md:95–106`) stands above every candidate. Facts first (primary
+source), then recommendation.
 
-**What moved since the prior (2026-12-06) pass.** The prior pass predated the
-adapter-expansion commits now on this branch (Bitcoin, `cosmos-next` @ v0.55.1,
-Sui, Aptos, NEAR prototypes — PRs #14–#18). This pass therefore adds a **new
-per-chain tracking block (SPEC-12 … SPEC-17)** covering whether each target
-chain has any real upstream PQ signature standardization, and surfaces **two
-genuinely new convergence signals** that make two of chainpq's own adapter
-caveats start to drift:
+**What changed since the prior pass (2026-12-06):** one material new finding —
+the **Go Cryptographic Module is now CMVP-validated** (FIPS 140-3 Certificate
+**#5581**, Active, initial validation 2026-11-13), and its approved-algorithm
+list includes **ML-DSA** KeyGen/SigGen/SigVer and **ML-KEM**. The prior pass
+reported chainpq as flatly "not FIPS-certified" without noting the underlying
+module's validation. This reshapes Limit 1(b) — see **[SPEC-L1b]**. Everything
+else re-verified **unchanged**: PQHD pin still `c98c938` with no tags, cosmos-sdk
+#26872 still open/blocked, EIP-8051/8164 still Draft, ERC-8499 still a distinct
+SLH-DSA/HKDF scheme, `crypto/mlkem` in stdlib, `runtime/secret` still
+experimental.
 
-- **Sui** added **ML-DSA-65 as a native account signature type** on devnet
-  (devnet-v1.82.0 / protocol v139, Oct 12 2026) — the *exact* scheme chainpq
-  emits — available now on Testnet (Sui blog, updated 3-Dec-2026; the FAQ still
-  says "progressing toward Testnet"), Mainnet targeted Q1 2027 (SPEC-15).
-- **NEAR** reportedly shipped **native ML-DSA signing in the protocol** in Q2
-  2026 (SPEC-16).
-
-Both contradict the "ML-DSA is not a native key type / only inside a
-Move|WASM module" wording in `docs/COMPATIBILITY.md`, so those caveats are now a
-**doc-drift fix candidate**. The core spec items are unchanged: PQHD pin still
-matches HEAD, cosmos-sdk #26872 still open/blocked, EIP-8051/8164 still Draft,
-FIPS 206 still draft, Go stdlib still has no SLH-DSA. Resolved items are kept
-below marked **RESOLVED** so the synthesizer does not re-propose them.
+The five limits and their IDs below:
+- **Limit 1** Not for real funds → **[SPEC-L1a]** (PQHD v1.0) + **[SPEC-L1b]** (FIPS/audit)
+- **Limit 2** No native blockchain interop → **[SPEC-L2-cosmos]**, **[SPEC-L2-eth]**, **[SPEC-L2-btc]**, **[SPEC-L2-other]**
+- **Limit 3** PQHD is not ERC-8499 → **[SPEC-L3]**
+- **Limit 4** ML-DSA, not ML-KEM → **[SPEC-L4]**
+- **Limit 5** Best-effort secret wiping → **[SPEC-L5]**
 
 ---
 
-### [SPEC-1] PQHD upstream pin is still current — no drift, no tags
+## Limit 1 — "Not for real funds"
+
+Two independent external gates, both in `docs/ROADMAP.md:95–106`: (a) PQHD
+reaching a stable non-draft v1.0; (b) FIPS certification / independent audit.
+
+### [SPEC-L1a] PQHD v1.0 stable release — gate (a) for Limit 1
 - **Area:** PQHD
-- **Signal:** `github.com/pqdh/pqhd` HEAD of `main` is still
-  `c98c9389875e280a6726edb57a62b8b58859bd18` (top commit, merge of PR #6, dated
-  Oct 12 2026) — the exact pinned commit. Re-fetched 2026-12-06 from the live
-  commits page: nothing has landed since that merge; the latest commits are all
-  Oct 11–12 2026. No release tags/releases are exposed, so the commit hash
-  remains the only possible pin (matches `PROVENANCE.json`).
-- **Candidate for chainpq:** No re-pin action. Keep "PQHD draft tracking" open as
-  pure monitoring. Optionally record a dated "pin re-verified current 2026-12-06"
-  note in CHANGELOG/DERIVATION. Do **not** touch the KDF, vectors, or
-  EXPERIMENTAL marker.
-- **Type:** tracking
-- **Blocking/depends-on:** any action blocked until upstream advances or tags a
-  release; re-pin would then be a coordinated move (code + vectors +
-  `testdata/pqhd-v0.1.0/PROVENANCE.json` pin + CHANGELOG), never a bare bump.
-- **Confidence:** verified
-- **Sources:** [github.com/pqdh/pqhd/commits/main (fetched 2026-12-06)],
-  [testdata/pqhd-v0.1.0/PROVENANCE.json], [docs/DERIVATION.md L16]
+- **External milestone:** `github.com/pqdh/pqhd` cuts a **stable, non-draft
+  v1.0** (or at minimum tags a release), and the derivation stops changing
+  between revisions.
+- **Current status (verified 2026-12-07):** NOT met, and no motion. HEAD of
+  `main` is still `c98c9389875e280a6726edb57a62b8b58859bd18` — the exact pinned
+  commit (matches `testdata/pqhd-v0.1.0/PROVENANCE.json` and
+  `docs/DERIVATION.md:16`). The only version string in the repo is the commit
+  "Draft pqhd v0.1.0 spec…"; the latest commits are all dated Oct 11–12, 2026
+  (merge of PR #6). **No release tags and no Releases section exist**, so the
+  commit hash remains the only possible pin. The draft is still explicitly
+  non-final; keys are not stable across draft revisions (`docs/SECURITY.md:9–11`,
+  `docs/ROADMAP.md:60–62`).
+- **What chainpq does once it lands:** a **coordinated re-pin** — move code +
+  vectors + `testdata/pqhd-v0.1.0/PROVENANCE.json` pin + `docs/DERIVATION.md`
+  table + CHANGELOG **together**, never a bare commit bump. Only after v1.0 is
+  stable does gate (a) of the hard-gate list clear; the EXPERIMENTAL marker still
+  cannot drop until gate (b) (audit) also clears.
+- **Type:** tracking (re-pin feature blocked)
+- **Blocking/depends-on:** entirely upstream; nothing chainpq can do to
+  accelerate. The `docs/ROADMAP.md:60` "derivation expected to change before
+  v1.0" statement must stand until upstream says otherwise.
+- **Confidence:** verified (HEAD, dates, absence of tags all re-fetched today)
+- **Realistic lift or permanent?** **Realistic but not imminent** — depends
+  wholly on an upstream draft that has shown no commits in ~8 weeks and has never
+  tagged a release. No evidence a v1.0 is near.
+- **Sources:** [github.com/pqdh/pqhd/commits/main (fetched 2026-12-07)],
+  [https://pqhd.projecteleven.com/], [testdata/pqhd-v0.1.0/PROVENANCE.json],
+  [docs/DERIVATION.md:16], [docs/ROADMAP.md:60–62]
+
+### [SPEC-L1b] FIPS certification + independent audit — gate (b) for Limit 1 (STATUS SHIFTED)
+- **Area:** FIPS
+- **External milestone:** (i) the ML-DSA primitive chainpq relies on is
+  CMVP-validated, **and** (ii) chainpq's own surrounding system passes an
+  independent third-party security audit (`docs/ROADMAP.md:97–102`).
+- **Current status (verified 2026-12-07):**
+  - **(i) Primitive-level FIPS 140-3 validation — NOW ACHIEVED upstream.** The
+    **Go Cryptographic Module** (vendor **Geomys LLC**, Filippo Valsorda) holds
+    **CMVP Certificate #5581**, FIPS 140-3, overall **Level 1**, status
+    **Active**, embodiment **Software/MultiChipStand**, sunset **2031-11-12**.
+    Validation history: Initial **2026-11-13** (lab Lightship Security), Update
+    **2026-11-20**. Its approved algorithms **include ML-DSA KeyGen / SigGen /
+    SigVer** (and ML-KEM EncapDecap/KeyGen), all under CAVP cert **A8028**. The
+    validated module is **v1.26.0**, selectable at build with
+    `GOFIPS140=v1.26.0` (which also enables FIPS 140-3 mode), available from Go
+    1.26.12 / 1.27.5 / 1.28. This is the backend behind chainpq's `crypto/mldsa`.
+  - **(ii) System-level audit — NOT met.** chainpq itself has had **no
+    independent audit** and is not itself a validated module. CMVP validation
+    covers the module "when operated in approved mode," with no assurance for
+    externally-loaded keys — it validates the **primitive**, not chainpq's
+    derivation (`experimental/pqhdv010`), wallet lifecycle, or secret handling.
+- **Honest realism on CMVP for an open-source Go library:** chainpq does **not**
+  need, and realistically cannot by itself obtain, its own CMVP certificate — a
+  module validation requires a NVLAP-accredited testing lab (CAVP algorithm
+  testing + CMVP module testing), a Security Policy, an entropy-source (ESV)
+  assessment, a named vendor/boundary, lab fees typically in the tens of
+  thousands of USD, and a multi-quarter-to-year queue. What actually matters for
+  chainpq is that it can **inherit** the Geomys module's validation by building
+  under `GOFIPS140=v1.26.0`, so the ML-DSA/SHA/HMAC/PBKDF primitives run in an
+  approved module. That removes the "no FIPS-validated primitive exists"
+  obstacle; it does **not** FIPS-validate chainpq's own code, and it does **not**
+  substitute for the independent audit.
+- **What chainpq does now (realistic, before any gate clears):**
+  1. Correct the overbroad "not FIPS-certified" framing. README/ROADMAP/SECURITY
+     currently imply the whole stack is un-validated; the **primitive is now
+     CMVP-validated (cert #5581)** even though chainpq's surrounding system is
+     not. Recommend a precise sentence: "chainpq's ML-DSA primitive runs in the
+     CMVP-validated Go Cryptographic Module (FIPS 140-3 cert #5581) when built
+     with `GOFIPS140=v1.26.0`; chainpq's own derivation and wallet code are
+     neither FIPS-validated nor independently audited." This keeps the existing
+     true caveat (`README.md:104–107`, `docs/ROADMAP.md:104–106`, "using a
+     standard-library primitive does not make the surrounding system validated")
+     while fixing the stale "no certification anywhere" impression.
+     **[pointer to code-auditor]**: verify chainpq actually builds and passes
+     under `GOFIPS140=v1.26.0` / FIPS mode (and that `ErrMLDSAUnavailable`
+     behaves as documented in `README.md:24`) before any doc claims inheritance.
+  2. Document a FIPS-mode build recipe in `docs/COMPATIBILITY.md`.
+- **What lifts the limit:** only (ii) — an **independent third-party audit** —
+  combined with [SPEC-L1a] (PQHD v1.0) and dropping EXPERIMENTAL. CMVP of the
+  primitive is necessary context but **not sufficient**.
+- **Type:** fix (doc precision, available now) + tracking (audit, blocked)
+- **Blocking/depends-on:** (i) done upstream; (ii) requires commissioning an
+  audit — out of spec-tracker scope, gated behind PQHD v1.0 per the roadmap.
+- **Confidence:** verified (CMVP cert #5581 details and ML-DSA scope read off the
+  NIST certificate page and `go.dev/doc/security/fips140`); the audit gate is a
+  policy fact from the repo, not a spec claim.
+- **Realistic lift or permanent?** Gate (b) is **realistic but expensive and
+  sequenced**: the primitive-validation obstacle has genuinely cleared this
+  month; the system audit is a funding/scheduling decision the maintainer
+  controls, but it must wait on PQHD v1.0. The limit as a whole cannot lift until
+  Limit 1(a) also clears.
+- **Sources:** [https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5581
+  (fetched 2026-12-07)], [https://go.dev/doc/security/fips140 (fetched
+  2026-12-07)], [docs/ROADMAP.md:97–106], [README.md:104–107],
+  [docs/SECURITY.md:1–7]
 
 ---
 
-### [SPEC-2] Cosmos SDK PR #26872 adopts chainpq's EXACT PQHD path as the default — still OPEN/BLOCKED
+## Limit 2 — "No native blockchain interop"
+
+Per-chain: is there real upstream movement toward a chain **natively** accepting
+ML-DSA keys that would let chainpq lift the "nothing on-chain" claim for that
+chain? Ordered by closeness.
+
+### [SPEC-L2-cosmos] Cosmos SDK PR #26872 — closest to lifting part of Limit 2
 - **Area:** Cosmos/BIP-85
-- **Signal:** cosmos-sdk PR #26872, "feat(crypto/hd)!: derive ML-DSA-65 account
-  keys with PQHD (BIP85) by default," is **still open and blocked** (re-fetched
-  2026-12-06): GitHub shows "requested changes must be addressed before merge."
-  Two change-requests block: dianab-cl (Nov 13) and aljo242 (Nov 17 —
-  overwrite-safety plus `go mod tidy` / merge-main / changelog Bug-Fixes entry);
-  a Nov 13 Codex review found no major issues. The author replied Nov 17 that
-  aljo242's items were addressed, and on Dec 3 asked for re-review at head
-  `7ba669f103` (noting GitHub still shows the earlier requests as blocking); the
-  page also shows a `main`-merge head `ba116c11d9caaa96a536bd96b835938f1ff6fbf7`.
-  No milestone / target release named. It makes the PQHD BIP-85 scheme the
-  **default** derivation for CLI-created ML-DSA-65 keys on
-  `m/83696968'/505153'/coin_type'/201'/account'/index'` (all hardened) —
-  **byte-identical to chainpq's path and scheme index 201** — deriving the seed
-  from BIP-85 entropy expanded with SHAKE256 and requiring a checksum-valid
-  24-word English BIP-39 mnemonic. Opt-out is `--legacy-bip44` (prints a
-  warning); the unreleased `--bip85` flag is removed; `--ledger` with
-  `ml_dsa_65` is now rejected; a new `hd.AccountKeyDerivations` lists the
-  derivations a wallet should try on restore. Breaking CLI change, marked
-  experimental.
-- **Candidate for chainpq:** This is the convergence chainpq's roadmap bets on.
-  (a) Track #26872 to merge and to the SDK release that carries it; (b) once
-  merged and tagged, add a **mnemonic-level derivation-parity** test that derives
-  from a shared 24-word mnemonic in BOTH chainpq and the new SDK default and
-  asserts identical `xi` / public key — promoting the currently-true-for-v0.55.x
-  "derivation parity = NO" to a real parity test against the PQHD-default SDK;
-  (c) keep the existing raw-bytes signature/format adapter for pre-#26872
-  (`--legacy-bip44`) SDKs.
-- **Type:** feature (interop test) + tracking
-- **Blocking/depends-on:** blocked until #26872 merges and ships in a tagged
-  cosmos-sdk release; the "derivation parity = NO" claim in
-  `docs/COMPATIBILITY.md` is pinned to v0.55.x's *old* default and must not
-  change until a PQHD-default SDK is actually testable.
-- **Confidence:** verified (path + default change + open/blocked state + review
-  history re-read from the live PR 2026-12-06); likely (final merged form and
-  target release, since the PR is open and breaking).
-- **Sources:** [github.com/cosmos/cosmos-sdk/pull/26872 (fetched 2026-12-06)],
-  [docs/COMPATIBILITY.md L93-99]
-- **Pointer to code-auditor:** chainpq's BIP-85 step and the SDK's must agree
-  byte-for-byte (key string `"bip-entropy-from-k"`, SHAKE256 `L=32`). If the
-  auditor flags any detail of `experimental/pqhdv010`'s BIP-85/entropy path,
-  cross-check it against #26872's helpers before claiming parity.
+- **External milestone:** #26872 ("feat(crypto/hd)!: derive ML-DSA-65 account
+  keys with PQHD (BIP85) by default") **merges** and ships in a **tagged
+  cosmos-sdk release**, and a live Cosmos chain activates ML-DSA-65 accounts.
+- **Current status (verified 2026-12-07):** **Still open and blocked.** GitHub
+  shows "Requested changes must be addressed to merge this pull request." Two
+  change-requests remain blocking: **dianab-cl** (Nov 13) and **aljo242**
+  (Nov 14/17). On **Dec 3** zmanian noted the inline threads are resolved but the
+  earlier change-requests still show as blocking, and asked both reviewers to
+  re-review head `7ba669f103` (reports signed-commit / `go mod tidy` / lint /
+  build / test all green). **No milestone and no target release version**; it is
+  on the "Interchain Public Works" project board and described as experimental,
+  pre-v1. The derivation path is
+  `m/83696968'/505153'/coin_type'/201'/account'/index'`, all hardened, scheme
+  index **201** — **byte-identical to chainpq's PQHD path and ML-DSA-65 index**.
+  As of the pinned matrix, only v0.55.1/v0.55.2 expose `crypto/keys/mldsa65` and
+  neither carries #26872's by-default PQHD derivation, so chainpq's
+  mnemonic-level derivation still diverges from the SDK default
+  (`docs/COMPATIBILITY.md:88–91`, `127–133`).
+- **What chainpq does once it lands:** (a) re-pin an adapter module to the
+  tagged SDK release that carries #26872; (b) add a **mnemonic-level
+  derivation-parity** test that derives from one shared 24-word mnemonic in BOTH
+  chainpq and the new SDK default and asserts identical `xi` / public key /
+  address — promoting the currently-true "derivation parity = NO"
+  (`docs/COMPATIBILITY.md:127–133`) to a real parity claim; (c) keep the existing
+  raw-bytes signature/format adapter for pre-#26872 (`--legacy-bip44`) SDKs. Even
+  then, this lifts only the **Cosmos derivation-parity** half — not "on-chain
+  activation," which needs a live chain enabling ML-DSA-65 accounts.
+- **Type:** feature (interop/parity test) + tracking
+- **Blocking/depends-on:** blocked until #26872 merges **and** ships in a tagged
+  release. The "derivation parity = NO" line in `docs/COMPATIBILITY.md` is pinned
+  to v0.55.2's **old** default and must not change until a PQHD-default SDK is
+  actually testable.
+- **Confidence:** verified (open/blocked state, review history, path + default +
+  scheme 201 all re-read from the live PR today); likely (final merged form and
+  target release — PR is breaking and may change).
+- **Realistic lift or permanent?** **Realistic and the single most likely lift**
+  of any Limit-2 clause — the PR literally adopts chainpq's exact path/scheme and
+  is in active review — but partial (derivation parity, not on-chain activation)
+  and blocked on an upstream merge + release with no ETA.
+- **Sources:** [github.com/cosmos/cosmos-sdk/pull/26872 (fetched 2026-12-07)],
+  [docs/COMPATIBILITY.md:88–99, 127–133], [docs/ROADMAP.md:63–72]
+- **Pointer to code-auditor:** chainpq's BIP-85 step must agree byte-for-byte
+  with the SDK's (key string `"bip-entropy-from-k"`, SHAKE256 `L=32`). If the
+  auditor flags anything in `experimental/pqhdv010`'s BIP-85/entropy path,
+  cross-check against #26872 before any parity claim.
 
----
-
-### [SPEC-3] ML-DSA-44 (200) and ML-DSA-87 (202) schemes — RESOLVED (merged)
-- **Area:** PQHD / FIPS
-- **Signal:** The registry marks indices 200/201/202 (ML-DSA-44/65/87) all
-  "active" at the pinned commit; stdlib `crypto/mldsa` exposes all three param
-  sets on the same 32-byte-seed API.
-- **Candidate for chainpq:** **Done.** chainpq now derives/signs/verifies all
-  three ML-DSA parameter sets behind the `signature` wrapper and the `Scheme`
-  registry (`derivation.MLDSA44`/`MLDSA65`/`MLDSA87`), each gated on its pinned
-  vectors (CHANGELOG [Unreleased]; ROADMAP "Additional schemes"; DERIVATION.md
-  §families table). Registry-pin regression now table-driven over 200/201/202.
-  No new candidate — do not re-propose. Residual (test-coverage, for the
-  code-auditor): vectors expose `public_key_sha256` only (no signature vectors),
-  so sign/verify stays round-trip-tested, not vector-compared — same gap for all
-  three schemes.
-- **Type:** fix — **RESOLVED**
-- **Blocking/depends-on:** none.
-- **Confidence:** verified
-- **Sources:** [CHANGELOG.md L177-183], [docs/ROADMAP.md L73-79],
-  [docs/DERIVATION.md L103-113], [pkg.go.dev/crypto/mldsa]
-
----
-
-### [SPEC-4] Docs "reserved" vs registry "active" wording — RESOLVED (merged)
-- **Area:** PQHD
-- **Signal:** A prior pass flagged DERIVATION.md/ROADMAP.md calling 200/202
-  "reserved" while the registry marks them "active."
-- **Candidate for chainpq:** **Done.** DERIVATION.md now reads that the PQHD
-  registry marks three ML-DSA indices **active** — 200/201/202 — all derivable in
-  this build; ROADMAP "Additional schemes" says the same. No remaining
-  doc-accuracy action. Do not re-propose.
-- **Type:** fix — **RESOLVED**
-- **Blocking/depends-on:** none.
-- **Confidence:** verified
-- **Sources:** [docs/DERIVATION.md L109-113], [docs/ROADMAP.md L73-79]
-
----
-
-### [SPEC-5] SLH-DSA (300–311) is active in the registry but absent from Go stdlib
-- **Area:** PQHD / FIPS
-- **Signal:** The pinned registry lists twelve SLH-DSA parameter sets (300–311,
-  SHA2 + SHAKE families) all "active" (FIPS 205, final Aug 2024). Re-checked
-  2026-12-06: Go's standard library still has **no** SLH-DSA package and **no
-  accepted `crypto/slhdsa` proposal** (pkg.go.dev surfaces only `crypto/mldsa`,
-  published go1.27.0 on 2026-08-19, and third-party SLH-DSA impls such as
-  `cloudflare/circl`). chainpq's stated principle is stdlib-only, never
-  hand-rolled crypto. (Adjacent, informational: NIST SP 800-230 IPD, Apr 2026,
-  proposes *additional* SLH-DSA parameter sets; comment period closed Jun 12
-  2026; it does not change the FIPS 205 base or the stdlib gap.)
-- **Candidate for chainpq:** Keep SLH-DSA on the roadmap as a *candidate* with
-  the hard blocker recorded: adding it today needs a non-stdlib primitive,
-  conflicting with the stdlib-only rule. Action is a tracking item — watch for a
-  Go stdlib `crypto/slhdsa` proposal — not an implementation task. ROADMAP
-  already states this blocker; no new action. (Note the cross-link: SLH-DSA is
-  exactly what Aptos (SPEC-17) and Sui's vault track (SPEC-15) adopt, so a future
-  stdlib SLH-DSA would unblock both those adapters too.)
-- **Type:** tracking (feature blocked)
-- **Blocking/depends-on:** blocked on a Go stdlib SLH-DSA package (still none).
-- **Confidence:** verified (registry active; stdlib absence re-confirmed)
-- **Sources:** [pkg.go.dev search — crypto/mldsa present, no crypto/slhdsa],
-  [csrc.nist.gov/news — SP 800-230 IPD], [NIST FIPS 205]
-
----
-
-### [SPEC-6] ML-KEM (100–102) is active and in Go stdlib (`crypto/mlkem`) — out of scope by design
-- **Area:** FIPS
-- **Signal:** The pinned registry lists ML-KEM-512/768/1024 (100–102) "active."
-  Go stdlib ships `crypto/mlkem` (present in go1.27.4). KEM is feasible on the
-  toolchain chainpq already requires.
-- **Candidate for chainpq:** No MVP action — chainpq is a **signature** library
-  and KEM is explicitly out of scope. Record only that the *feasibility* blocker
-  is gone (stdlib KEM exists): any future key-establishment need would be a
-  separate capability behind its own API, never a change to the signing path.
-  Parked tracking note. ROADMAP already frames this correctly.
-- **Type:** tracking
-- **Blocking/depends-on:** out of scope by design.
-- **Confidence:** verified
-- **Sources:** [pkg.go.dev/crypto/mlkem], [docs/ROADMAP.md L80-82]
-
----
-
-### [SPEC-7] EIP-8051 on-chain ML-DSA precompile — still Draft, still ML-DSA-44-only
+### [SPEC-L2-eth] Ethereum EIP-8051 (precompile) + EIP-8164 (EIP-7702 native key) — both Draft
 - **Area:** Ethereum/ERC
-- **Signal:** EIP-8051 "Precompile for ML-DSA signature verification" is still
-  **Draft** (re-fetched 2026-12-06; Standards Track / Core; created 2025-10-15;
-  page lists no status history beyond Draft). Scope is **NIST security level II
-  (128-bit) = ML-DSA-44 only** (fixed params n=256, q=8380417, k=4, l=4, η=2,
-  τ=39, d=13; ML-DSA-65/87 out of scope). It takes an **expanded 20,512-byte**
-  public key — full `A_hat` (16,384 B) + `tr` (32 B) + `t1` in NTT domain
-  (4,096 B) — **not** chainpq's 1312-byte FIPS 204 encoded ML-DSA-44 key; the
-  message input is a **32-byte** value hashed with `tr` into μ, with **no FIPS
-  204 message framing and no context input**, whereas chainpq signs FIPS-framed
-  arbitrary-length messages.
-- **Candidate for chainpq:** **Doc caveat already present** —
-  `docs/COMPATIBILITY.md` spells out EIP-8051's Draft/ML-DSA-44-only status and
-  the key-encoding/message-framing mismatch (even for chainpq's scheme-200 key).
-  Remaining action is **tracking only**: watch EIP-8051 toward Review/Last Call
-  and a live precompile. Memory NEXT-1 holds: don't re-point the ETH adapter at
-  ML-DSA-44 until an EIP reaches Review/Last Call with a stable key encoding.
-- **Type:** tracking (doc caveat RESOLVED)
-- **Blocking/depends-on:** EIP-8051 is Draft and unshipped; any on-chain claim
-  stays prohibited until a precompile is live on mainnet.
-- **Confidence:** verified (status/scope/key-encoding re-confirmed on the live
-  page); gas/fork-timing figures remain draft/rough.
-- **Sources:** [eips.ethereum.org/EIPS/eip-8051 (fetched 2026-12-06)],
-  [docs/COMPATIBILITY.md L65, L250-265]
-
----
-
-### [SPEC-8] EIP-8164 — ML-DSA-44 native key delegation via EIP-7702
-- **Area:** Ethereum/ERC
-- **Signal:** EIP-8164 "Native Key Delegation for EOAs" is **Draft** (Standards
-  Track / Core; created 2026-02-17). It adds a `0xef0101` delegation designator
-  on top of EIP-7702's `0xef0100`, embedding an **ML-DSA-44** public key
-  (1312-byte key / 2420-byte signature; NIST security category 2) directly in the account's
-  code — no contract, no code execution. Conversion is one-way. One of several
-  active AA / EOA-migration efforts around **ML-DSA-44**. *(Status re-confirmed
-  Draft in the prior same-day pass; not independently re-fetched this pass — no
-  signal it moved.)*
-- **Candidate for chainpq:** Tracking only. Confirms the AA direction chainpq's
-  Ethereum prototype gestures at is moving — but around **ML-DSA-44**,
-  reinforcing SPEC-7 and SPEC-17's scheme-split theme. Keep the adapter's
-  "prototype, not a ratified ERC" framing.
+- **External milestone:** a ratified, deployed on-chain ML-DSA verification path
+  on an Ethereum network — either EIP-8051's precompile or EIP-8164's native-key
+  delegation reaching Final and shipping on mainnet.
+- **Current status (verified 2026-12-07):** both **Draft [Standards Track:
+  Core]**, nothing live.
+  - **EIP-8051** "Precompile for ML-DSA signature verification" — Draft, created
+    2025-10-15. Scope is **NIST level II = ML-DSA-44 only** ("128 bits of
+    security," "the ML-DSA-44 parameter set in FIPS-204"); levels III/IV
+    (ML-DSA-65/87) are out of scope. As drafted it takes an **expanded** public
+    key (not chainpq's FIPS 204 encoded key) and a fixed-size message **without**
+    FIPS 204 framing and with no context input (`docs/COMPATIBILITY.md:244–265`).
+  - **EIP-8164** "Native Key Delegation for EOAs" — Draft, builds on **EIP-7702**
+    (`0xef0100`), adds designator **`0xef0101`** embedding an **ML-DSA-44**
+    public key (1312-byte key / 2420-byte sig, NIST Level 1) directly in account
+    code with no contract execution. Conversion is **one-way**: once `0xef0101`,
+    ECDSA txs and EIP-7702 authorizations are permanently rejected and it cannot
+    revert; native-key accounts cannot also use code delegation.
+- **What chainpq does once it lands:** nothing until an EIP reaches
+  **Review/Last Call** with a stable key encoding (the existing
+  `docs/ROADMAP.md:85–93` decision, and MEMORY "eth-adapter-tracking-only"). Then
+  the `adapters/ethereum` prototype could re-point at **ML-DSA-44 (scheme 200)**
+  with a key-encoding/message-framing conversion layer. ML-DSA-65 (chainpq's
+  default) is out of scope for both EIPs, so any Ethereum-native path forces a
+  parameter-set change, not just an adapter tweak.
 - **Type:** tracking
-- **Blocking/depends-on:** draft; nothing to implement.
-- **Confidence:** likely (Draft status carried from prior same-day fetch, not
-  re-fetched this pass).
-- **Sources:** [eips.ethereum.org/EIPS/eip-8164 (fetched prior pass 2026-12-06)],
-  [docs/COMPATIBILITY.md L261-265]
+- **Blocking/depends-on:** both Draft and unshipped; any on-chain claim stays
+  prohibited until a verification path is live on mainnet.
+- **Confidence:** verified (both statuses, param sets, and the one-way `0xef0101`
+  mechanism re-read from the live EIP pages today).
+- **Realistic lift or permanent?** **Realistic eventually, but ML-DSA-44-gated
+  and years-off** — Draft Core EIPs face a long road; even success lifts the
+  limit only for an ML-DSA-44 adapter, not chainpq's ML-DSA-65 default.
+- **Sources:** [eips.ethereum.org/EIPS/eip-8051 (fetched 2026-12-07)],
+  [eips.ethereum.org/EIPS/eip-8164 (fetched 2026-12-07)],
+  [docs/COMPATIBILITY.md:244–265], [docs/ROADMAP.md:85–93],
+  [memory/eth-adapter-tracking-only]
 
----
-
-### [SPEC-9] ERC-8499 confirmed distinct (SLH-DSA/HKDF); ERC-8517 is its validator-key sibling
-- **Area:** Ethereum/ERC
-- **Signal:** ERC-8499 "Hash-Based Key Derivation from BIP-39" derives **SLH-DSA**
-  (FIPS 205) account-key seeds via **HKDF-SHA512** from the BIP-39 seed,
-  "never passes through BIP-32 or any elliptic-curve operation" — confirming
-  chainpq's docs that PQHD (ML-DSA, BIP-85 over hardened BIP-32) and ERC-8499 are
-  separate and non-interoperable. The page names **ERC-8517** as the companion
-  for validator consensus keys. *(Carried from the prior pass; not re-fetched —
-  no signal it moved. No lifecycle status field exposed on the page.)*
-- **Candidate for chainpq:** No change to the PQHD≠ERC-8499 section (accurate,
-  DERIVATION.md L115-127). The ERC-8517 validator-key pointer is already present
-  in DERIVATION.md and COMPATIBILITY.md. Pure tracking/doc; nothing to add.
-- **Type:** tracking
-- **Blocking/depends-on:** none; informational.
-- **Confidence:** likely (scope/derivation confirmed in the prior same-day pass;
-  lifecycle status unknown — no field exposed).
-- **Sources:** [ercs.ethereum.org/ERCS/erc-8499], [docs/DERIVATION.md L115-127],
-  [docs/COMPATIBILITY.md L273-278]
-
----
-
-### [SPEC-10] FN-DSA (400/401) reserved pending FIPS 206 — future-only
-- **Area:** PQHD / FIPS
-- **Signal:** The pinned registry lists FN-DSA-512/1024 (400/401) status
-  **"reserved"** (output_bytes/inputs "not yet defined"). Re-checked 2026-12-06:
-  **FIPS 206 is still a draft** — NIST submitted the FN-DSA (FALCON) draft for
-  approval Aug 2025; no primary NIST page this pass confirms an Initial Public
-  Draft was actually published; vendor explainers extrapolate a final in late
-  2026 / early 2027. No Go stdlib FN-DSA primitive. (Cross-link: Falcon/FN-DSA is
-  the scheme Polkadot's hybrid accounts and some Solana recovery paths name —
-  SPEC-17.)
-- **Candidate for chainpq:** None now. Record FN-DSA as genuinely *reserved* (not
-  derivable), distinct from the active ML-DSA siblings. Revisit only after FIPS
-  206 finalizes, the registry defines params, and a Go primitive exists.
-- **Type:** tracking
-- **Blocking/depends-on:** blocked on FIPS 206 finalization + registry param
-  definition + a Go primitive (none yet).
-- **Confidence:** verified (registry reserved; FIPS 206 still draft); publication
-  date itself unconfirmed by a primary NIST page.
-- **Sources:** [csrc.nist.gov FIPS 206 project / pqc-forum],
-  [PQHD registry/registry.json @ c98c938]
-
----
-
-### [SPEC-11] `crypto/mldsa` availability wording — stdlib since Go 1.26 — RESOLVED (both docs)
-- **Area:** FIPS
-- **Signal:** pkg.go.dev states `crypto/mldsa` is available from v1.26.0. A prior
-  pass flagged README and COMPATIBILITY attributing it to "Go 1.27."
-- **Candidate for chainpq:** **Done — resolved.** Both docs now match:
-  COMPATIBILITY.md L18 and README.md L23 read "`crypto/mldsa` … in the stdlib
-  since Go 1.26; chainpq's 1.27+ floor is a conservative minimum." No remaining
-  action. Do not re-propose.
-- **Type:** fix — **RESOLVED**
-- **Blocking/depends-on:** none.
-- **Confidence:** verified
-- **Sources:** [pkg.go.dev/crypto/mldsa], [README.md L23],
-  [docs/COMPATIBILITY.md L18]
-
----
-
-## Per-chain PQ-signature standardization (adapter reality check — NEW this pass)
-
-The adapters recently added to this branch (Bitcoin, Solana, Substrate, NEAR,
-Aptos, Sui, plus Cosmos) each claim in `docs/COMPATIBILITY.md` to be Go-only
-prototypes because "no native on-chain ML-DSA verification exists" on the target
-chain. This block tests that claim chain-by-chain against upstream. **Headline:
-the claim is accurate for Bitcoin, Solana, Substrate/Polkadot, and Aptos, but is
-starting to drift for Sui and NEAR, and is on a convergence path for Cosmos.** A
-cross-cutting theme (SPEC-17): chains split by *which* PQ scheme they adopt, and
-only Cosmos and Sui land on chainpq's ML-DSA-65.
-
----
-
-### [SPEC-12] Bitcoin BIP-360 (P2MR) — real soft-fork proposal, but NOT an ML-DSA verifier
+### [SPEC-L2-btc] Bitcoin BIP-360 / BIP-361 — PQ outputs proposed, but no ML-DSA verification
 - **Area:** other (Bitcoin)
-- **Signal:** BIP-360 "Pay-to-Merkle-Root (P2MR)" (formerly P2QRH) is a **Draft**
-  BIP (Type: Specification) proposing a new SegWit-v2 output type (`bc1z…`) via
-  soft fork, resistant to *long-exposure* quantum attacks. It **explicitly does
-  not add post-quantum signature verification**: the text states "this proposal
-  does not include the introduction of post-quantum signature schemes," names
-  "Quantum-resistant signature algorithms (e.g. ML-DSA or SLH-DSA)" only as
-  future work "added via opcodes or leaf version," and notes P2MR alone does not
-  protect against short-exposure attacks. Not activated, not in a Core release,
-  no miner signalling.
-- **Candidate for chainpq:** **Confirms and sharpens** the Bitcoin adapter's
-  "purely illustrative / no ML-DSA opcode / would need a soft fork" caveat —
-  BIP-360 is exactly the real-world soft-fork vehicle the adapter alludes to, and
-  it still would not verify ML-DSA without a *further* companion proposal.
-  Candidate fix: cite BIP-360 by name in `docs/COMPATIBILITY.md`'s Bitcoin
-  section as the concrete direction of travel (replacing the purely hypothetical
-  `OP_CHECKMLDSA` framing with "a future scheme BIP layered on BIP-360's P2MR"),
-  while keeping "cannot be spent on any network today."
-- **Type:** tracking + doc-refinement (fix)
-- **Blocking/depends-on:** none to implement; BIP-360 is Draft and a PQ-signature
-  companion BIP does not yet exist.
-- **Confidence:** verified (BIP-360 text and Draft status read from the BIP repo
-  2026-12-06).
-- **Sources:** [github.com/bitcoin/bips bip-0360.mediawiki (fetched 2026-12-06)],
-  [docs/COMPATIBILITY.md Bitcoin section L726-945]
-- **Pointer to code-auditor:** no code change implied — the adapter's digest is
-  acknowledged as a non-sighash prototype; this is a docs pointer only.
-
----
-
-### [SPEC-13] Solana — Winternitz-vault (opt-in, hash-based) only; no native ML-DSA
-- **Area:** other (Solana)
-- **Signal:** Solana's base protocol still authenticates with ed25519 and has
-  **no native ML-DSA**. What exists today is the **Winternitz Vault**, an opt-in
-  on-chain program (hash-based, ~176-bit PQ, fits the 1232-byte tx limit, needs a
-  fresh address per spend) — not a network primitive. ML-DSA/Falcon/SLH-DSA are
-  discussed as *recovery-key* candidates; one (unverified) blog reports a Solana
-  Foundation target of Mar 31 2027 for PQ recovery keys using Falcon-512 /
-  **ML-DSA-44** / SLH-DSA-128s. ML-DSA-65 (chainpq's scheme) is specifically too
-  large for Solana's tx cap and is not on the native path.
-- **Candidate for chainpq:** **Confirms** the Solana adapter caveat ("no ML-DSA
-  syscall/precompile; 5261-byte artifacts exceed the 1232-byte tx limit; must be
-  staged into accounts"). No code change. Optional doc note: where Solana PQ work
-  does land it is ML-DSA-**44**/Falcon/hash-based recovery keys, not the native
-  ML-DSA-65 the adapter emits.
+- **External milestone:** a Bitcoin consensus change that can **verify ML-DSA**
+  (the hypothetical `OP_CHECKMLDSA` soft fork the Bitcoin adapter section posits,
+  `docs/COMPATIBILITY.md:908–917`).
+- **Current status (verified 2026-12-07, secondary sources):** **BIP-360**
+  ("QuBit", Pay-to-Merkle-Root / SegWit v2, commits to post-quantum keys) was
+  merged into the bitcoin/bips repo (~Feb 2026) but is still **Draft** and "far
+  from activation"; **BIP-360 does not itself add an ML-DSA signature-
+  verification opcode** — a second BIP would be needed. **BIP-361** ("Post
+  Quantum Migration and Legacy Signature Sunset") is also Draft (assigned
+  2026-02-11); there is no consensus on approach (a StarkWare researcher proposed
+  a no-soft-fork path). A BIP-360 co-author estimated ~**7 years** for full
+  rollout.
+- **What chainpq does:** nothing — the Bitcoin adapter's "purely illustrative /
+  cannot be spent" framing (`README.md:119–123`, `docs/COMPATIBILITY.md:726–732,
+  908–920`) stays exactly as written. The PQ movement is real but does not reach
+  ML-DSA verification.
 - **Type:** tracking
-- **Blocking/depends-on:** none; nothing native to integrate.
-- **Confidence:** verified for "no native ML-DSA + Winternitz-vault opt-in";
-  speculative for the Mar-2027 Foundation target (single unverified blog).
-- **Sources:** [blueshift.gg/research/quantum-proofing-solana],
-  [helius.dev/blog/solana-post-quantum-cryptography], [sanctum.so 2026 guide],
-  [docs/COMPATIBILITY.md Solana section]
+- **Blocking/depends-on:** no ML-DSA verification path exists or is proposed as
+  activatable; soft fork + multi-year horizon.
+- **Confidence:** likely (BIP-360/361 are draft and merged per multiple reports;
+  **not** re-read from the primary BIP text this pass — naming/address-prefix
+  details conflicted across sources, so treat specifics as unverified). The core
+  conclusion (no ML-DSA verification on Bitcoin today) is verified by the absence
+  of any such opcode.
+- **Realistic lift or permanent?** **Effectively permanent on any near horizon** —
+  the Bitcoin limit is the hardest of all; even the active PQ proposals don't
+  deliver ML-DSA verification and estimate ~7 years.
+- **Sources:** [cointelegraph.com/features/bitcoin-s-quantum-upgrade-path-what-bip-360-changes-and-what-it-does-not],
+  [raw.githubusercontent.com/bitcoin/bips/master/bip-0361.mediawiki],
+  [theblock.co/.../2026-04-15-bitcoin-researchers-propose-phased-sunset…],
+  [README.md:119–123], [docs/COMPATIBILITY.md:908–920]
 
----
-
-### [SPEC-14] Substrate/Polkadot — W3F roadmap hash-based-then-Falcon; no native ML-DSA
-- **Area:** other (Polkadot)
-- **Signal:** The Web3 Foundation published a PQ roadmap (Jun 2025) covering
-  accounts, consensus, and JAM; the technical direction adds **hash-based**
-  signatures first, then **hybrid accounts using Falcon (FN-DSA)**. No native
-  ML-DSA is reported, and `MultiSignature` still exposes only
-  sr25519/ed25519/ecdsa. No shipped 2026 milestone found.
-- **Candidate for chainpq:** **Confirms** the Substrate adapter caveat ("no
-  ML-DSA `MultiSignature` variant; needs a runtime/type change"). No code change.
-  Scheme mismatch is even sharper here: Polkadot's PQ direction is hash-based /
-  Falcon, not ML-DSA at all.
+### [SPEC-L2-other] Solana / Substrate-Polkadot / NEAR / Aptos / Sui — no native ML-DSA path
+- **Area:** other (Solana, Substrate/Polkadot, NEAR, Aptos, Sui)
+- **External milestone:** any of these chains adding ML-DSA as a **native** key
+  type or protocol-level verification (not just a Move module / WASM contract /
+  pallet a dApp could deploy).
+- **Current status (verified: repo docs re-read; upstream not exhaustively
+  re-fetched this pass):** no known native-ML-DSA proposal for any of them. Per
+  `docs/COMPATIBILITY.md`: Solana auth is ed25519 with no ML-DSA syscall and a
+  ~1232-byte tx cap the 5261-byte artifacts exceed (L472–489); Substrate
+  `MultiSignature` has only sr25519/ed25519/ecdsa — no ML-DSA variant without a
+  runtime/type change (L368–377); NEAR access keys are ed25519/secp256k1,
+  ML-DSA only inside a WASM contract (L865–875); Aptos and Sui would only verify
+  ML-DSA **inside a Move module**, never in native tx auth (L646–655, L679–689).
+  Each adapter is an explicit Go-only prototype.
+- **What chainpq does:** nothing; keep every adapter's "prototype / not a
+  protocol change / no native key type" caveats as written. These are the
+  correct, honest claims given no upstream movement.
 - **Type:** tracking
-- **Blocking/depends-on:** none; nothing native to integrate.
-- **Confidence:** likely (press + W3F-roadmap summaries; no primary W3F page
-  fetched this pass; "planned not shipped").
-- **Sources:** [web3.foundation PQ roadmap (via press summaries)],
-  [docs/COMPATIBILITY.md Substrate section L288-397]
+- **Blocking/depends-on:** no upstream effort to track; purely speculative for
+  all five.
+- **Confidence:** likely (repo caveats are accurate and reflect the chains'
+  current auth models; I did **not** run a fresh exhaustive web scan for every
+  chain this pass, so a nascent proposal could exist unnoticed — flagged in Open
+  questions).
+- **Realistic lift or permanent?** **Effectively permanent for the foreseeable
+  future** — none of these has a native-ML-DSA proposal; the limit clause for
+  them is accurate and should not change.
+- **Sources:** [docs/COMPATIBILITY.md:472–489, 368–377, 865–875, 646–655,
+  679–689], [README.md:108–123]
 
 ---
 
-### [SPEC-15] Sui adds NATIVE ML-DSA-65 (devnet→testnet→Q1-2027 mainnet) — adapter caveat now DRIFTING
-- **Area:** other (Sui) — **convergence signal**
-- **Signal:** Sui shipped **ML-DSA-65 as a native account signature type** on
-  **devnet-v1.82.0 / protocol version 139 (Oct 12 2026)** and ran its first
-  native ML-DSA-65 devnet transaction (announced by Mysten's Kostas Chalkias,
-  Oct 13 2026). Mysten's own blog (updated 3-Dec-2026) says native ML-DSA-65
-  accounts are **available now on Testnet** (the FAQ still says "progressing
-  toward Testnet"), **Mainnet Q1 2027**; a separate **SLH-DSA-SHA2-128s**
-  track for high-value vaults inside Move. Mysten deliberately chose the
-  **category-3 ML-DSA-65** variant — **the exact scheme chainpq's adapters
-  emit** — over the cheaper ML-DSA-44.
-- **Candidate for chainpq:** **Doc-drift fix + convergence tracking.** chainpq's
-  `docs/COMPATIBILITY.md` Sui section asserts "ML-DSA is **not** a native key
-  type … ML-DSA verification would only be possible **inside a Move module**,
-  never in native tx authentication; **no native on-chain ML-DSA verification
-  exists**." As of Sui devnet protocol 139 that is **becoming false** — ML-DSA-65
-  is a native signature type on devnet and available now on testnet (Sui blog,
-  3-Dec-2026). Candidate: soften the
-  Sui caveat to "no native ML-DSA-65 on **mainnet** yet (devnet protocol 139 /
-  testnet have it; mainnet targeted Q1 2027)," and open a roadmap item to build a
-  **real** Sui adapter path once the mainnet BCS `TransactionData` signing format
-  and ML-DSA-65 flag byte are stable — Sui is, with Cosmos, the second chain
-  where chainpq's ML-DSA-65 keys could become natively verifiable. Honest scope
-  stays: the current adapter's payload is still a prototype, not Sui's real BCS
-  `TransactionData`.
-- **Type:** fix (doc-drift) + feature (future real adapter) + tracking
-- **Blocking/depends-on:** a real adapter is blocked on Sui's ML-DSA-65 signing
-  format stabilizing (testnet/mainnet) and ideally a published SIP; the doc-drift
-  fix can land now.
-- **Confidence:** verified (devnet protocol-139 native ML-DSA-65 + testnet
-  availability per the 3-Dec-2026 Mysten blog update, 2026-12-06); likely
-  (mainnet "Q1 2027" date is a project target, not a guarantee).
-- **Sources:** [sui.io/blog/suis-post-quantum-signature-schemes],
-  [sui.io/blog/making-sui-quantum-ready],
-  [theblock.co 2026-08-06 Sui post-quantum],
-  [crypto.news — Sui targets 2027 mainnet PQ auth], [docs/COMPATIBILITY.md Sui
-  section L503-677]
-- **Pointer to code-auditor:** no bug, but the Sui/NEAR "not a native key type"
-  wording in COMPATIBILITY.md is now factually drifting and should be flagged
-  alongside any other doc-accuracy findings.
+### [SPEC-L3] Limit 3 — "PQHD is not ERC-8499": distinct by design, convergence is NOT a goal
+- **Area:** Ethereum/ERC
+- **External milestone (to lift):** would require ERC-8499 (or PQHD) to change
+  derivation or signature family so the two become interoperable — i.e. a
+  convergence that neither spec proposes.
+- **Current status (verified 2026-12-07):** confirmed **permanently distinct**.
+  ERC-8499 "Hash-Based Key Derivation from BIP-39" derives secrets with
+  **HKDF-SHA512** (salt "HBKD/v1") from the BIP-39 seed and explicitly "never
+  passes through BIP-32 or any elliptic-curve operation"; the only signature
+  scheme it specifies is **SLH-DSA (FIPS 205)**. It mentions **BIP-85 only as a
+  contrast** — noting BIP-85 draws from BIP-32 node keys, "which this ERC avoids"
+  — and proposes **no** interoperability/convergence with BIP-85, ML-DSA, or
+  PQHD. Its companion **ERC-8517** derives validator consensus keys under its own
+  HMAC-SHA512 tree (out of scope). The ERCs page exposes **no lifecycle status
+  field** (Draft/Review/Final not shown). So the two differ in both **derivation**
+  (HKDF vs BIP-85-over-BIP-32) and **signature family** (SLH-DSA vs ML-DSA) —
+  exactly as `docs/DERIVATION.md:115–127` and `docs/COMPATIBILITY.md:273–278`
+  state.
+- **What chainpq does:** **nothing** — this limit is a correct statement of a
+  permanent design fact, not a gap to close. Keep the PQHD≠ERC-8499 table as
+  written; keep the ERC-8517 validator-key pointer. No re-pin, no convergence
+  work.
+- **Type:** tracking (informational; limit is accurate)
+- **Blocking/depends-on:** none; there is no milestone because convergence is not
+  a goal of either spec.
+- **Confidence:** verified (derivation/scheme/BIP-85-contrast re-read from the
+  live ERC today); ERC-8499/8517 lifecycle stage remains unknown (no field
+  exposed on the page).
+- **Realistic lift or permanent?** **Permanent by design.** This limit should not
+  be "lifted" — it is a true, protective distinction. The only honest
+  improvement is to keep it accurate.
+- **Sources:** [ercs.ethereum.org/ERCS/erc-8499 (fetched 2026-12-07)],
+  [docs/DERIVATION.md:115–127], [docs/COMPATIBILITY.md:273–278]
 
 ---
 
-### [SPEC-16] NEAR ships native ML-DSA signing in-protocol — adapter caveat now DRIFTING
-- **Area:** other (NEAR) — **convergence signal**
-- **Signal:** NEAR's own blog ("Quantum-Safe NEAR") states NEAR "began its
-  post-quantum security upgrades in Q2 2026" and that "step one was updating NEAR
-  to support its first quantum-safe signature scheme" — **ML-DSA (Dilithium)
-  signing is in the protocol**, Meteor Wallet is live, and validators can use PQ
-  keys to authorize transactions/staking (block production still on the Edison
-  curve). Falcon (FN-DSA) is "under consideration." Universal Account IDs planned
-  for the autumn-2026 protocol update; PQ consensus targeted end-2027.
-- **Candidate for chainpq:** **Doc-drift fix + tracking.** chainpq's NEAR adapter
-  caveat says "Access keys are ed25519/secp256k1 — ML-DSA is **not** a native key
-  type … ML-DSA verification is possible only **inside a WASM contract**, not
-  natively, and none is deployed." NEAR's blog says native ML-DSA signing shipped
-  in-protocol in Q2 2026, so that caveat is **drifting**. Candidate: re-verify
-  the exact NEAR ML-DSA *parameter set* (the blog says "ML-DSA" but not which
-  level) and, if confirmed, soften the NEAR caveat to acknowledge native ML-DSA
-  access keys exist, while keeping the honest scope (the adapter's digest is not
-  NEAR's real Borsh `Transaction` hash; account ids are opaque).
-- **Type:** fix (doc-drift) + tracking
-- **Blocking/depends-on:** the doc-drift fix can land now; a real adapter path is
-  blocked on confirming NEAR's ML-DSA level + signing-payload format.
-- **Confidence:** verified (NEAR's own blog states native ML-DSA signing shipped
-  Q2 2026); **open question** — the blog does not state the ML-DSA *level*, so
-  whether it matches chainpq's ML-DSA-65 is unconfirmed.
-- **Sources:** [near.org/blog/near-quantum-safe-roadmap (fetched 2026-12-06)],
-  [docs/COMPATIBILITY.md NEAR section L715-896]
-- **Pointer to code-auditor:** see SPEC-15 pointer — same "not a native key type"
-  wording drift.
+### [SPEC-L4] Limit 4 — "ML-DSA, not ML-KEM": feasibility blocker is GONE; it is a scope decision
+- **Area:** FIPS
+- **External milestone (to enable, if ever wanted):** a FIPS 203 ML-KEM
+  primitive in the Go stdlib — so the maintainer could add a KEM capability
+  without hand-rolling crypto.
+- **Current status (verified 2026-12-07):** `crypto/mlkem` **is in the Go
+  standard library** ("Package mlkem implements the quantum-resistant key
+  encapsulation method ML-KEM (formerly known as Kyber), as specified in NIST
+  **FIPS 203**"), present in go1.27.4 with go1.26.0-era methods, and ML-KEM
+  KeyGen/EncapDecap are among the **CMVP-validated** algorithms in the Go
+  Cryptographic Module (cert #5581, see [SPEC-L1b]). So the **feasibility
+  blocker is removed** — a KEM is buildable on the toolchain chainpq already
+  requires, stdlib-only.
+- **What chainpq does:** this limit is **not a spec blocker — it is a scope
+  decision.** chainpq is a **signature** library and ML-KEM (encryption/key
+  establishment) is explicitly out of the MVP (`docs/ROADMAP.md:80–82`,
+  `docs/SECURITY.md:27–31`, `docs/DERIVATION.md:104`). If the maintainer ever
+  wants key-establishment, ML-KEM would be a **separate capability behind its own
+  API**, never a change to the signing path. Recommend only a one-line doc note
+  that the *feasibility* blocker is gone (stdlib + CMVP KEM exist), while keeping
+  the scope decision as-is. No implementation candidate.
+- **Type:** tracking (scope decision; feasibility unblocked)
+- **Blocking/depends-on:** nothing external — purely a product-scope choice.
+- **Confidence:** verified (`crypto/mlkem` stdlib status and FIPS 203 wording,
+  and ML-KEM in cert #5581, re-read today).
+- **Realistic lift or permanent?** **Liftable at will** — not spec-gated at all.
+  Whether to lift it is the maintainer's scope call, not an upstream dependency.
+  Recommend keeping it (signatures-only focus) unless a concrete KEM need arises.
+- **Sources:** [pkg.go.dev/crypto/mlkem (fetched 2026-12-07)],
+  [csrc.nist.gov/.../certificate/5581], [docs/ROADMAP.md:80–82],
+  [docs/SECURITY.md:27–31], [docs/DERIVATION.md:104]
 
 ---
 
-### [SPEC-17] Aptos (AIP-137 SLH-DSA) + the cross-cutting scheme-split — adapters emit ML-DSA-65, most chains don't
-- **Area:** other (Aptos) + cross-cutting framing
-- **Signal:** Aptos **AIP-137** proposes **SLH-DSA-SHA2-128s** (hash-based, NOT
-  ML-DSA) account authentication with key rotation that preserves addresses;
-  sources disagree on whether it is "Accepted" or merely "proposed." So Aptos's
-  PQ direction is **SLH-DSA**, which chainpq does not implement (SPEC-5) and whose
-  adapter (ML-DSA-65) would not align. Cross-cutting, the chains split by scheme:
-  - **ML-DSA-65** (chainpq's scheme): **Cosmos** (#26872, SPEC-2) and **Sui**
-    (native devnet, SPEC-15) — the only convergent targets.
-  - **ML-DSA-44:** Ethereum (EIP-8051/8164, SPEC-7/8), Solana recovery keys
-    (SPEC-13).
-  - **Hash-based / SLH-DSA / Falcon:** Aptos (AIP-137), Polkadot (SPEC-14), Sui's
-    vault track, Bitcoin's candidate set (SPEC-12), NEAR's Falcon "under
-    consideration" (SPEC-16).
-- **Candidate for chainpq:** **Roadmap-framing input (no code change).** The
-  synthesizer should frame the adapter suite honestly: all adapters emit
-  **ML-DSA-65**, but only **Cosmos and Sui** are on a scheme-converging path; the
-  rest target ML-DSA-44 or hash-based schemes — **NEAR excepted**: its native
-  ML-DSA parameter set is unconfirmed and could still be ML-DSA-65 (see open
-  question), so it must not be filed as mismatched — so those adapters remain
-  *illustrative* even as real PQ work ships upstream. Recommend ROADMAP add a
-  short "per-chain PQ scheme alignment" note so the prototypes aren't mistaken for
-  convergence bets. Aptos specifically: if chainpq ever wants a non-illustrative
-  Aptos path it needs SLH-DSA (blocked on stdlib, SPEC-5), not ML-DSA.
-- **Type:** tracking + doc (roadmap framing)
-- **Blocking/depends-on:** none to write; Aptos/SLH-DSA adapter blocked on stdlib
-  SLH-DSA.
-- **Confidence:** verified (AIP-137 = SLH-DSA; the scheme-split is assembled from
-  the per-chain sources above); likely (AIP-137 exact lifecycle status disputed).
-- **Sources:** [AIP-137 (aptos-foundation AIPs)],
-  [financefeeds.com — Solana/Sui/NEAR/Zcash PQ], [tokenpost.com — PQ targets
-  across 2027], [docs/ROADMAP.md L32-44 adapters], [docs/COMPATIBILITY.md Aptos
-  section L515-713]
+### [SPEC-L5] Limit 5 — "Best-effort secret wiping": real upstream movement in `runtime/secret`
+- **Area:** other (Go runtime)
+- **External milestone (to improve the guarantee):** a Go runtime facility that
+  can actually zero secret memory the GC would otherwise leave behind — so
+  chainpq's wiping could become more than best-effort.
+- **Current status (verified 2026-12-07):** there is **concrete, experimental
+  upstream movement**. Go now ships an **experimental `runtime/secret`
+  package** — "helper functions for zeroing out memory that is otherwise
+  invisible to a user program," "to support forward secrecy." It is built only
+  with `GOEXPERIMENT=runtimesecret` (build constraint `goexperiment.runtimesecret`),
+  is **experimental and explicitly outside the Go 1 compatibility promise**, and
+  is associated with a `secret.Do`-style scope that wipes temporary material when
+  a function returns (per secondary summaries; the published `doc.go` describes
+  the package purpose but does not itself spell out `secret.Do`'s guarantee).
+  Go's long-standing position still holds: nothing in Go can *guarantee* full
+  erasure — the compiler may keep copies in registers, and the GC may relocate
+  values — which is exactly chainpq's documented caveat
+  (`docs/SECURITY.md:62–68`, `README.md:129–131`). Third-party `mlock`-based
+  options exist (`secmem`: OS-locked, swap-excluded pages) but are not stdlib and
+  conflict with chainpq's minimal-dependency rule.
+- **What chainpq does once it stabilizes:** if/when `runtime/secret` (or a
+  successor) graduates from experimental to a stable, Go-1-compatible API,
+  chainpq could route `Destroy` and intermediate-secret wiping
+  (`experimental/pqhdv010` seed/entropy/`xi`, `wallet` retained buffers) through
+  it to upgrade the wording from "best-effort" toward a stronger (still
+  caveated) guarantee. **Today it is tracking-only** — adopting an experimental,
+  non-compatibility-promise, GOEXPERIMENT-gated package in a security-critical
+  library is premature.
+- **Type:** tracking (future hardening; adoption blocked on stabilization)
+- **Blocking/depends-on:** blocked until `runtime/secret` is non-experimental and
+  under the Go 1 compatibility promise; adopting a `mlock` dependency conflicts
+  with the stdlib-only/minimal-dependency rule (`docs/DEPENDENCIES.md`,
+  `docs/SECURITY.md:27–28`).
+- **Confidence:** verified (the package's existence, experimental status, and
+  GOEXPERIMENT gate re-read from `tip.golang.org/src/runtime/secret/doc.go`
+  today); likely (the `secret.Do` wipe-on-return semantics, from secondary
+  summaries — the primary `doc.go` did not restate the guarantee, flagged in Open
+  questions).
+- **Realistic lift or permanent?** **Partially liftable, long-term** — the limit
+  can only ever be *softened*, never fully removed (Go cannot guarantee erasure,
+  by its own maintainers' statements). `runtime/secret` is the first credible
+  path to a stronger-than-best-effort claim, but it is experimental and must not
+  be adopted yet.
+- **Sources:** [tip.golang.org/src/runtime/secret/doc.go (fetched 2026-12-07)],
+  [pkg.go.dev/runtime/secret@go1.27.3], [antonz.org/accepted/runtime-secret/],
+  [github.com/golang/go/issues/76795], [docs/SECURITY.md:62–68],
+  [README.md:129–131]
 
 ---
 
-## Open questions
+## Open questions (could not fully verify / honest ambiguity)
 
-- **#26872 final form & target release.** Still open and blocked on two
-  change-requests despite the Dec 3 re-review request on head `7ba669f103`. Final
-  merged form (helper names, `--legacy-bip44` spelling, the PQHD-by-default
-  decision itself) and which tagged cosmos-sdk release first carries it are
-  unknown (no milestone).
-- **NEAR ML-DSA parameter set (SPEC-16).** NEAR's blog confirms native "ML-DSA"
-  signing shipped but does not state the *level*. Whether it is ML-DSA-65
-  (chainpq-aligned) or ML-DSA-44/87 is unconfirmed and blocks any parity claim.
-- **Sui mainnet timing & signing format (SPEC-15).** ML-DSA-65 is native on
-  devnet protocol 139 and available now on testnet (Sui blog, 3-Dec-2026);
-  mainnet "Q1 2027" is a project target. No formal SIP was found — the source is
-  Mysten's blog + press. The
-  exact mainnet BCS `TransactionData` + ML-DSA-65 flag-byte encoding (needed for a
-  real, non-prototype adapter) is not yet pinned.
-- **Aptos AIP-137 status (SPEC-17).** Sources split between "Accepted" and
-  "proposed"; the canonical AIP lifecycle state was not fetched from the
-  aptos-foundation AIPs repo this pass.
-- **Solana Foundation Mar-2027 PQ target (SPEC-13).** Single unverified blog;
-  recovery-key scheme list (Falcon-512 / ML-DSA-44 / SLH-DSA-128s) not confirmed
-  against a Foundation announcement.
-- **EIP-8164 / ERC-8499 / ERC-8517 lifecycle.** EIP-8164 Draft status and
-  ERC-8499/8517 scope are carried from the prior same-day pass, not re-fetched;
-  ERC lifecycle fields are not exposed on the ERC pages.
-- **FIPS 206 (FN-DSA) publication date.** No confirmed IPD/finalization date from
-  a primary NIST page; treated as still-draft (final ~late-2026/early-2027 per
-  vendor extrapolation).
-- **PQHD test vectors for non-ML-DSA schemes.** Not re-confirmed whether upstream
+- **Does chainpq actually build + pass under `GOFIPS140=v1.26.0`?** [SPEC-L1b]'s
+  doc-precision recommendation assumes it does; that is a code fact for the
+  **code-auditor** to confirm (and to confirm `ErrMLDSAUnavailable` fires when the
+  FIPS build disables the primitive, per `README.md:24`). Do not publish any
+  "runs in a CMVP-validated module" claim until verified in-repo.
+- **cosmos-sdk #26872 final form & release.** Still open, blocked on two
+  change-requests despite zmanian's Dec 3 re-review request; breaking (`!`), so
+  helper names / `--legacy-bip44` spelling / the PQHD-by-default decision may
+  change before merge. **No milestone** — which tagged SDK release first carries
+  it is unknown.
+- **Bitcoin BIP-360/361 specifics.** Status (Draft, merged) is corroborated by
+  multiple reports, but address-prefix/output-type naming conflicted across
+  secondary sources and the primary BIP text was **not** re-read this pass. The
+  load-bearing conclusion (no ML-DSA verification path on Bitcoin) is safe; the
+  details are not pinned.
+- **Solana/Substrate/NEAR/Aptos/Sui native-ML-DSA proposals.** I relied on the
+  repo's (accurate) caveats and did not run a fresh exhaustive upstream scan for
+  each chain this pass. A nascent proposal could exist unnoticed; the current
+  "no native key type" claims remain the safe default.
+- **ERC-8499 / ERC-8517 lifecycle stage.** The ERCs page exposes no
+  Draft/Review/Final field; stage unconfirmed. Derivation/scheme distinctness
+  (the only thing Limit 3 depends on) is verified regardless.
+- **`runtime/secret` guarantee semantics.** The published `doc.go` states the
+  package's purpose and experimental status but does not restate what `secret.Do`
+  guarantees; the wipe-on-return behavior comes from secondary summaries. Confirm
+  against the full package docs / proposal before any adoption.
+- **PQHD vectors for non-ML-DSA families.** Not re-confirmed whether upstream
   `test-vectors/` at `c98c938` contains SLH-DSA (300–311) or ML-KEM (100–102)
-  vectors. None of those schemes are implemented, so future-only.
+  vectors; moot while those families are unimplemented and (SLH-DSA) blocked on a
+  stdlib primitive.
