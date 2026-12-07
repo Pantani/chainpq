@@ -231,7 +231,7 @@ func TestExampleCreateWallet(t *testing.T) {
 // pinned scheme-201 vector: Restore, assert the public key hashes to the pinned
 // public_key_sha256 (byte-for-byte oracle), Sign a demo message, and verify it.
 // A second Restore with the same inputs must reproduce the same public key and
-// fingerprint (the plan's "carteira restaurada reproduz a mesma chave pública").
+// fingerprint (the plan's "restored wallet reproduces the same public key").
 func TestWalletLifecycleVectors(t *testing.T) {
 	root := moduleRoot(t)
 	cases := loadVectors(t, root)

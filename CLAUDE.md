@@ -37,7 +37,7 @@ FIPS-certified, must not protect real funds.
 ## Next-steps harness
 
 For any request to plan, audit, or decide chainpq's next steps or roadmap
-("what should we do next?", "próximos passos", "analyze and give me a plan",
+("what should we do next?", "analyze and give me a plan",
 "re-run / refresh the plan", "just re-audit the code"), use the
 `chainpq-next-steps` skill. Answer trivial one-off questions directly.
 
