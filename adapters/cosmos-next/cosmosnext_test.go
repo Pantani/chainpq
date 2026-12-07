@@ -85,7 +85,7 @@ var parityMessages = []struct {
 }
 
 // TestLinkedSDKVersion fails unless the cosmos-sdk this test binary is linked
-// against really is PinnedSDKVersion (v0.55.1). This is the honesty anchor: the
+// against really is PinnedSDKVersion (v0.55.2). This is the honesty anchor: the
 // version matrix in the docs cannot claim a release that was not actually built.
 func TestLinkedSDKVersion(t *testing.T) {
 	t.Parallel()
@@ -112,7 +112,7 @@ func TestLinkedSDKVersion(t *testing.T) {
 }
 
 // TestKeygenParity: the same xi yields the SAME 1952-byte public key under
-// chainpq (stdlib crypto/mldsa) and the v0.55.1 SDK (circl backend).
+// chainpq (stdlib crypto/mldsa) and the v0.55.2 SDK (circl backend).
 func TestKeygenParity(t *testing.T) {
 	t.Parallel()
 	for _, tc := range loadXiCases(t) {
@@ -135,7 +135,7 @@ func TestKeygenParity(t *testing.T) {
 }
 
 // TestCrossVerifyDirectionA signs with chainpq (randomized) and verifies with the
-// v0.55.1 SDK. Includes the empty message => empty FIPS 204 context on both sides.
+// v0.55.2 SDK. Includes the empty message => empty FIPS 204 context on both sides.
 func TestCrossVerifyDirectionA(t *testing.T) {
 	t.Parallel()
 	for _, tc := range loadXiCases(t) {
@@ -160,14 +160,14 @@ func TestCrossVerifyDirectionA(t *testing.T) {
 					t.Fatalf("%s: Verify error: %v", m.name, err)
 				}
 				if !ok {
-					t.Fatalf("%s: v0.55.1 SDK rejected a valid chainpq signature", m.name)
+					t.Fatalf("%s: v0.55.2 SDK rejected a valid chainpq signature", m.name)
 				}
 			}
 		})
 	}
 }
 
-// TestCrossVerifyDirectionB signs with the v0.55.1 SDK and verifies with chainpq.
+// TestCrossVerifyDirectionB signs with the v0.55.2 SDK and verifies with chainpq.
 func TestCrossVerifyDirectionB(t *testing.T) {
 	t.Parallel()
 	for _, tc := range loadXiCases(t) {
@@ -183,7 +183,7 @@ func TestCrossVerifyDirectionB(t *testing.T) {
 					t.Fatalf("%s: sizes sig=%d pub=%d", m.name, len(sig), len(pub))
 				}
 				if err := signature.VerifyMLDSA65(pub, m.msg, sig, nil); err != nil {
-					t.Fatalf("%s: chainpq rejected a valid v0.55.1 SDK signature: %v", m.name, err)
+					t.Fatalf("%s: chainpq rejected a valid v0.55.2 SDK signature: %v", m.name, err)
 				}
 				if want := mustChainpqPub(t, tc.xi); !bytes.Equal(pub, want) {
 					t.Fatalf("%s: SDK pub != chainpq pub", m.name)
@@ -208,7 +208,7 @@ func TestTamperRejectedByBoth(t *testing.T) {
 		t.Fatalf("Sign: %v", err)
 	}
 	if ok, err := Verify(pub, msg, sig); err != nil || !ok {
-		t.Fatalf("baseline v0.55.1 verify failed: ok=%v err=%v", ok, err)
+		t.Fatalf("baseline v0.55.2 verify failed: ok=%v err=%v", ok, err)
 	}
 	if err := signature.VerifyMLDSA65(pub, msg, sig, nil); err != nil {
 		t.Fatalf("baseline chainpq verify failed: %v", err)
@@ -217,16 +217,16 @@ func TestTamperRejectedByBoth(t *testing.T) {
 	bad := append([]byte(nil), msg...)
 	bad[0] ^= 0x01
 	if ok, err := Verify(pub, bad, sig); err != nil || ok {
-		t.Fatalf("v0.55.1 SDK accepted a tampered message: ok=%v err=%v", ok, err)
+		t.Fatalf("v0.55.2 SDK accepted a tampered message: ok=%v err=%v", ok, err)
 	}
 	if err := signature.VerifyMLDSA65(pub, bad, sig, nil); err == nil {
 		t.Fatalf("chainpq accepted a tampered message")
 	}
 }
 
-// TestAccountAddressGolden proves the v0.55.1-derived address equals the
-// cross-version golden (and the bech32 round-trips), showing the address scheme
-// is byte-stable between v0.55.1 and v0.55.2.
+// TestAccountAddressGolden proves the v0.55.2-derived address equals the
+// golden (and the bech32 round-trips). The golden was established against v0.55.1
+// and is byte-stable; v0.55.1 and v0.55.2 ship identical address derivation.
 func TestAccountAddressGolden(t *testing.T) {
 	t.Parallel()
 	pub := mustChainpqPub(t, loadXiCases(t)[0].xi)
@@ -240,7 +240,7 @@ func TestAccountAddressGolden(t *testing.T) {
 		t.Fatalf("AccountAddress: %v", err)
 	}
 	if !bytes.Equal(addr, golden) {
-		t.Fatalf("v0.55.1 AccountAddress=%x != cross-version golden %x", addr, golden)
+		t.Fatalf("v0.55.2 AccountAddress=%x != golden %x", addr, golden)
 	}
 
 	got, err := bech32.ConvertAndEncode("cosmos", addr)
