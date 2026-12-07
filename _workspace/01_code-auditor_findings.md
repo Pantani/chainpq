@@ -149,8 +149,8 @@ mnemonic-level parity and **no** on-chain activation) from the other 8 adapters
 ### [CODE-9] Cosmos adapter discards a type-assertion `ok` on a path it documents as "cannot fail"
 - **Kind:** tech-debt (robustness nit) — **[LIFT: in-repo]** — general
 - **Severity:** nit
-- **Location:** `adapters/cosmos/cosmos.go:205` (`pk, _ := priv.PubKey().(*sdkmldsa.PubKey)`), same pattern in `adapters/cosmos-next`.
-- **Finding:** If a future SDK version ever returned a different concrete type from `PrivKey.PubKey()`, `pk` would be nil and the subsequent `FromCosmosPubKey`/`Address` would nil-panic rather than return a wrapped error. The comment argues it cannot happen for a key this package built — true today — but the discarded `ok` removes the one cheap guard. The adapter is otherwise meticulous about wrapping every error.
+- **Location:** `adapters/cosmos/cosmos.go:205` (`pk, _ := priv.PubKey().(*sdkmldsa.PubKey)`). (`adapters/cosmos-next` reads the key via `priv.PubKey().Bytes()` through the interface — no discarded type assertion, so there is nothing to guard there; this finding is cosmos-only.)
+- **Finding:** If a future SDK version ever returned a different concrete type from `PrivKey.PubKey()`, `pk` would be nil. Its only consumer, `SignFromSeed`, passes it to `FromCosmosPubKey`, which already returns the generic `ErrNilPubKey` — so the discarded `ok` yields a correct-but-opaque error, not a panic (`Address` is never reached on that path). The comment argues the assertion cannot fail for a key this package built — true today — but checking `ok` turns that opaque nil-key error into a descriptive wrapped sentinel. The adapter is otherwise meticulous about wrapping every error.
 - **Proposed fix/step:** Check `ok` and return a wrapped sentinel (e.g. reuse `ErrNilPubKey` or a new `ErrUnexpectedKeyType`) instead of discarding it. One-line guard; keeps cyclo budget.
 - **Effort:** S
 

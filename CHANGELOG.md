@@ -13,8 +13,10 @@ All notable changes to chainpq are recorded here. The format follows
   "not FIPS-certified" wording in `README.md`, `docs/ROADMAP.md`, and
   `docs/SECURITY.md` was overbroad: the Go Cryptographic Module behind
   `crypto/mldsa` is CMVP-validated (FIPS 140-3 certificate #5581, covering ML-DSA
-  and ML-KEM) and selectable with `GOFIPS140=v1.26.0`. The docs now state that
-  the primitive runs inside the validated module under that selector, while
+  and ML-KEM) and selectable with `GOFIPS140=v1.26.0` on an officially certified
+  toolchain (Go 1.26.12 / 1.27.5 / 1.28+; an earlier 1.27.x selects it as
+  *in-process*, not certified). The docs now state that the primitive runs
+  inside the validated module under that selector and toolchain floor, while
   chainpq's own derivation, wallet, and secret handling remain neither
   FIPS-validated nor independently audited. `docs/COMPATIBILITY.md` gains a
   FIPS-mode build recipe (primitive only; adapters not FIPS-built).
@@ -23,14 +25,17 @@ All notable changes to chainpq are recorded here. The format follows
 
 - **Hardened best-effort secret wiping against dead-store elimination.** The
   `wipe` helpers in `wallet` and `experimental/pqhdv010` now sit behind a
-  `//go:noinline` boundary with a trailing `runtime.KeepAlive(b)`, so the
-  compiler cannot prove the zeroing stores dead and elide them. This makes the
-  best-effort wipe robust but does not change its limits (the GC may still copy
-  buffers and immutable `string` inputs cannot be wiped); the caveat in
-  `docs/SECURITY.md` stays "best-effort".
+  `//go:noinline` boundary with a trailing `runtime.KeepAlive(b)`, which
+  discourages the compiler from eliminating the zeroing stores as dead. Neither
+  directive is a language-level guarantee that the stores are retained, and the
+  GC may still copy buffers and immutable `string` inputs cannot be wiped, so the
+  caveat in `docs/SECURITY.md` stays "best-effort". (The BIP-39 `mnemonic` helper
+  still zeroes with a plain loop, without these barriers.)
 - **Documented the derivation path's side-channel posture.** `docs/SECURITY.md`
-  gains a *Side-channel posture* section (constant-time `ModNScalar` arithmetic,
-  no secret-dependent branching; review-established, not timing-measured — a
+  gains a *Side-channel posture* section (constant-time `ModNScalar` arithmetic;
+  the known secret-dependent paths — BIP-39 word-list indexing and the BIP-32
+  overflow/zero reject branches, the latter confined to a <1/2^127 error path —
+  are enumerated rather than denied; review-established, not timing-measured — a
   pre-audit hardening item), cross-referenced from `docs/BIP32-REVIEW.md`.
 
 ### Fixed

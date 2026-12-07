@@ -65,13 +65,24 @@ derived keys, paths, and byte layout may change between draft revisions.
 
 ## Side-channel posture
 
-chainpq performs no secret-dependent branching or memory indexing in its own
-code. The hardened BIP-32 derivation delegates all secp256k1 scalar arithmetic
-to `decred/dcrd/dcrec/secp256k1/v4` (`ModNScalar`), whose add / zero / compare
-operations are constant-time by construction; the surrounding in-tree glue is
-HMAC-SHA512, SHAKE256, and fixed byte-layout assembly that does not branch on
-secret values. ML-DSA signing and verification inherit whatever constant-time
-guarantees the standard-library `crypto/mldsa` backend provides.
+chainpq's hot-path secret arithmetic is constant-time, but its code is **not**
+uniformly free of secret-dependent branching, and the exceptions are named here.
+The hardened BIP-32 derivation delegates all secp256k1 scalar arithmetic to
+`decred/dcrd/dcrec/secp256k1/v4` (`ModNScalar`), whose add / zero / compare
+operations are constant-time by construction, and ML-DSA signing and
+verification inherit whatever constant-time guarantees the standard-library
+`crypto/mldsa` backend provides. The surrounding in-tree glue (HMAC-SHA512,
+SHAKE256, fixed byte-layout assembly) does not branch on secret values. The
+known secret-dependent paths are:
+
+- **BIP-39 mnemonic encoding** (`mnemonic`): `readIndex` branches on entropy
+  bits and `indicesToWords` indexes the word list with secret-derived indices.
+  This is inherent to turning entropy into words.
+- **Hardened BIP-32 derivation** (`experimental/pqhdv010/bip32.go`): `newMaster`
+  and `combine` take an early error return (`errUnusableSeed` / `errInvalidChild`)
+  when a derived scalar overflows the group order `n` or is zero. These are the
+  standard BIP-32 reject cases; they fire only with probability below 1/2^127 for
+  valid seeds, so the timing signal is confined to that negligible error path.
 
 This posture is established by code review (see
 [BIP32-REVIEW.md](BIP32-REVIEW.md)), **not** by a timing-measurement harness.
@@ -81,10 +92,13 @@ electromagnetic, or cache-timing) attacker is made.
 
 ## Best-effort memory wiping caveat
 
-chainpq zeroes intermediate secret buffers where it can. The zeroing loop sits
-behind a `//go:noinline` boundary with a trailing `runtime.KeepAlive`, so the
-compiler cannot prove the stores dead and elide them — but **this is still
-best-effort only.** Go's garbage collector may copy or relocate values before
+chainpq zeroes intermediate secret buffers where it can. The `wipe` helpers in
+`wallet` and `experimental/pqhdv010` sit behind a `//go:noinline` boundary with
+a trailing `runtime.KeepAlive`, which discourages the compiler from eliminating
+the zeroing stores as dead; neither directive is a language-level guarantee that
+the stores are retained, and the BIP-39 `mnemonic` helper zeroes with a plain
+loop without these barriers — so **this is still best-effort only.** Go's
+garbage collector may copy or relocate values before
 they are wiped, slices may be reallocated, immutable `string` inputs (phrase and
 passphrase) cannot be wiped at all, and the runtime does not guarantee that a
 secret is removed from all memory. Do not rely on wiping as a security

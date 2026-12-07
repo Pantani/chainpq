@@ -145,8 +145,9 @@ func deriveNode(seed []byte, params derivation.Params) ([]byte, error) {
 
 // wipe zeroes b best-effort. Go's garbage collector may already have copied the
 // backing array, so this reduces but cannot eliminate secret residue. The
-// //go:noinline boundary and trailing runtime.KeepAlive keep the compiler from
-// proving the zeroing stores dead and eliminating them.
+// //go:noinline boundary and trailing runtime.KeepAlive discourage the compiler
+// from treating the zeroing stores as dead and eliminating them, but neither is
+// a language-level guarantee that the stores are retained.
 //
 //go:noinline
 func wipe(b []byte) {

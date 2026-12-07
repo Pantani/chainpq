@@ -127,7 +127,8 @@ one sub-clause becomes precise now; the rest is gated on the immovable audit gat
 
 | Sub-claim | Verdict | Work |
 |-----------|---------|------|
-| Cosmos: byte-level parity but **no mnemonic-level parity** | **liftable only via external dependency** — cosmos-sdk PR #26872 | LATER-1 (blocked) |
+| Cosmos: mnemonic-parity with the **current SDK v0.55.x** default (secp256k1 BIP-32 → `GenPrivKeyFromSeed`) | **liftable in-repo now** — that derivation is already exported by the SDK; no PR #26872 dependency | LATER-1a |
+| Cosmos: mnemonic-parity with the **future PQHD-default SDK** | **liftable only via external dependency** — cosmos-sdk PR #26872 (must merge + ship in a tagged release) | LATER-1b (blocked) |
 | Cosmos: **no on-chain activation** | **fundamentally permanent in-repo** (needs a live chain) | none |
 | Ethereum / Solana / Substrate / NEAR / Aptos / Sui / Bitcoin: prototype-only | **fundamentally not liftable in-repo** (needs a precompile / soft-fork / runtime upgrade off-repo) | none; keep honest caveats |
 | Ethereum EIP-8051 (ML-DSA-44) could *eventually* consume one param set | **external-dep, Draft, years-off, ML-DSA-44-gated** | LATER-6 (tracking only) |
@@ -216,13 +217,15 @@ optionally, via an external build-tagged dependency.
 
 ### NOW — cheap, verified, unblocked, high-value
 
+> **Status: ✅ all five NOW items (NOW-1 … NOW-5) are implemented and merged-pending in this PR (#20).** They are kept below for provenance and the "what this removes from Limits" mapping; a future refresh should treat them as done, not re-schedule them.
+
 | # | Item | Type | Effort | Depends-on | What this removes/softens from Limits |
 |---|------|------|--------|------------|----------------------------------------|
 | **NOW-1** ⭐ | **FIPS doc precision** — replace the overbroad "not FIPS-certified" in README/ROADMAP/SECURITY with the CMVP-inheritance sentence; add a FIPS-mode build recipe to `COMPATIBILITY.md` | fix (doc) | **S** | none — **verified unblocked today** (core builds+passes under `GOFIPS140=v1.26.0`) | **Limit 1:** makes the "not FIPS-certified" clause precise at the primitive level (does not lift the system clause) |
 | **NOW-2** | **Repair `docs/COMPATIBILITY.md`** — de-dup the `:7–12` warning block; separate the interleaved Sui/Aptos (`:503/:515`) and NEAR/Bitcoin (`:715/:726`) sections so each header owns its own block; cross-check each against adapter source/goldens (CODE-8) | fix (doc drift) | **M** | none | **Limit 2 (indirect):** restores the doc README cites as "what's actually tested" — protects the honesty-of-caveats that underpins Limit 2 |
 | **NOW-3** | **Wipe barrier** — `runtime.KeepAlive`/`//go:noinline` on both `wipe` sites (CODE-3.1) | fix (hardening) | **S** | none | **Limit 5:** softens (robustness vs dead-store elimination); does **not** lift |
 | **NOW-4** | **Document side-channel posture** of the derivation path in `SECURITY.md`/`BIP32-REVIEW.md` (CODE-2) | security/doc | **S** | none | **Limit 1:** audit-readiness for the "unaudited" clause |
-| **NOW-5** | **Guard the discarded type-assertion** `pk, _ := priv.PubKey().(*sdkmldsa.PubKey)` in `adapters/cosmos` + `cosmos-next` (CODE-9) | tech-debt (nit) | **S** | none | none (robustness nit; general) |
+| **NOW-5** | **Guard the discarded type-assertion** `pk, _ := priv.PubKey().(*sdkmldsa.PubKey)` in `adapters/cosmos` (CODE-9; `cosmos-next` reads the key via `.Bytes()`, so it has no such assertion) | tech-debt (nit) | **S** | none | none (robustness nit; general) |
 
 ### NEXT — bigger in-repo work, or a decision the maintainer owns
 
@@ -235,7 +238,8 @@ optionally, via an external build-tagged dependency.
 
 | # | Item | From | Verdict / why later | What it would remove from Limits |
 |---|------|------|---------------------|----------------------------------|
-| **LATER-1** | Cosmos mnemonic-level derivation-parity (`DeriveSDKCompatibleSeed` + golden test) | CODE-5 / SPEC-L2-cosmos | **Blocked** on cosmos-sdk #26872 merging **and** shipping in a tagged release (still open/blocked, no ETA). Effort **L**. | Limit 2: lifts *only* the Cosmos mnemonic-parity sliver (not on-chain activation) |
+| **LATER-1a** | Cosmos mnemonic-parity against the **current SDK v0.55.x** derivation (`DeriveSDKCompatibleSeed` targeting secp256k1 BIP-32 → `GenPrivKeyFromSeed`, + golden test; record the exact SDK version targeted) | CODE-5 | **Unblocked** — the v0.55.x derivation is already exported, so this does **not** depend on #26872. A later SDK default change would need its own handling. Effort **M**. | Limit 2: lifts the *current-SDK* mnemonic-parity sliver (not on-chain activation) |
+| **LATER-1b** | Cosmos mnemonic-parity against the **PQHD-default SDK** | SPEC-L2-cosmos | **Blocked** on cosmos-sdk #26872 merging **and** shipping in a tagged release (still open/blocked, no ETA). Effort **L**. | Limit 2: the future PQHD-default parity sliver |
 | **LATER-2** | PQHD v1.0 re-pin (code+vectors+`PROVENANCE.json`+`DERIVATION.md`+CHANGELOG, together) | SPEC-L1a | **Blocked** — upstream still at `c98c938`, no tags. Gate (1). | Limit 1: necessary for the "draft" clause + gate |
 | **LATER-3** | Commission the independent third-party audit | SPEC-L1b / ROADMAP | **Gated** behind PQHD v1.0; funding/scheduling decision. Gate (2). | Limit 1: the "unaudited" clause + gate |
 | **LATER-4** | Optional build-tagged `mlock`/`MADV_DONTDUMP` locked-buffer path (submodule/tag only) | CODE-3.3 | **External-dep** (`x/sys`); keep out of core `go.mod`. Effort **M**. | Limit 5: softens swap/core-dump ceiling (never fully lifts) |
@@ -255,7 +259,7 @@ optionally, via an external build-tagged dependency.
 | Hard gate: PQHD v1.0 + independent audit + drop EXPERIMENTAL (`:95–106`) | **listed — unchanged** | §2 gate; LATER-2, LATER-3 |
 | "not FIPS-certified" framing (`:104–106`; README `:106–107`; SECURITY) | **superseded / overbroad** at the primitive level (CMVP cert #5581; verified FIPS build) | **NOW-1** |
 | PQHD draft tracking (`:61–62`) | **listed** — still pinned commit, no tags | LATER-2 |
-| BIP-85 alignment w/ Cosmos #26872 (`:64–72`) | **listed** — re-verified still open/blocked | LATER-1 |
+| BIP-85 alignment w/ Cosmos #26872 (`:64–72`) | **listed** — re-verified still open/blocked | LATER-1b |
 | Additional schemes → SLH-DSA (`:73–79`) | **listed** — blocked on `crypto/slhdsa` stdlib (no change) | (tracking; not re-opened this cycle) |
 | ML-KEM (`:80–82`) | **listed** — feasibility unblocked; scope decision | **NEXT-2** |
 | Multisig / aggregation (`:83–84`) | **listed** — no new signal | (tracking) |
@@ -289,7 +293,7 @@ rewritten. Diff:
   headline (NOW-1) is a genuine accuracy fix driven by a real external status
   shift** (CMVP validation) — the one place a limit's wording is now wrong.
 - **Carried forward unchanged (still blocked/tracking):** Cosmos mnemonic parity
-  (LATER-1, #26872 still open/blocked), PQHD v1.0 (LATER-2), ML-KEM scope
+  (LATER-1b, #26872 still open/blocked), PQHD v1.0 (LATER-2), ML-KEM scope
   (NEXT-2, was a LATER park — promoted to an explicit decision), Ethereum EIP-8051
   (LATER-6), ERC-8499 (LATER-8). No upstream movement except the CMVP cert.
 
@@ -308,7 +312,7 @@ rewritten. Diff:
    expansion for a signature library. Default recommendation: **keep the limit**
    plus a one-line "feasibility unblocked" doc note, unless a concrete
    key-establishment need exists. Maintainer's call.
-3. **LATER-1 — do not build the Cosmos parity test against captured #26872 API
+3. **LATER-1b — do not build the Cosmos parity test against captured #26872 API
    names yet.** The PR is breaking (`!`) and still blocked on two change-requests;
    helper names / `--legacy-bip44` spelling / the PQHD-by-default decision may
    change before merge, and the first tagged SDK release carrying it is unknown.
