@@ -1,0 +1,83 @@
+name: 🐛 Bug report
+description: Report incorrect behavior, a crash, a vector mismatch, or broken docs.
+title: "fix: <short description>"
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for filing a bug. **Do not report security vulnerabilities here** —
+        use [private vulnerability reporting](https://github.com/Pantani/chainpq/security/advisories/new)
+        instead (see [docs/SECURITY.md](https://github.com/Pantani/chainpq/blob/main/docs/SECURITY.md)).
+
+        chainpq is deterministic: **never paste a real mnemonic, passphrase, seed, or `xi`.**
+        Use the pinned public test vectors or clearly-labeled throwaway values.
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Pre-flight
+      options:
+        - label: I am not reporting a security vulnerability (those go through private reporting).
+          required: true
+        - label: My reproduction contains no real secret material.
+          required: true
+        - label: I searched existing issues for a duplicate.
+          required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Affected module
+      options:
+        - root (github.com/Pantani/chainpq)
+        - mnemonic
+        - derivation
+        - experimental/pqhdv010
+        - signature
+        - wallet
+        - adapters/cosmos (or cosmos-next)
+        - adapters/ethereum
+        - adapters/solana
+        - adapters/substrate
+        - adapters/near
+        - adapters/bitcoin
+        - adapters/aptos
+        - adapters/sui
+        - docs / other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you observe, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A small Go snippet or steps, using non-secret inputs only.
+      render: go
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: chainpq version / commit
+      placeholder: "e.g. v0.x.y or commit 37d036a"
+    validations:
+      required: true
+  - type: input
+    id: go-version
+    attributes:
+      label: Go toolchain version
+      placeholder: "e.g. go1.27.4"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS / architecture
+      placeholder: "e.g. darwin/arm64, linux/amd64"
+    validations:
+      required: true
