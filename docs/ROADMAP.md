@@ -2,9 +2,13 @@
 
 **Status: v0.1.0-alpha — EXPERIMENTAL.** chainpq is a post-quantum wallet
 interoperability laboratory built on the **PQHD v0.1.0 draft** derivation. It
-has **not** been independently audited, is **not** FIPS-certified, and must
-**not** protect real funds. See [SECURITY.md](SECURITY.md) for the full status
-and threat model.
+has **not** been independently audited and must **not** protect real funds. Its
+ML-DSA primitive runs inside the CMVP-validated Go Cryptographic Module (FIPS
+140-3 certificate #5581) when built with `GOFIPS140` on an officially certified
+toolchain (Go 1.26.12 / 1.27.5 / 1.28+; an earlier 1.27.x selects the module as
+*in-process*, not certified), but chainpq's own derivation, wallet, and secret
+handling are neither FIPS-validated nor audited. See
+[SECURITY.md](SECURITY.md) for the full status and threat model.
 
 This roadmap records what the alpha covers, what is being considered next, and
 the hard gate that stands before any production use.
@@ -99,8 +103,17 @@ on the PQHD draft stabilizing.
 - **ML-KEM (key establishment).** Signatures are not a KEM. If chainpq ever
   needs encryption/key-agreement, ML-KEM (FIPS 203) would be a separate
   capability, not a change to the signing path.
-- **Multisig / aggregation.** Out of scope for the alpha; a candidate once the
-  single-key derivation and scheme set are stable.
+- **Multisig / aggregation.** Cosmos native threshold multisig (k-of-n) is now
+  wired in `adapters/cosmos` (`multisig.go`): chainpq ML-DSA-65 members compose
+  into the SDK's `LegacyAminoPubKey`, with multisig address derivation, signature
+  assembly, and M-of-N verification run over the SDK's own code (the pinned
+  v0.55.2 already registers `*mldsa65.PubKey` and accounts for it in the
+  ante-handler gas consumer, so no SDK change is needed). ML-DSA (FIPS 204) has
+  **no native signature aggregation**, so this is a collection of independent
+  signatures — the blob grows linearly with the number of signers — not a single
+  aggregate; true aggregation stays out of scope. Multisig on other chains is
+  bounded by each chain's own support: Ethereum and the remaining prototypes have
+  none at the protocol level, so it would be contract-level there.
 - **Ethereum post-quantum (tracking only).** The Ethereum account-abstraction
   proposals — EIP-8051 (ML-DSA precompile) and EIP-8164 (ML-DSA-44 via
   EIP-7702) — are both Draft and target ML-DSA-44 with their own key encoding
@@ -121,5 +134,7 @@ real funds, production keys, or anything of value until:
 3. the release notes drop the EXPERIMENTAL marker.
 
 Using a standard-library primitive (`crypto/mldsa`) does **not** make the
-surrounding system validated or audited. Until all three conditions above hold,
-treat every chainpq release as experimental.
+surrounding system validated or audited: the Go Cryptographic Module's CMVP
+validation (FIPS 140-3 certificate #5581) covers the ML-DSA primitive, not
+chainpq's derivation, wallet, or secret handling. Until all three conditions
+above hold, treat every chainpq release as experimental.

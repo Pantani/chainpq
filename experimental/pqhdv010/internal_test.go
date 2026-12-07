@@ -300,15 +300,3 @@ func TestPathLevels(t *testing.T) {
 		t.Fatalf("pathLevels = %v, want %v", got, want)
 	}
 }
-
-// TestWipe confirms the best-effort buffer wipe zeroes every byte.
-func TestWipe(t *testing.T) {
-	t.Parallel()
-	b := []byte{1, 2, 3, 4, 5}
-	wipe(b)
-	for i, v := range b {
-		if v != 0 {
-			t.Fatalf("b[%d] = %d, want 0", i, v)
-		}
-	}
-}

@@ -9,6 +9,56 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Changed
 
+- **FIPS framing corrected to match the now-CMVP-validated Go module.** The flat
+  "not FIPS-certified" wording in `README.md`, `docs/ROADMAP.md`, and
+  `docs/SECURITY.md` was overbroad: the Go Cryptographic Module behind
+  `crypto/mldsa` is CMVP-validated (FIPS 140-3 certificate #5581, covering ML-DSA
+  and ML-KEM) and selectable with `GOFIPS140=v1.26.0` on an officially certified
+  toolchain (Go 1.26.12 / 1.27.5 / 1.28+; an earlier 1.27.x selects it as
+  *in-process*, not certified). The docs now state that the primitive runs
+  inside the validated module under that selector and toolchain floor, while
+  chainpq's own derivation, wallet, and secret handling remain neither
+  FIPS-validated nor independently audited. `docs/COMPATIBILITY.md` gains a
+  FIPS-mode build recipe (primitive only; adapters not FIPS-built).
+- **Clean-code audit cleanups (internal, no behavior change).**
+  `examples/sign-message` now returns errors up to `main` instead of calling
+  `log.Fatal` in a helper; `wallet.Create` returns its construction error with
+  the same `chainpq:`-namespaced context as `Restore`/`newWallet` (no doubled
+  prefix); and the three identical best-effort secret-wipe helpers in `wallet`,
+  `mnemonic`, and `experimental/pqhdv010` are consolidated into a new
+  module-private `internal/wipe` package (`wipe.Bytes`) with its own test. Adds
+  `CLEAN-CODE-AUDIT.md` recording the audit, findings, and resolutions.
+
+### Security
+
+- **Hardened best-effort secret wiping against dead-store elimination.** The
+  centralized `internal/wipe.Bytes` helper — now used by `wallet`, the
+  derivation packages, and the BIP-39 `mnemonic` encoder — sits behind a
+  `//go:noinline` boundary with a trailing `runtime.KeepAlive(b)`, which
+  discourages the compiler from eliminating the zeroing stores as dead. Neither
+  directive is a language-level guarantee that the stores are retained, and the
+  GC may still copy buffers and immutable `string` inputs cannot be wiped, so the
+  caveat in `docs/SECURITY.md` stays "best-effort".
+- **Documented the derivation path's side-channel posture.** `docs/SECURITY.md`
+  gains a *Side-channel posture* section (constant-time `ModNScalar` arithmetic;
+  the known secret-dependent paths — BIP-39 word-list indexing and the BIP-32
+  overflow/zero reject branches, the latter confined to a <1/2^127 error path —
+  are enumerated rather than denied; review-established, not timing-measured — a
+  pre-audit hardening item), cross-referenced from `docs/BIP32-REVIEW.md`.
+
+### Fixed
+
+- **`docs/COMPATIBILITY.md` adapter sections de-interleaved.** Union-merge damage
+  from the concurrent adapter PRs had interleaved the Sui/Aptos and NEAR/Bitcoin
+  sections under the wrong headers and triplicated the intro warning block; PR
+  #18 repaired the README/ROADMAP lists but not this file. Each adapter section
+  is now a single, complete block (facts unchanged, layout reconstructed against
+  the adapter sources).
+- **Cosmos adapter checks the ML-DSA-65 public-key type assertion.**
+  `cosmosPubKeyOf` no longer discards the `ok` result of
+  `priv.PubKey().(*mldsa65.PubKey)`; a failed assertion now returns a wrapped
+  `ErrUnexpectedPubKeyType` instead of a silent nil, and `SignFromSeed`
+  propagates it.
 - **`docs/DEPENDENCIES.md` now documents all ten modules.** The file described a
   three-module repository (root, Cosmos, Ethereum) and its per-module and
   `govulncheck` tables omitted `cosmos-next`, `bitcoin`, `near`, `aptos`, `sui`,
@@ -52,6 +102,30 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Cosmos adapter: ML-DSA-65 threshold multisig wiring** (`adapters/cosmos`,
+  new `multisig.go`). `NewMultisigPubKey(threshold, memberPubs)` composes chainpq
+  ML-DSA-65 members into the Cosmos SDK's native
+  `cosmos.crypto.multisig.LegacyAminoPubKey`; `MultisigAccountAddress` /
+  `MultisigBech32Address` derive the multisig account address via the SDK's own
+  `LegacyAminoPubKey.Address()` (`AddressHash` over the amino-proto bytes — the
+  secp256k1-style scheme, sensitive to both the member set and its order, and
+  **distinct** from the single-key `SHA256(pub)[:20]`); `AssembleMultisig`
+  gathers member signatures (named by public key, supplied in any order) into a
+  `MultiSignatureData`; and `VerifyMultisig` / `VerifyMultisigParts` run k-of-n
+  verification through the SDK's `VerifyMultisignature` (empty FIPS 204 context
+  per member, matching `mldsa65.PubKey.VerifySignature`). The pinned cosmos-sdk
+  v0.55.2 already registers `*mldsa65.PubKey` in its amino/proto codecs and
+  handles it in the ante-handler gas consumer, so this is **pure wiring over the
+  SDK's own code — no SDK change**. Input is validated before the SDK's panicking
+  constructor (empty set, out-of-range threshold, duplicate members,
+  wrong-length keys). **Honest scope:** ML-DSA (FIPS 204) has no signature
+  aggregation, so a multisig is a k-of-n collection of independent 3309-byte
+  signatures (the blob grows linearly with the number of signers), not a single
+  aggregate; and, as with the single-key address work, no live Cosmos chain
+  activates ML-DSA-65 accounts, so this is composition/format parity, not
+  on-chain activation. Gate: `adapters/cosmos` package coverage 96.0%,
+  race-clean, 0 lint issues; `go.mod` gains two indirect deps pulled in by the
+  multisig codec path. See `docs/ROADMAP.md` (Multisig / aggregation).
 - **Project governance, repository metadata, and PR-convention CI.** Added an
   MIT `LICENSE` (the README previously referenced license terms that did not
   exist), `.github/CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant

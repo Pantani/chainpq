@@ -5,11 +5,8 @@ proves it. This is a skeleton pinned in Phase 0; later phases fill the result
 columns with real pass/fail evidence.
 
 > **Experimental.** chainpq wraps a draft (PQHD v0.1.0) and does not make
-> Bitcoin, Ethereum, Cosmos, CometBFT, Substrate/Polkadot, or Sui natively accept
-> the keys it generates.
-> Bitcoin, Ethereum, Cosmos, CometBFT, Substrate/Polkadot, or Aptos natively
-> Bitcoin, Ethereum, Cosmos, CometBFT, Substrate/Polkadot, or NEAR natively
-> accept the keys it generates.
+> Bitcoin, Ethereum, Solana, Cosmos, CometBFT, Substrate/Polkadot, NEAR, Aptos,
+> or Sui natively accept the keys it generates.
 
 ## Toolchain
 
@@ -19,6 +16,27 @@ columns with real pass/fail evidence.
 | OS / arch (dev) | — | ✅ **darwin/arm64** | macOS Apple Silicon |
 | CI targets | macOS arm64, Linux amd64/arm64 | _pending_ | per plan Fase 9 |
 | `crypto/mldsa` compiles & runs | yes | ✅ confirmed on go1.27.4 darwin/arm64 | both `examples/` build (`go build ./...`), vet clean, and run end to end (create + sign + verify). If unavailable under a FIPS 140-3 module build, chainpq returns `ErrMLDSAUnavailable`; **no** silent CIRCL fallback |
+
+### FIPS 140-3 mode (primitive only)
+
+The ML-DSA primitive chainpq calls is the Go Cryptographic Module, which is
+CMVP-validated as FIPS 140-3 **certificate #5581** (covering ML-DSA and ML-KEM).
+To build chainpq's core so the primitive runs inside the validated module,
+select it at build time:
+
+```bash
+GOFIPS140=v1.26.0 go build ./...
+GOFIPS140=v1.26.0 go test ./signature ./experimental/pqhdv010 ./wallet ./mnemonic ./derivation
+```
+
+The core module builds and passes under this selector on go1.27.4. The validated
+module ships in the officially certified toolchains (Go 1.26.12 / 1.27.5 / 1.28
+and later); on an earlier 1.27.x it is selectable but listed as *in-process*
+rather than certified, so scope any inheritance claim to the certified-toolchain
+floor. This covers **only** the ML-DSA primitive — chainpq's own derivation,
+wallet, and secret handling are neither FIPS-validated nor audited (see
+[`SECURITY.md`](SECURITY.md)). The adapter submodules (`adapters/*`) are **not**
+built in FIPS mode here.
 
 ## Spec / vector versions
 
@@ -512,17 +530,6 @@ The adapter lives in the **separate** Go module `adapters/sui`
 core chainpq `go.mod`, exactly as the Ethereum adapter isolates keccak256 and the
 Substrate adapter isolates blake2b. The core chainpq `go.mod` is **unchanged** by
 this adapter.
-## Aptos (prototype)
-
-> **This is a Move-verifier-module PROTOTYPE, verified in Go only. It is NOT an
-> Aptos protocol change and NOT an on-chain measurement.** Read every caveat
-> below before citing anything from this section.
-
-The adapter lives in the **separate** Go module `adapters/aptos`
-(`github.com/Pantani/chainpq/adapters/aptos`). It depends only on the Go
-standard library (`crypto/sha3`, in the stdlib since Go 1.24) and chainpq's own
-`signature` package — it pulls in **no** Aptos SDK and adds **no** third-party
-dependency. The core chainpq `go.mod` is **unchanged** by this adapter.
 
 **Consuming the adapter.** The module is not published and uses a local
 `replace github.com/Pantani/chainpq => ../..`. A consumer outside this
@@ -543,19 +550,6 @@ whose fields mirror a subset of a Sui `TransactionData`:
 | `GasPrice` | `uint64` | reference gas price in MIST |
 | `Epoch` | `uint64` | expiration epoch (minimal stand-in for `TransactionExpiration`) |
 | `PayloadHash` | `[32]byte` | BLAKE2b-256 of the programmable-transaction kind (fixed-size stand-in) |
-It signs and verifies an ML-DSA-65 (FIPS 204) signature over a SHA3-256,
-domain-separated 32-byte digest built from a minimal verifier-module
-`Operation` whose fields mirror a subset of an Aptos `RawTransaction`:
-
-| Field | Type | Role |
-|-------|------|------|
-| `ChainID` | `uint8` | **domain** — binds to a network (e.g. 1 = mainnet) |
-| `Sender` | `[32]byte` | the acting account (opaque id, not a derived auth key) |
-| `SequenceNum` | `uint64` | replay protection (BCS little-endian) |
-| `PayloadHash` | `[32]byte` | SHA3-256 of the TransactionPayload (fixed-size stand-in) |
-| `MaxGasAmount` | `uint64` | max gas units |
-| `GasUnitPrice` | `uint64` | price per gas unit (octas) |
-| `ExpirationTimestampSecs` | `uint64` | Unix-second deadline |
 
 `VerifyOperation` simulates what an on-chain Move verifier module **would**
 check: recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
@@ -586,34 +580,6 @@ minimal gas/epoch subset. Sui signs `blake2b_256(intent || BCS(TransactionData))
 this prototype uses the same hash and intent but a different, non-interoperable
 payload. No wallet, SDK, or Move module produces or accepts it; it exists only to
 demonstrate the intent-prefixed, domain-separated construction.
-### Exact digest encoding (PROTOTYPE — not Aptos's signing message)
-
-```
-digest = sha3_256( domainPrefix || payload )
-
-domainPrefix = sha3_256("chainpq/aptos/op")      // 32 bytes
-
-payload =  sender                         // 32 bytes
-        || u64_le(sequenceNum)            //  8 bytes
-        || payloadHash                    // 32 bytes
-        || u64_le(maxGasAmount)           //  8 bytes
-        || u64_le(gasUnitPrice)           //  8 bytes
-        || u64_le(expirationTimestampSecs)//  8 bytes
-        || u8(chainId)                    //  1 byte
-                                          // = 97 bytes total
-```
-
-SHA3-256 is the hash Aptos uses for its signing-message domain prefix; it is the
-NIST FIPS 202 standard, distinct from Ethereum's legacy Keccak-256. Integers are
-little-endian to mirror BCS. **This is a chainpq prototype encoding, and it
-deviates from Aptos's real signing message in two deliberate ways:** (1) Aptos's
-domain string is `"APTOS::RawTransaction"`, not `"chainpq/aptos/op"`; and
-(2) Aptos signs the bytes `sha3_256("APTOS::RawTransaction") || BCS(RawTransaction)`
-**directly** with ed25519 (which hashes internally) — it does **not** wrap that
-blob in an outer SHA3-256 to a fixed 32-byte digest as this prototype does. A
-real `RawTransaction` also embeds a full `TransactionPayload` (not a hash). No
-wallet, SDK, or Move module implements this encoding; it exists only to
-demonstrate domain separation for the prototype.
 
 ### Self-check (pinned, xi from `testdata/pqhd-v0.1.0/201.json`)
 
@@ -629,16 +595,6 @@ demonstrate domain separation for the prototype.
   **different** digest. ✅
 - **Size illustration:** `EstimateTxnBytes(1952, 3309) = 5261` bytes;
   `FitsInMaxTxnSize(1952, 3309) = true` (fits the 128 KiB default), vs Sui's
-  SHA3-256 value (`c54b1d68…547c03a8`, via `python3 -I` / `hashlib.sha3_256`),
-  so the encoding cannot drift silently. ✅
-- **Verify OK:** a signature from `SignOperation` verifies under
-  `VerifyOperation` across all 9 pinned xi seeds. ✅
-- **Tamper fails:** mutating any of the seven fields makes the same signature
-  fail with `chainpq.ErrVerification`; a flipped signature byte or a wrong public
-  key also fails. ✅
-- **Domain separation:** changing any field yields a **different** digest. ✅
-- **Size illustration:** `EstimateTxnBytes(1952, 3309) = 5261` bytes;
-  `FitsInMaxTxnSize(1952, 3309) = true` (fits the 64 KiB default), vs Aptos's
   **64-byte** ed25519 signature — the ML-DSA-65 artifacts are ~82× larger.
 
 ### Hard limits — what is NOT true
@@ -675,6 +631,89 @@ demonstrate domain separation for the prototype.
 `govulncheck ./...` in the `adapters/sui` submodule reports **no
 vulnerabilities**. The only dependencies are `golang.org/x/crypto` (blake2b) and
 its transitive `golang.org/x/sys`; **no Sui SDK is pulled in**.
+
+## Aptos (prototype)
+
+> **This is a Move-verifier-module PROTOTYPE, verified in Go only. It is NOT an
+> Aptos protocol change and NOT an on-chain measurement.** Read every caveat
+> below before citing anything from this section.
+
+The adapter lives in the **separate** Go module `adapters/aptos`
+(`github.com/Pantani/chainpq/adapters/aptos`). It depends only on the Go
+standard library (`crypto/sha3`, in the stdlib since Go 1.24) and chainpq's own
+`signature` package — it pulls in **no** Aptos SDK and adds **no** third-party
+dependency. The core chainpq `go.mod` is **unchanged** by this adapter.
+
+**Consuming the adapter.** The module is not published and uses a local
+`replace github.com/Pantani/chainpq => ../..`. A consumer outside this
+repository must add its own `replace` directive pointing at a checkout of
+chainpq, or wait for a published version.
+
+### What it does
+
+It signs and verifies an ML-DSA-65 (FIPS 204) signature over a SHA3-256,
+domain-separated 32-byte digest built from a minimal verifier-module `Operation`
+whose fields mirror a subset of an Aptos `RawTransaction`:
+
+| Field | Type | Role |
+|-------|------|------|
+| `ChainID` | `uint8` | **domain** — binds to a network (e.g. 1 = mainnet) |
+| `Sender` | `[32]byte` | the acting account (opaque id, not a derived auth key) |
+| `SequenceNum` | `uint64` | replay protection (BCS little-endian) |
+| `PayloadHash` | `[32]byte` | SHA3-256 of the TransactionPayload (fixed-size stand-in) |
+| `MaxGasAmount` | `uint64` | max gas units |
+| `GasUnitPrice` | `uint64` | price per gas unit (octas) |
+| `ExpirationTimestampSecs` | `uint64` | Unix-second deadline |
+
+`VerifyOperation` simulates what an on-chain Move verifier module **would**
+check: recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
+**entirely in Go**.
+
+### Exact digest encoding (PROTOTYPE — not Aptos's signing message)
+
+```
+digest = sha3_256( domainPrefix || payload )
+
+domainPrefix = sha3_256("chainpq/aptos/op")      // 32 bytes
+
+payload =  sender                         // 32 bytes
+        || u64_le(sequenceNum)            //  8 bytes
+        || payloadHash                    // 32 bytes
+        || u64_le(maxGasAmount)           //  8 bytes
+        || u64_le(gasUnitPrice)           //  8 bytes
+        || u64_le(expirationTimestampSecs)//  8 bytes
+        || u8(chainId)                    //  1 byte
+                                          // = 97 bytes total
+```
+
+SHA3-256 is the hash Aptos uses for its signing-message domain prefix; it is the
+NIST FIPS 202 standard, distinct from Ethereum's legacy Keccak-256. Integers are
+little-endian to mirror BCS. **This is a chainpq prototype encoding, and it
+deviates from Aptos's real signing message in two deliberate ways:** (1) Aptos's
+domain string is `"APTOS::RawTransaction"`, not `"chainpq/aptos/op"`; and
+(2) Aptos signs the bytes `sha3_256("APTOS::RawTransaction") || BCS(RawTransaction)`
+**directly** with ed25519 (which hashes internally) — it does **not** wrap that
+blob in an outer SHA3-256 to a fixed 32-byte digest as this prototype does. A
+real `RawTransaction` also embeds a full `TransactionPayload` (not a hash). No
+wallet, SDK, or Move module implements this encoding; it exists only to
+demonstrate domain separation for the prototype.
+
+### Self-check (pinned, xi from `testdata/pqhd-v0.1.0/201.json`)
+
+- **Golden digest:** `Digest(baseOp)` is pinned to an independently computed
+  SHA3-256 value (`c54b1d68…547c03a8`, via `python3 -I` / `hashlib.sha3_256`),
+  so the encoding cannot drift silently. ✅
+- **Verify OK:** a signature from `SignOperation` verifies under
+  `VerifyOperation` across all 9 pinned xi seeds. ✅
+- **Tamper fails:** mutating any of the seven fields makes the same signature
+  fail with `chainpq.ErrVerification`; a flipped signature byte or a wrong public
+  key also fails. ✅
+- **Domain separation:** changing any field yields a **different** digest. ✅
+- **Size illustration:** `EstimateTxnBytes(1952, 3309) = 5261` bytes;
+  `FitsInMaxTxnSize(1952, 3309) = true` (fits the 64 KiB default), vs Aptos's
+  **64-byte** ed25519 signature — the ML-DSA-65 artifacts are ~82× larger.
+
+### Hard limits — what is NOT true
 
 - **Accounts do not accept ML-DSA.** An Aptos account authenticates with
   ed25519, multi-ed25519, or secp256k1 (single-key / multi-key) authentication
@@ -723,20 +762,6 @@ The adapter lives in the **separate** Go module `adapters/near`
 standard library (`crypto/sha256`) and chainpq's own `signature` package — it
 pulls in **no** NEAR SDK and adds **no** third-party dependency. The core
 chainpq `go.mod` is **unchanged** by this adapter.
-## Bitcoin (prototype)
-
-> **This is a PURELY ILLUSTRATIVE prototype, verified in Go only. Bitcoin has NO
-> way to verify an ML-DSA signature today, so the output of this adapter CANNOT
-> be spent on any Bitcoin network. It is NOT a Bitcoin protocol change and NOT an
-> on-chain measurement.** Read every caveat below before citing anything from
-> this section.
-
-The adapter lives in the **separate** Go module `adapters/bitcoin`
-(`github.com/Pantani/chainpq/adapters/bitcoin`). It depends only on the Go
-standard library (`crypto/sha256`) and chainpq's own `signature` package — it
-pulls in **no** Bitcoin library and adds **no** third-party dependency, exactly
-as the Solana adapter does. The core chainpq `go.mod` is **unchanged** by this
-adapter.
 
 **Consuming the adapter.** The module is not published and uses a local
 `replace github.com/Pantani/chainpq => ../..`. A consumer outside this
@@ -793,6 +818,84 @@ NEAR `Transaction` (NEAR hashes the Borsh serialization of the full
 and the actual action list, in the order and framing the protocol defines). This
 prototype hashes a fixed chainpq concatenation of opaque/hashed fields; it exists
 only to demonstrate domain separation.
+
+### Self-check (pinned, xi from `testdata/pqhd-v0.1.0/201.json`)
+
+- **Golden digest:** `Digest(baseOp)` is pinned to an independently computed
+  SHA-256 value (`15d61014…ea2fc0`, from a 215-byte preimage assembled with
+  `python3 -I`), so the encoding cannot drift silently. ✅
+- **Verify OK:** a signature from `SignOperation` verifies under
+  `VerifyOperation` across all 9 pinned xi seeds. ✅
+- **Tamper fails:** mutating any of the seven fields makes the same signature
+  fail with `chainpq.ErrVerification`; a flipped signature byte or a wrong public
+  key also fails. ✅
+- **Domain separation:** changing any field yields a **different** digest. ✅
+- **Size illustration:** `EstimateActionBytes(1952, 3309) = 5261` bytes vs
+  NEAR's 64-byte native ed25519 signature (`Ed25519SignatureSize`) — roughly
+  82× larger.
+
+### Hard limits — what is NOT true
+
+- **Access keys are ed25519/secp256k1 — ML-DSA is not a native key type.** A
+  NEAR account is controlled by ed25519 (or secp256k1) access keys, and
+  transactions are authenticated with those signatures checked by the protocol.
+  NEAR does **not** accept an ML-DSA signature as a native access key, and using
+  this library does not change that.
+- **ML-DSA verification would only be possible inside a WASM contract.** There
+  is **no** native on-chain ML-DSA verification on NEAR — no ML-DSA host
+  function, precompile, or native key type. A deployed WASM smart contract could
+  in principle run the FIPS 204 check in contract logic, but that is application
+  logic, not protocol support, and no such contract is deployed here. This
+  adapter makes **no** on-chain claim.
+- **The digest is a prototype, not a real Borsh Transaction hash.** It hashes a
+  fixed chainpq concatenation of opaque/hashed fields after a domain tag, not the
+  Borsh serialization of a real NEAR `Transaction`. No node can decode it and no
+  wallet produces it; it is not interoperable with any live chain.
+- **No derivation or address parity.** chainpq derives xi via **PQHD v0.1.0**;
+  NEAR key derivation is a different scheme. Account ids and the network id are
+  carried only as SHA-256 hashes, `PublicKey` is an opaque 32-byte value, and
+  this adapter does **not** derive or encode NEAR account addresses or access
+  keys. No mnemonic-level interoperability with any NEAR wallet is implied.
+- **The size number is a byte count, not gas.** `5261` = `1952 + 3309` is the
+  footprint of carrying the public key and signature as action/argument data; it
+  is **not** a gas figure and was **not** measured on any NEAR network. NEAR
+  enforces a `max_transaction_size` protocol-config limit on the whole
+  Borsh-serialized transaction (a runtime-config value, on the order of ~1.5 MiB
+  in recent protocol versions and read from the chain — not pinned here); the
+  artifacts fit comfortably within that envelope, unlike Solana's ~1232-byte
+  packet, so the illustration contrasts them against the 64-byte ed25519
+  signature rather than a transaction-size wall.
+- **No consensus compatibility is implied.** Nothing here touches NEAR
+  consensus, the runtime, or the protocol.
+
+### Vulnerabilities
+
+`govulncheck ./...` in the `adapters/near` submodule reports **no
+vulnerabilities**. Its only dependency is the core chainpq module (via the local
+`replace`); it adds no third-party code.
+
+## Bitcoin (prototype)
+
+> **This is a PURELY ILLUSTRATIVE prototype, verified in Go only. Bitcoin has NO
+> way to verify an ML-DSA signature today, so the output of this adapter CANNOT
+> be spent on any Bitcoin network. It is NOT a Bitcoin protocol change and NOT an
+> on-chain measurement.** Read every caveat below before citing anything from
+> this section.
+
+The adapter lives in the **separate** Go module `adapters/bitcoin`
+(`github.com/Pantani/chainpq/adapters/bitcoin`). It depends only on the Go
+standard library (`crypto/sha256`) and chainpq's own `signature` package — it
+pulls in **no** Bitcoin library and adds **no** third-party dependency, exactly
+as the Solana adapter does. The core chainpq `go.mod` is **unchanged** by this
+adapter.
+
+**Consuming the adapter.** The module is not published and uses a local
+`replace github.com/Pantani/chainpq => ../..`. A consumer outside this
+repository must add its own `replace` directive pointing at a checkout of
+chainpq, or wait for a published version.
+
+### What it does
+
 It signs and verifies an ML-DSA-65 (FIPS 204) signature over a domain-separated
 32-byte digest built from a minimal spend-authorization `Operation`:
 
@@ -845,58 +948,15 @@ produces or consumes this digest.
 ### Self-check (pinned, xi from `testdata/pqhd-v0.1.0/201.json`)
 
 - **Golden digest:** `Digest(baseOp)` is pinned to an independently computed
-  SHA-256 value (`15d61014…ea2fc0`, from a 215-byte preimage assembled with
-  python3 `-I`), so the encoding cannot drift silently. ✅
-  value (`1352a75b…36fabc06`, reproduced with `python3 -I` and `hashlib.sha256`
-  over the documented tagged-hash layout), so the encoding cannot drift
-  silently. ✅
+  SHA-256 value (`1352a75b…36fabc06`, reproduced with `python3 -I` and
+  `hashlib.sha256` over the documented tagged-hash layout), so the encoding
+  cannot drift silently. ✅
 - **Verify OK:** a signature from `SignOperation` verifies under
   `VerifyOperation` across all 9 pinned xi seeds. ✅
 - **Tamper fails:** mutating any of the seven fields makes the same signature
   fail with `chainpq.ErrVerification`; a flipped signature byte or a wrong public
   key also fails. ✅
 - **Domain separation:** changing any field yields a **different** digest. ✅
-- **Size illustration:** `EstimateActionBytes(1952, 3309) = 5261` bytes vs
-  NEAR's 64-byte native ed25519 signature (`Ed25519SignatureSize`) — roughly
-  82× larger.
-
-### Hard limits — what is NOT true
-
-- **Access keys are ed25519/secp256k1 — ML-DSA is not a native key type.** A
-  NEAR account is controlled by ed25519 (or secp256k1) access keys, and
-  transactions are authenticated with those signatures checked by the protocol.
-  NEAR does **not** accept an ML-DSA signature as a native access key, and using
-  this library does not change that.
-- **ML-DSA verification would only be possible inside a WASM contract.** There
-  is **no** native on-chain ML-DSA verification on NEAR — no ML-DSA host
-  function, precompile, or native key type. A deployed WASM smart contract could
-  in principle run the FIPS 204 check in contract logic, but that is application
-  logic, not protocol support, and no such contract is deployed here. This
-  adapter makes **no** on-chain claim.
-- **The digest is a prototype, not a real Borsh Transaction hash.** It hashes a
-  fixed chainpq concatenation of opaque/hashed fields after a domain tag, not the
-  Borsh serialization of a real NEAR `Transaction`. No node can decode it and no
-  wallet produces it; it is not interoperable with any live chain.
-- **No derivation or address parity.** chainpq derives xi via **PQHD v0.1.0**;
-  NEAR key derivation is a different scheme. Account ids and the network id are
-  carried only as SHA-256 hashes, `PublicKey` is an opaque 32-byte value, and
-  this adapter does **not** derive or encode NEAR account addresses or access
-  keys. No mnemonic-level interoperability with any NEAR wallet is implied.
-- **The size number is a byte count, not gas.** `5261` = `1952 + 3309` is the
-  footprint of carrying the public key and signature as action/argument data; it
-  is **not** a gas figure and was **not** measured on any NEAR network. NEAR
-  enforces a `max_transaction_size` protocol-config limit on the whole
-  Borsh-serialized transaction (a runtime-config value, on the order of ~1.5 MiB
-  in recent protocol versions and read from the chain — not pinned here); the
-  artifacts fit comfortably within that envelope, unlike Solana's ~1232-byte
-  packet, so the illustration contrasts them against the 64-byte ed25519
-  signature rather than a transaction-size wall.
-- **No consensus compatibility is implied.** Nothing here touches NEAR
-  consensus, the runtime, or the protocol.
-
-### Vulnerabilities
-
-`govulncheck ./...` in the `adapters/near` submodule reports **no
 - **Wrong scheme rejected:** because `signature.MLDSA65Key` is a type alias for
   the scheme-tagged `signature.Key`, `SignOperation` requires
   `key.Scheme() == derivation.MLDSA65` and rejects ML-DSA-44/87 keys with a

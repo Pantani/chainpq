@@ -7,8 +7,9 @@ tied together by a small high-level `wallet` API.
 > ## EXPERIMENTAL — DO NOT USE FOR REAL FUNDS
 >
 > chainpq wraps a **draft** derivation scheme (PQHD **v0.1.0**, pinned to a
-> single upstream commit) and is **unaudited** and **not FIPS-certified**.
-> Keys produced here must not protect real assets. See [Limits](#limits).
+> single upstream commit) and its own derivation and wallet code is
+> **unaudited** and **not FIPS-validated**. Keys produced here must not protect
+> real assets. See [Limits](#limits).
 
 ## Installation
 
@@ -103,8 +104,12 @@ code — never the code alone.
 
 ## Limits
 
-- **Not for real funds.** The derivation is a draft; the code is unaudited and
-  not FIPS-certified.
+- **Not for real funds.** The derivation is a draft and chainpq's own code is
+  unaudited. The ML-DSA primitive it calls runs inside the CMVP-validated Go
+  Cryptographic Module (FIPS 140-3 certificate #5581) when built with
+  `GOFIPS140=v1.26.0` on a toolchain that carries the validated module, but
+  chainpq's own derivation, wallet, and secret handling are themselves neither
+  FIPS-validated nor independently audited.
 - **No native blockchain interop.** chainpq does **not** make Bitcoin, Ethereum,
   Solana, Cosmos, CometBFT, Substrate/Polkadot, NEAR, Aptos, or Sui natively
   accept the ML-DSA-65 keys it generates. A standard Ethereum EOA (secp256k1/ECDSA)

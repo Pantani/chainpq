@@ -49,6 +49,7 @@ import (
 
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/derivation"
+	"github.com/Pantani/chainpq/internal/wipe"
 	"github.com/Pantani/chainpq/mnemonic"
 )
 
@@ -80,7 +81,7 @@ func DeriveSeed(phrase, passphrase string, params derivation.Params) ([]byte, er
 	if err != nil {
 		return nil, fmt.Errorf("chainpq: bip39 seed: %w", err)
 	}
-	defer wipe(seed)
+	defer wipe.Bytes(seed)
 	return deriveXi(seed, params)
 }
 
@@ -118,9 +119,9 @@ func deriveXi(seed []byte, params derivation.Params) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer wipe(k)
+	defer wipe.Bytes(k)
 	entropy := bip85Entropy(k)
-	defer wipe(entropy)
+	defer wipe.Bytes(entropy)
 	return expandSHAKE256(entropy, xiLen)
 }
 
@@ -140,12 +141,4 @@ func deriveNode(seed []byte, params derivation.Params) ([]byte, error) {
 	}
 	defer leaf.zero()
 	return leaf.bytes(), nil
-}
-
-// wipe zeroes b best-effort. Go's garbage collector may already have copied the
-// backing array, so this reduces but cannot eliminate secret residue.
-func wipe(b []byte) {
-	for i := range b {
-		b[i] = 0
-	}
 }
