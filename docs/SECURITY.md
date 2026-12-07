@@ -31,8 +31,13 @@ derived keys, paths, and byte layout may change between draft revisions.
 
 - Implementing ML-DSA, ML-KEM, SLH-DSA, or any cryptographic primitive from
   scratch — chainpq delegates to vetted libraries only.
-- ML-KEM / key establishment (signatures only), SLH-DSA, multisig, and
-  aggregation in this first cut.
+- ML-KEM / key establishment (signatures only), SLH-DSA, and native signature
+  aggregation. (k-of-n threshold multisig IS wired — on Cosmos via the SDK's
+  native scheme, and on Sui / NEAR / Solana via the chainpq core `multisig/`
+  primitive; see [COMPATIBILITY.md](COMPATIBILITY.md). ML-DSA (FIPS 204) has
+  no native signature aggregation, so a k-of-n multisig is a collection of
+  independent ML-DSA signatures that grows linearly with the number of
+  signers — true aggregation remains out of scope.)
 - A universal cross-chain address format.
 - Changing or activating a post-quantum scheme inside the Ethereum, Bitcoin,
   Cosmos, or CometBFT protocols. Integration is not protocol activation: a

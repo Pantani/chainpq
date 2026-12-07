@@ -72,6 +72,35 @@ All notable changes to chainpq are recorded here. The format follows
   single-key `SHA256(pubkey)[:20]` over the raw ML-DSA-65 public key.
   `DEPENDENCIES.md` notes the `crypto/keys/multisig` usage (same module, no new
   third-party dependency).
+- **Native-ML-DSA uplift propagated to adapter Go docs, root `doc.go`, and
+  example banners.** `docs/COMPATIBILITY.md` and `docs/ROADMAP.md` were
+  already corrected for NEAR mainnet (NEP-645 Final, nearcore 2.13) and Sui
+  devnet/testnet (mainnet targeted Q1 2027), but the adapter Go doc comments
+  in `adapters/near/near.go`, `adapters/sui/sui.go`, and both chains'
+  `multisig.go` package docs still said there was "no native on-chain ML-DSA
+  verification" there, which is no longer accurate. `doc.go` and the
+  `examples/create-wallet` / `examples/sign-message` banners still said
+  chainpq is "neither FIPS-certified nor audited" without noting that the
+  ML-DSA primitive runs inside the CMVP-validated Go Cryptographic Module
+  (FIPS 140-3 cert #5581) under `GOFIPS140` on an officially certified
+  toolchain. All of those are now reconciled with the already-corrected
+  prose in `COMPATIBILITY.md`, `ROADMAP.md`, and `SECURITY.md`. No behaviour
+  change; each adapter still verifies off-chain in Go and makes no on-chain
+  claim.
+- **`docs/SECURITY.md` out-of-scope list brought in line with the shipped
+  multisig surface.** The "ML-KEM / key establishment, SLH-DSA, multisig,
+  and aggregation" bullet listed multisig as out of scope, but k-of-n
+  threshold multisig has been wired on Cosmos (native SDK scheme) and on
+  Sui / NEAR / Solana (chainpq core `multisig/` primitive) for a while. The
+  bullet now only lists what is genuinely out of scope (ML-KEM, SLH-DSA, and
+  native signature aggregation) and references `COMPATIBILITY.md` for the
+  multisig surface. ML-DSA (FIPS 204) has no native signature aggregation,
+  so true aggregation remains out of scope.
+- **`docs/COMPATIBILITY.md` Go-version rationale corrected.** The toolchain
+  row claimed `crypto/mldsa` "has been in the stdlib since Go 1.26";
+  `crypto/mldsa` is actually a new package in the **Go 1.27** release
+  notes. The 1.27.4 floor is now described as the first patch after that
+  addition, bringing the Go 1.27.4 toolchain's FIPS 140-3 module v1.26.0.
 - **Cosmos "two SDK versions" narrative reframed to "two independent Go
   module graphs".** `docs/ROADMAP.md`, `docs/DEPENDENCIES.md`,
   `docs/COMPATIBILITY.md`, `README.md`, and `.github/workflows/ci.yml` still

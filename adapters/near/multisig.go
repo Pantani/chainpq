@@ -5,9 +5,9 @@ package near
 // prototype: several ML-DSA-65 members jointly authorize one Operation, and a
 // threshold of their signatures over the operation's digest is checked ENTIRELY
 // IN GO, simulating what a WASM verifier contract would check. Everything the
-// package doc says about the single-key adapter applies here too — there is no
-// native on-chain ML-DSA verification on NEAR, and this proves nothing about a
-// live network.
+// package doc says about the single-key adapter applies here too — NEAR now
+// has native ML-DSA-65 access keys on mainnet (NEP-645 Final, nearcore 2.13),
+// but this adapter still verifies off-chain in Go and makes no on-chain claim.
 //
 // # No aggregation, and size
 //

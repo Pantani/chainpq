@@ -10,22 +10,23 @@
 //
 // This is a VERIFIER-CONTRACT PROTOTYPE, not a NEAR protocol change.
 //
-//   - A NEAR account is controlled by access keys that are ed25519 (or
-//     secp256k1) keys, and transactions are authenticated with ed25519 (or
-//     secp256k1) signatures checked by the protocol. NEAR does NOT accept an
-//     ML-DSA signature as a native access-key type, and importing this library
-//     does not change that. ML-DSA verification would only be possible INSIDE a
-//     WASM smart contract that performs the check in contract logic — never as a
-//     native key.
+//   - NEAR shipped NATIVE ML-DSA-65 access keys on MAINNET as of nearcore
+//     v2.13 (NEP-645 Final, mid-2026): a NEAR account can now hold an access
+//     key whose public-key type is ML-DSA-65 — the FIPS 204 parameter set
+//     chainpq emits — and the protocol verifies its signatures natively (with
+//     a 100 Ggas per-verify gas surcharge). This is a genuine convergence
+//     point with chainpq's scheme; ed25519 and secp256k1 access keys remain
+//     supported alongside ML-DSA-65.
 //
-//   - There is NO native on-chain ML-DSA verification on NEAR today. The
-//     protocol exposes ed25519 and secp256k1; there is no ML-DSA host function,
-//     precompile, or native key type. A contract could in principle verify an
-//     ML-DSA-65 signature itself, but that is application logic, not protocol
-//     support, and no such contract is deployed here. This package therefore
-//     verifies ENTIRELY IN GO. It simulates what such a verifier contract would
-//     check (recompute the digest, verify the signature); it does NOT and cannot
-//     prove anything about a live NEAR network.
+//   - HOWEVER, THIS ADAPTER DOES NOT USE NEAR'S NATIVE VERIFICATION — it
+//     verifies ENTIRELY IN GO. It performs its own Go-side crypto/mldsa check
+//     and does not submit anything to, or depend on, a live NEAR network. It
+//     simulates what a verifier contract would check (recompute the digest,
+//     verify the signature); it makes NO on-chain claim, does not construct a
+//     real Borsh-serialized NEAR Transaction, and does not derive a real NEAR
+//     access-key or account id. A real NEAR interaction with chainpq keys
+//     would need integration with a NEAR client against the protocol's native
+//     verifier, which this adapter does not do.
 //
 //   - The digest encoding below is a PROTOTYPE encoding. It is NOT the SHA-256
 //     hash of a real Borsh-serialized NEAR Transaction, and no wallet, contract,

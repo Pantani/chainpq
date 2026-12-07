@@ -63,7 +63,9 @@ func report(w *wallet.Wallet) {
 func printBanner() {
 	fmt.Println("=====================================================================")
 	fmt.Println(" chainpq create-wallet example — EXPERIMENTAL (PQHD v0.1.0 draft)")
-	fmt.Println(" DO NOT USE FOR REAL FUNDS. Keys are unaudited and not FIPS-certified.")
+	fmt.Println(" DO NOT USE FOR REAL FUNDS. The ML-DSA primitive comes from the Go")
+	fmt.Println(" stdlib (CMVP-validated under GOFIPS140 on a certified toolchain);")
+	fmt.Println(" chainpq's own derivation/wallet is NOT FIPS-validated and unaudited.")
 	fmt.Println(" No mnemonic, seed, or private key is printed by this program.")
 	fmt.Println("=====================================================================")
 }

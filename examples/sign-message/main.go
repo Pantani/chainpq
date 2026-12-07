@@ -84,7 +84,9 @@ func report(pub, sig []byte, verifyErr error) {
 func printBanner() {
 	fmt.Println("=====================================================================")
 	fmt.Println(" chainpq sign-message example — EXPERIMENTAL (PQHD v0.1.0 draft)")
-	fmt.Println(" DO NOT USE FOR REAL FUNDS. Keys are unaudited and not FIPS-certified.")
+	fmt.Println(" DO NOT USE FOR REAL FUNDS. The ML-DSA primitive comes from the Go")
+	fmt.Println(" stdlib (CMVP-validated under GOFIPS140 on a certified toolchain);")
+	fmt.Println(" chainpq's own derivation/wallet is NOT FIPS-validated and unaudited.")
 	fmt.Println(" The mnemonic is a PUBLIC test vector; no secret is printed.")
 	fmt.Println("=====================================================================")
 }
