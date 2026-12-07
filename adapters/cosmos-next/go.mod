@@ -8,7 +8,7 @@ replace github.com/Pantani/chainpq => ../..
 
 require (
 	github.com/Pantani/chainpq v0.0.0-00010101000000-000000000000
-	github.com/cosmos/cosmos-sdk v0.55.1
+	github.com/cosmos/cosmos-sdk v0.55.2
 )
 
 require (
