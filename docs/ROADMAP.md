@@ -35,29 +35,13 @@ against the pinned official vectors:
   SDK's own `mldsa65.PubKey.Address()`), proven across **two** released SDK
   versions (`adapters/cosmos` @ v0.55.2 and `adapters/cosmos-next` @ v0.55.1);
   an Ethereum smart-account prototype adapter; a Solana verifier-program
-  prototype adapter (Go-only, stdlib SHA-256, no Solana SDK dependency); a
-  Substrate/Polkadot signed-extrinsic prototype adapter; and a Bitcoin
-  purely-illustrative prototype adapter (Go-only, stdlib SHA-256 BIP-340 tagged
-  hash, no Bitcoin dependency — Bitcoin has no way to verify ML-DSA, so nothing
-  it produces is spendable). The Cosmos work is derivation parity, not on-chain
-  activation; the rest are integration experiments, not protocol activation.
-- **Blockchain adapters** (prototype, isolated submodules): a Cosmos SDK v0.55
-  ML-DSA-65 compatibility adapter, an Ethereum smart-account prototype adapter,
-  a Solana verifier-program prototype adapter (Go-only, stdlib SHA-256, no Solana
-  SDK dependency), a Substrate/Polkadot signed-extrinsic prototype adapter, a
-  Bitcoin purely-illustrative prototype adapter (Go-only, stdlib SHA-256 BIP-340
-  tagged hash, no Bitcoin dependency — Bitcoin has no way to verify ML-DSA, so
-  nothing it produces is spendable), and a Sui Move-verifier-module prototype
-  adapter (Go-only, BLAKE2b-256 intent-prefixed digest). These are integration
+  prototype adapter; a Substrate/Polkadot signed-extrinsic prototype adapter; a
+  NEAR verifier-contract prototype adapter; Aptos and Sui Move-verifier-module
+  prototype adapters; and a Bitcoin purely-illustrative prototype adapter
+  (Bitcoin has no way to verify ML-DSA, so nothing it produces is spendable).
+  Every prototype is Go-only with no chain SDK dependency. The Cosmos work is
+  derivation parity, not on-chain activation; the rest are integration
   experiments, not protocol activation.
-  SDK dependency), a Substrate/Polkadot signed-extrinsic prototype adapter, and a
-  NEAR verifier-contract prototype adapter (Go-only, stdlib SHA-256, no NEAR SDK
-  dependency). These are integration experiments, not protocol activation.
-  Bitcoin purely-illustrative prototype adapter (Go-only, stdlib SHA-256 BIP-340
-  tagged hash, no Bitcoin dependency — Bitcoin has no way to verify ML-DSA, so
-  nothing it produces is spendable), and an Aptos Move-verifier-module prototype
-  adapter (Go-only, stdlib SHA3-256, no Aptos SDK dependency). These are
-  integration experiments, not protocol activation.
 - **Hardening**: benchmarks, extended fuzzing with persisted corpus,
   `govulncheck` across all three modules, dependency/license review, CI matrix
   (Linux + macOS), and this release's documentation.

@@ -106,61 +106,21 @@ code — never the code alone.
 - **Not for real funds.** The derivation is a draft; the code is unaudited and
   not FIPS-certified.
 - **No native blockchain interop.** chainpq does **not** make Bitcoin, Ethereum,
-  Solana, Cosmos, CometBFT, Substrate/Polkadot, Sui, or Bitcoin natively accept
-  Solana, Cosmos, CometBFT, Substrate/Polkadot, Aptos, or Bitcoin natively accept
-  the ML-DSA-65 keys it generates. A standard Ethereum EOA (secp256k1/ECDSA)
+  Solana, Cosmos, CometBFT, Substrate/Polkadot, NEAR, Aptos, or Sui natively
+  accept the ML-DSA-65 keys it generates. A standard Ethereum EOA (secp256k1/ECDSA)
   cannot verify these signatures. The Cosmos adapter is tested for ML-DSA-65
-  signature and key-format interoperability with cosmos-sdk v0.55.2, not for
-  derivation or account parity. The Ethereum and Solana adapters are Go-only
-  prototypes; nothing is verified on-chain. The Substrate/Polkadot adapter is
-  likewise a Go-only signed-extrinsic prototype: `MultiSignature` has no ML-DSA
-  variant, there is no native on-chain ML-DSA verification, and `Signer` is an
-  opaque id with no derivation/SS58 parity. The Sui adapter is a Go-only
-  Move-verifier-module prototype: Sui accounts use ed25519/secp256k1/secp256r1,
-  ML-DSA is not a native key type (it would only work inside a Move module), and
-  while the 3-byte intent prefix is real, the payload after it is a prototype, not
-  Sui's BCS `TransactionData`. The Bitcoin adapter is **purely illustrative**:
-  Bitcoin Script has no ML-DSA opcode and no way to verify ML-DSA on any network
-  (it would need a new soft-fork opcode or a nonexistent covenant), so nothing it
-  produces is spendable and its digest is a prototype, not a real sighash (see
-  opaque id with no derivation/SS58 parity. The Aptos adapter is a Go-only
-  Move-verifier-module prototype: Aptos accounts use ed25519/multi-ed25519/secp256k1,
-  ML-DSA is not a native key type (it would only work inside a Move module), and
-  the digest is a prototype encoding, not Aptos's real `APTOS::RawTransaction`
-  signing message. The Bitcoin adapter is **purely illustrative**: Bitcoin Script
-  has no ML-DSA opcode and no way to verify ML-DSA on any network (it would need a
-  new soft-fork opcode or a nonexistent covenant), so nothing it produces is
-  Solana, Cosmos, CometBFT, Substrate/Polkadot, or NEAR natively accept the
-  ML-DSA-65 keys it generates. A standard Ethereum EOA (secp256k1/ECDSA) cannot
-  verify these signatures. The Cosmos adapter is tested for ML-DSA-65 signature
-  and key-format interoperability with cosmos-sdk v0.55.2, not for derivation or
-  account parity. The Ethereum and Solana adapters are Go-only prototypes; nothing
-  is verified on-chain. The Substrate/Polkadot adapter is likewise a Go-only
-  signed-extrinsic prototype: `MultiSignature` has no ML-DSA variant, there is no
-  native on-chain ML-DSA verification, and `Signer` is an opaque id with no
-  derivation/SS58 parity. The NEAR adapter is a Go-only verifier-contract
-  prototype: NEAR access keys are ed25519/secp256k1, ML-DSA is not a native key
-  type, ML-DSA verification is possible only inside a WASM contract, and the
-  digest is a prototype encoding — **not** the SHA-256 of a real Borsh-serialized
-  NEAR `Transaction` (see
-  Solana, Cosmos, CometBFT, or Substrate/Polkadot natively accept the ML-DSA-65
-  keys it generates. A standard Ethereum EOA (secp256k1/ECDSA) cannot verify these
-  signatures. The Cosmos adapter is tested for ML-DSA-65 signature/key-format
-  interoperability **and** account-address derivation (`SHA256(pubkey)[:20]` via
-  the SDK's own `mldsa65.PubKey.Address()`) across cosmos-sdk v0.55.2
-  (`adapters/cosmos`) and v0.55.1 (`adapters/cosmos-next`); this is byte-level
-  parity for a shared seed and address derivation the SDK *would* produce — **not**
-  mnemonic-level derivation parity and **not** on-chain account activation (no
-  live Cosmos chain activates ML-DSA-65 accounts).
-  The Ethereum and Solana adapters are Go-only prototypes; nothing is verified
-  on-chain. The Substrate/Polkadot adapter is likewise a Go-only signed-extrinsic
-  prototype: `MultiSignature` has no ML-DSA variant, there is no native on-chain
-  ML-DSA verification, and `Signer` is an opaque id with no derivation/SS58
-  parity. The Bitcoin adapter is **purely illustrative**: Bitcoin Script has no
+  signature/key-format interoperability **and** account-address derivation
+  (`SHA256(pubkey)[:20]` via the SDK's own `mldsa65.PubKey.Address()`) across
+  cosmos-sdk v0.55.2 (`adapters/cosmos`) and v0.55.1 (`adapters/cosmos-next`) —
+  byte-level parity for a shared seed, **not** mnemonic-level derivation parity
+  and **not** on-chain account activation. The Ethereum, Solana,
+  Substrate/Polkadot, NEAR, Aptos, and Sui adapters are Go-only prototypes:
+  nothing is verified on-chain, none of these chains accepts ML-DSA as a native
+  key type, and each digest is a prototype encoding, not the chain's real signing
+  payload. The Bitcoin adapter is **purely illustrative**: Bitcoin Script has no
   ML-DSA opcode and no way to verify ML-DSA on any network (it would need a new
   soft-fork opcode or a nonexistent covenant), so nothing it produces is
-  spendable and its digest is a prototype, not a real sighash (see
-  [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)).
+  spendable. See [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 - **PQHD is not ERC-8499.** They are separate specifications with different
   derivations and are not interoperable. See
   [`docs/DERIVATION.md`](docs/DERIVATION.md).

@@ -49,19 +49,13 @@ asserted in the test suite (owned by the test-engineer), not in the examples.
 Cosmos SDK is **Fase 7** (implemented — signature/key-format parity **and**
 ML-DSA-65 account-address derivation tested, across two released SDK versions;
 see the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
-(implemented — see the section below), **not** a protocol change. Solana is a
-Go-only verifier-program prototype (implemented — see the section below),
-Substrate / Polkadot is a Go-only signed-extrinsic prototype (implemented — see
-the section below), Sui is a Go-only Move-verifier-module prototype
-(implemented — see the section below), and Bitcoin is a **purely illustrative**
-Go-only prototype
-the section below), Aptos is a Go-only Move-verifier-module prototype
-(implemented — see the section below), and Bitcoin is a **purely illustrative**
-Go-only prototype
-the section below), and NEAR is a Go-only verifier-contract prototype
-the section below), and Bitcoin is a **purely illustrative** Go-only prototype
-(implemented — see the section below), likewise **not** protocol changes.
-chainpq does not make any of these chains natively accept its ML-DSA-65 keys.
+(implemented — see the section below), **not** a protocol change. Solana
+(verifier-program), Substrate / Polkadot (signed-extrinsic), NEAR
+(verifier-contract), and Aptos and Sui (Move-verifier-module) are likewise
+Go-only prototypes, and Bitcoin is a **purely illustrative** Go-only prototype
+(its output cannot be spent on any network) — all implemented, none a protocol
+change (see their sections below). chainpq does not make any of these chains
+natively accept its ML-DSA-65 keys.
 
 | Target | SDK / version | Tested? | Notes |
 |--------|---------------|---------|-------|
