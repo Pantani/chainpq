@@ -414,9 +414,9 @@ only Cosmos and Sui land on chainpq's ML-DSA-65.
 - **Blocking/depends-on:** a real adapter is blocked on Sui's ML-DSA-65 signing
   format stabilizing (testnet/mainnet) and ideally a published SIP; the doc-drift
   fix can land now.
-- **Confidence:** verified (devnet protocol-139 native ML-DSA-65 + roadmap from
-  Mysten blog and multiple reports, 2026-12-06); likely (testnet "end-2026" /
-  mainnet "Q1 2027" dates are project targets, not guarantees).
+- **Confidence:** verified (devnet protocol-139 native ML-DSA-65 + testnet
+  availability per the 3-Dec-2026 Mysten blog update, 2026-12-06); likely
+  (mainnet "Q1 2027" date is a project target, not a guarantee).
 - **Sources:** [sui.io/blog/suis-post-quantum-signature-schemes],
   [sui.io/blog/making-sui-quantum-ready],
   [theblock.co 2026-08-06 Sui post-quantum],

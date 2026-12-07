@@ -25,11 +25,12 @@ parte. Nenhum caminho de vazamento de segredo nos sete adapters novos. O ciclo
 anterior (pins 200/202, `xiLen`, varredura multi-scheme de godoc) está todo
 resolvido.
 
-**O movimento mais importante deste ciclo é o NOW-1: corrigir o guard de scheme
-ausente no adapter Substrate (CODE-1).** É a única lacuna real de
-correção/consistência do código — `substrate.SignOperation` é o único dos sete
-adapters Go-only que não rejeita ML-DSA-44/87, deixando uma armadilha fail-closed
-tardia e sem teste de rejeição cross-scheme. Tudo o mais é drift de documentação
+**O movimento mais importante deste ciclo foi o NOW-1: o guard de scheme ausente
+no adapter Substrate (CODE-1), ✅ já corrigido neste PR (#19).** Era a única lacuna
+real de correção/consistência do código — `substrate.SignOperation` era o único dos
+sete adapters Go-only que não rejeitava ML-DSA-44/87, deixando uma armadilha
+fail-closed tardia e sem teste de rejeição cross-scheme; agora rejeita, com teste
+table-driven. Tudo o mais é drift de documentação
 (interna e de `COMPATIBILITY.md` contra a realidade upstream) e dívida de
 copy-paste.
 
@@ -247,7 +248,7 @@ só para rastreabilidade do SPEC-17._
 | Item | De | Por que later / confiança |
 |------|----|---------------------------|
 | **[L-1] Teste de paridade de derivação mnemonic-level contra o cosmos-sdk (default PQHD)** | SPEC-2 | A única feature-candidata real, e **bloqueada**. cosmos-sdk **PR #26872** ("derive ML-DSA-65 account keys with PQHD (BIP85) by default") **ainda aberto e bloqueado** (re-verificado 2026-12-06): change-requests de dianab-cl (13-nov) e aljo242 (17-nov) ainda bloqueiam, apesar do pedido de re-review em 3-dez no head `7ba669f103`; sem milestone/release-alvo. Adota o path **byte-idêntico** + scheme index 201 como **default** do SDK. **Quando mergear + sair num release taggeado**, adicionar teste "mesmo mnemonic → mesmo `xi`/pubkey" contra o SDK default-PQHD e promover o claim "derivation parity = NO". Até lá, manter o caveat de v0.55.x inalterado. _Verificado: path/default/estado-bloqueado; provável: forma final da API e release-alvo._ |
-| **[L-2] Adapter Sui real (sobre ML-DSA-65 nativo)** | SPEC-15 | Convergência genuína (2ª cadeia, com Cosmos, onde as chaves ML-DSA-65 de chainpq podem ser nativamente verificáveis). Bloqueado até o formato de assinatura `TransactionData` BCS + flag-byte ML-DSA-65 estabilizar em testnet/mainnet (idealmente um SIP publicado). _Verificado (devnet nativo); provável (datas testnet fim-2026 / mainnet Q1-2027 são alvos)._ |
+| **[L-2] Adapter Sui real (sobre ML-DSA-65 nativo)** | SPEC-15 | Convergência genuína (2ª cadeia, com Cosmos, onde as chaves ML-DSA-65 de chainpq podem ser nativamente verificáveis). Bloqueado até o formato de assinatura `TransactionData` BCS + flag-byte ML-DSA-65 estabilizar em mainnet (idealmente um SIP publicado). _Verificado (devnet + testnet nativos, blog de 3-dez-2026); provável (mainnet Q1-2027 é alvo de projeto)._ |
 | **[L-3] Adapter NEAR real** | SPEC-16 | Bloqueado em confirmar o **nível** ML-DSA da NEAR e o formato de payload de assinatura (hash Borsh `Transaction`). O doc-fix vai agora (NOW-3); o adapter real espera. _Verificado (assinatura nativa existe); open question (nível)._ |
 | **[L-4] Re-pin PQHD para v1.0** | SPEC-1 | HEAD upstream ainda é o commit pinado `c98c938…`, sem tags. Monitoramento puro; re-pin é movimento coordenado (código + vetores + `PROVENANCE.json` + CHANGELOG), nunca bump isolado. Opcional: nota datada "pin re-verified 2026-12-06". _Verificado._ |
 | **[L-5] SLH-DSA (FIPS 205, schemes 300–311)** | SPEC-5 | Registry marca 300–311 active, mas a stdlib Go ainda **não tem `crypto/slhdsa`** nem proposta aceita. Viola a regra stdlib-only / no-hand-rolled-crypto. Rastrear a proposta stdlib. **Desbloquearia Aptos (AIP-137) e a trilha de vault do Sui.** _Verificado._ |
@@ -273,7 +274,7 @@ só para rastreabilidade do SPEC-17._
 | ML-KEM (L80-82) | **listado** — parado, fora de escopo | L-6 |
 | Multisig / aggregation (L83-84) | **listado** — inalterado | L-8 |
 | Ethereum post-quantum (tracking only) (L85-93) | **listado** — decisão carregada | NEXT-2 |
-| _(novo)_ Substrate sem guard de scheme (`substrate.go:183-193`) | **new** — única lacuna de correção | NOW-1 |
+| _(novo)_ Substrate sem guard de scheme (`substrate.go:183-193`) | **new → ✅ resolvido neste PR (#19)** — única lacuna de correção | NOW-1 |
 | _(novo)_ `DEPENDENCIES.md` cobre 3 de 10 módulos | **new** | NOW-2 |
 | _(novo)_ Caveats Sui/NEAR/Bitcoin em `COMPATIBILITY.md` em drift (SPEC-12/15/16) | **new** | NOW-3 |
 | _(novo)_ Copy-paste debt sem helper/gate (7 adapters) | **new** | NEXT-1 |
