@@ -49,7 +49,7 @@ are otherwise identical in dependency shape.
 
 | Module | Dependency | Version | License | Why it is used |
 |--------|------------|---------|---------|----------------|
-| `adapters/cosmos` | `github.com/cosmos/cosmos-sdk` | v0.55.2 | Apache-2.0 | Supplies the ML-DSA-65 key types (`crypto/keys/mldsa65`), ADR-28-style account-address derivation (`mldsa65.PubKey.Address()`), and cross-verifies signatures in both directions. It does not produce canonical sign-bytes: callers supply the protocol sign-bytes. |
+| `adapters/cosmos` | `github.com/cosmos/cosmos-sdk` | v0.55.2 | Apache-2.0 | Supplies the ML-DSA-65 key types (`crypto/keys/mldsa65`), ADR-28-style account-address derivation (`mldsa65.PubKey.Address()`), native threshold multisig (`crypto/keys/multisig`, `LegacyAminoPubKey`) for the k-of-n wiring, and cross-verifies signatures in both directions. It does not produce canonical sign-bytes: callers supply the protocol sign-bytes. |
 | `adapters/cosmos` | `github.com/Pantani/chainpq` | (local `replace`) | — | The core library. |
 | `adapters/cosmos-next` | `github.com/cosmos/cosmos-sdk` | v0.55.1 | Apache-2.0 | Same adapter surface pinned to the **earlier** released SDK that also exposes `crypto/keys/mldsa65`, demonstrating version parity. |
 | `adapters/cosmos-next` | `github.com/Pantani/chainpq` | (local `replace`) | — | The core library. |

@@ -26,6 +26,17 @@ All notable changes to chainpq are recorded here. The format follows
   giving **three** convergence points — Cosmos, NEAR, Sui. Verified against public
   reporting 2026-12-07; confirm against the chains' primary release notes before
   relying on protocol-version specifics.
+- **`docs/COMPATIBILITY.md` + `docs/DEPENDENCIES.md` document the Cosmos
+  threshold-multisig surface.** The merged multisig wiring
+  (`adapters/cosmos/multisig.go`) was tested and in the CHANGELOG/ROADMAP but
+  absent from the compatibility doc the README cites as "what is actually
+  tested." The Cosmos section now covers the API (`NewMultisigPubKey`,
+  `AssembleMultisig`, `VerifyMultisig(Parts)`, `MultisigAccountAddress`), the
+  no-aggregation/linear-size reality of k-of-n ML-DSA-65, and — importantly —
+  that the multisig address is a **different** scheme from the single-key one:
+  `LegacyAminoPubKey.Address()` = `RIPEMD160(SHA256(...))`, not the single-key
+  `SHA256(pubkey)[:20]`. `DEPENDENCIES.md` notes the `crypto/keys/multisig`
+  usage (same module, no new third-party dependency).
 - **FIPS framing corrected to match the now-CMVP-validated Go module.** The flat
   "not FIPS-certified" wording in `README.md`, `docs/ROADMAP.md`, and
   `docs/SECURITY.md` was overbroad: the Go Cryptographic Module behind

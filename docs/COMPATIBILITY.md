@@ -182,6 +182,39 @@ produce for such an account, not addresses observed on any running network.
 **Mnemonic-level derivation parity still = NO** (see the paragraph above): the
 address parity holds only when the **same xi seed** is fed to both engines.
 
+**Threshold multisig = SUPPORTED (native SDK wiring; no on-chain activation).**
+`adapters/cosmos/multisig.go` bridges chainpq ML-DSA-65 members to the SDK's
+**native** threshold multisig (`crypto/keys/multisig`,
+`cosmos.crypto.multisig.LegacyAminoPubKey`). The SDK multisig is generic over
+`cryptotypes.PubKey`, and the pinned v0.55.2 fork already registers
+`*mldsa65.PubKey` in its amino/proto codecs and in the ante-handler gas
+consumer, so this is **pure wiring over the SDK's own code — no SDK change**.
+
+- **API:** `NewMultisigPubKey(threshold, memberPubs)` composes an ordered,
+  distinct member set into a `*LegacyAminoPubKey`; `AssembleMultisig` /
+  `VerifyMultisig` / `VerifyMultisigParts` collect and k-of-n–verify member
+  signatures (each member named by public key, supplied in any order);
+  `MultisigAccountAddress` / `MultisigBech32Address` derive the address.
+- **No aggregation.** ML-DSA (FIPS 204) has no native signature aggregation, so a
+  k-of-n multisig is a **collection** of independent ML-DSA-65 signatures — one
+  3309-byte signature per participating signer — and the assembled blob grows
+  **linearly** with the number of signers.
+- **Same message, empty context.** Every member signs the **same** sign-bytes
+  with the empty FIPS 204 context (what `mldsa65.PubKey.VerifySignature` uses), so
+  a member signature from `SignFromSeed` / `signature.Key.Sign(msg, nil)` verifies
+  here. The per-part sign-mode tag is a non-semantic SDK routing detail, not a
+  claim that `msg` is a `SignDoc`.
+- **The multisig address is a DIFFERENT scheme from the single-key one above.**
+  It is `LegacyAminoPubKey.Address()` = `AddressHash(amino-proto-bytes)` =
+  **`RIPEMD160(SHA256(...))`** (the 20-byte secp256k1-style scheme), computed by
+  the SDK's own code — **not** the single-key `SHA256(pubkey)[:20]`. It depends on
+  both the member set **and its order**, so `NewMultisigPubKey` preserves caller
+  order. Bech32 uses the SDK's own `Bech32ifyAddressBytes`.
+- **Same gate as the single-key path:** derivation parity is still NO, and **no
+  on-chain activation** — no live Cosmos chain activates ML-DSA-65 (multisig or
+  single) accounts today. This is format/address wiring the SDK *would* accept,
+  not anything observed on a running network.
+
 **Vulnerabilities (isolated to the adapter submodules).** `govulncheck ./...`
 reports **0 vulnerabilities in called code** and 3 in required-but-uncalled
 transitive modules, identically for both `adapters/cosmos` (v0.55.2) and
