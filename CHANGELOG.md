@@ -32,6 +32,17 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Project governance, repository metadata, and PR-convention CI.** Added an
+  MIT `LICENSE` (the README previously referenced license terms that did not
+  exist), `.github/CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant
+  2.1), `CODEOWNERS`, a pull-request template, and structured issue forms
+  (bug report / feature request) with a config that routes vulnerabilities to
+  private reporting. Added two PR-gating workflows — **Semantic PR title**
+  (`amannn/action-semantic-pull-request`, enforcing Conventional-Commit PR
+  titles) and **Changelog Enforcer** (`dangoslen/changelog-enforcer`, requiring
+  a `CHANGELOG.md` entry unless the `skip-changelog` label is applied) — plus a
+  Dependabot config covering all ten Go modules and the GitHub Actions
+  versions. No library code, dependency, or `go.mod` changed.
 - **Cosmos adapter: ML-DSA-65 account-address derivation + multi-version
   parity** (`adapters/cosmos`, new `adapters/cosmos-next`). `AccountAddress(pub)`
   and `Bech32Address(pub, hrp)` derive a Cosmos account address from a 1952-byte

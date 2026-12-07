@@ -1,0 +1,18 @@
+# Code owners for chainpq.
+# These owners are requested for review automatically on every pull request.
+# See https://docs.github.com/articles/about-code-owners
+
+# Default owner for everything in the repo.
+*                       @Pantani
+
+# Cryptographic core and the draft derivation deserve extra scrutiny.
+/signature/             @Pantani
+/derivation/            @Pantani
+/experimental/          @Pantani
+/mnemonic/              @Pantani
+/wallet/                @Pantani
+/testdata/              @Pantani
+
+# Security-sensitive docs and governance.
+/docs/SECURITY.md       @Pantani
+/.github/               @Pantani
