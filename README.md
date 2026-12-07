@@ -143,6 +143,15 @@ code — never the code alone.
   tested.
 - [`docs/SECURITY.md`](docs/SECURITY.md) — secret handling and threat notes.
 
+## Contributing
+
+Bug reports, feature/adapter proposals, and pull requests are welcome — see
+[`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) for the development setup,
+the quality gates, and the Conventional-Commit / changelog conventions CI
+enforces. Please read [`docs/SECURITY.md`](docs/SECURITY.md) first and never use
+chainpq keys for real funds. All participation is covered by the
+[Code of Conduct](.github/CODE_OF_CONDUCT.md).
+
 ## License
 
-See the repository for license terms.
+Released under the [MIT License](LICENSE).

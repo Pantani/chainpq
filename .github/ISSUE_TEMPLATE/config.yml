@@ -1,0 +1,12 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🔒 Report a security vulnerability
+    url: https://github.com/Pantani/chainpq/security/advisories/new
+    about: >-
+      Do NOT open a public issue for a vulnerability. Use GitHub private
+      vulnerability reporting. See docs/SECURITY.md for the disclosure process.
+  - name: 💬 Questions & ideas
+    url: https://github.com/Pantani/chainpq/discussions
+    about: >-
+      Open-ended questions and design discussion. (Enable Discussions in repo
+      settings to use this.)

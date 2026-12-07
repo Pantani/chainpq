@@ -1,0 +1,44 @@
+version: 2
+updates:
+  # Go modules: the root library plus every adapter submodule (each has its own
+  # go.mod). `directories` fans one config out over all of them.
+  - package-ecosystem: gomod
+    directories:
+      - "/"
+      - "/adapters/cosmos"
+      - "/adapters/cosmos-next"
+      - "/adapters/ethereum"
+      - "/adapters/solana"
+      - "/adapters/substrate"
+      - "/adapters/near"
+      - "/adapters/bitcoin"
+      - "/adapters/aptos"
+      - "/adapters/sui"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore"
+      include: scope
+    groups:
+      go-dependencies:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  # Keep the versions of GitHub Actions used in workflows up to date.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "ci"
+      include: scope
+    groups:
+      github-actions:
+        patterns:
+          - "*"

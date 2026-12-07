@@ -5,15 +5,19 @@ cryptographic primitive (see [SECURITY.md](SECURITY.md)). This document lists
 every **direct** dependency per module, its license, and why it is used.
 Licenses were read from the Go module cache (`go env GOMODCACHE`), not assumed.
 
-The repository is three Go modules:
+The repository is **ten** Go modules:
 
-- the **root** library module `github.com/Pantani/chainpq`,
-- the **Cosmos** adapter `adapters/cosmos` (isolated submodule), and
-- the **Ethereum** adapter `adapters/ethereum` (isolated submodule).
+- the **root** library module `github.com/Pantani/chainpq`, and
+- nine isolated blockchain-adapter submodules under `adapters/`: `cosmos`,
+  `cosmos-next`, `ethereum`, `bitcoin`, `near`, `aptos`, `sui`, `substrate`,
+  and `solana`.
 
-The adapters are separate modules on purpose: their heavy dependency graphs stay
-out of the core library, so a plain `go get github.com/Pantani/chainpq` pulls
-only the small core set below.
+The adapters are separate modules on purpose: their dependency graphs (heavy for
+the Cosmos pair, tiny or empty for the rest) stay out of the core library, so a
+plain `go get github.com/Pantani/chainpq` pulls only the small core set below.
+Each adapter wires the core library in with a local `replace
+github.com/Pantani/chainpq => ../..`; the module is not published, so consumers
+outside this repository add their own `replace`.
 
 ## Core library (root module)
 
@@ -31,43 +35,77 @@ the build list (`go list -m all`); but it backs Schnorr/ECDSA signing, which
 chainpq never imports, so no package from it is built and it carries no entry in
 root `go.sum`.
 
-**Standard library (no dependency added):** ML-DSA-65 comes from `crypto/mldsa`
-(Go 1.27+); PBKDF2/SHA/SHAKE/HMAC/entropy come from `crypto/pbkdf2`,
-`crypto/sha256`, `crypto/sha512`, `crypto/sha3`, `crypto/hmac`, and
-`crypto/rand`. chainpq deliberately does **not** add CIRCL: the standard library
-backend is sufficient and the plan forbids carrying both without a concrete need
-for an alternative backend.
+**Standard library (no dependency added):** ML-DSA-44/65/87 come from
+`crypto/mldsa` (Go 1.27+); PBKDF2/SHA/SHAKE/HMAC/entropy come from
+`crypto/pbkdf2`, `crypto/sha256`, `crypto/sha512`, `crypto/sha3`, `crypto/hmac`,
+and `crypto/rand`. chainpq deliberately does **not** add CIRCL: the standard
+library backend is sufficient and the plan forbids carrying both without a
+concrete need for an alternative backend.
 
-## Cosmos adapter (`adapters/cosmos`, submodule)
+## Cosmos adapters (`adapters/cosmos` and `adapters/cosmos-next`, submodules)
 
-| Dependency | Version | License | Why it is used |
-|------------|---------|---------|----------------|
-| `github.com/cosmos/cosmos-sdk` | v0.55.2 | Apache-2.0 | Supplies the ML-DSA-65 key types (`crypto/keys/mldsa65`) and cross-verifies signatures in both directions. It does not produce canonical sign-bytes: callers supply the protocol sign-bytes. |
-| `github.com/Pantani/chainpq` | (local `replace`) | — | The core library, wired in via a local `replace` directive. The module is not published, so consumers outside this repository add their own `replace`. |
+Two submodules pin two released SDK versions to prove multi-version parity; they
+are otherwise identical in dependency shape.
+
+| Module | Dependency | Version | License | Why it is used |
+|--------|------------|---------|---------|----------------|
+| `adapters/cosmos` | `github.com/cosmos/cosmos-sdk` | v0.55.2 | Apache-2.0 | Supplies the ML-DSA-65 key types (`crypto/keys/mldsa65`), ADR-28-style account-address derivation (`mldsa65.PubKey.Address()`), and cross-verifies signatures in both directions. It does not produce canonical sign-bytes: callers supply the protocol sign-bytes. |
+| `adapters/cosmos` | `github.com/Pantani/chainpq` | (local `replace`) | — | The core library. |
+| `adapters/cosmos-next` | `github.com/cosmos/cosmos-sdk` | v0.55.1 | Apache-2.0 | Same adapter surface pinned to the **earlier** released SDK that also exposes `crypto/keys/mldsa65`, demonstrating version parity. |
+| `adapters/cosmos-next` | `github.com/Pantani/chainpq` | (local `replace`) | — | The core library. |
 
 The Cosmos SDK drags in a large transitive graph (cometbft, cosmos-db, pebble,
-gogoproto, circl, and more). These are the SDK's own dependencies and carry
-their own licenses; they are confined to this submodule and never reach the core
-library.
+gogoproto, circl, blst, and more). These are the SDK's own dependencies and
+carry their own licenses; they are confined to these two submodules and never
+reach the core library or any other adapter.
 
-## Ethereum adapter (`adapters/ethereum`, submodule)
+## Hashing adapters (`adapters/ethereum`, `adapters/sui`, `adapters/substrate`)
 
-| Dependency | Version | License | Why it is used |
-|------------|---------|---------|----------------|
-| `golang.org/x/crypto` | v0.59.0 | BSD-3-Clause | Keccak-256 hashing for the Ethereum smart-account prototype's sign-bytes. |
-| `golang.org/x/sys` | v0.50.0 (indirect) | BSD-3-Clause | Transitive dependency of `x/crypto`. |
-| `github.com/Pantani/chainpq` | (local `replace`) | — | The core library, wired in via a local `replace` directive. |
+Each of these adds exactly one third-party dependency —
+`golang.org/x/crypto` — for a single hash function, plus its transitive
+`golang.org/x/sys`.
+
+| Module | Dependency | Version | License | Why it is used |
+|--------|------------|---------|---------|----------------|
+| `adapters/ethereum` | `golang.org/x/crypto` | v0.59.0 | BSD-3-Clause | Keccak-256 (`crypto/sha3`) for the Ethereum smart-account prototype's sign-bytes. |
+| `adapters/sui` | `golang.org/x/crypto` | v0.59.0 | BSD-3-Clause | BLAKE2b-256 (`crypto/blake2b`) for the Sui Move-verifier prototype's intent-prefixed digest. |
+| `adapters/substrate` | `golang.org/x/crypto` | v0.59.0 | BSD-3-Clause | BLAKE2b (`crypto/blake2b`) for the Substrate signed-extrinsic prototype's payload hash. |
+| (all three) | `golang.org/x/sys` | v0.50.0 (indirect) | BSD-3-Clause | Transitive dependency of `x/crypto`. |
+| (all three) | `github.com/Pantani/chainpq` | (local `replace`) | — | The core library. |
+
+## Core-only adapters (`adapters/bitcoin`, `adapters/near`, `adapters/aptos`, `adapters/solana`)
+
+These four prototypes add **no third-party dependency at all**. Each `go.mod`
+requires only the core module `github.com/Pantani/chainpq` (via the local
+`replace`); every hash they need comes from the Go standard library
+(`crypto/sha256`, `crypto/sha3`). They are the cheapest adapters in the
+repository to audit.
+
+| Module | Direct third-party deps | Core library |
+|--------|-------------------------|--------------|
+| `adapters/bitcoin` | none | `github.com/Pantani/chainpq` (local `replace`) |
+| `adapters/near` | none | `github.com/Pantani/chainpq` (local `replace`) |
+| `adapters/aptos` | none | `github.com/Pantani/chainpq` (local `replace`) |
+| `adapters/solana` | none | `github.com/Pantani/chainpq` (local `replace`) |
 
 ## `govulncheck` status
 
-Measured with `govulncheck ./...` per module (Go 1.27.4). The key metric is
-**reachable** (called) vulnerabilities: all three modules have **0**.
+Measured with `govulncheck ./...` per module (Go 1.27.4, re-run 2026-12-07). The
+key metric is **reachable** (called) vulnerabilities: all ten modules have
+**0**.
 
 | Module | Reachable (called) | In imported packages | In required modules (not called) |
 |--------|--------------------|----------------------|----------------------------------|
 | root `chainpq` | **0** | 0 | **0** |
 | `adapters/cosmos` | **0** | 0 | 3 |
+| `adapters/cosmos-next` | **0** | 0 | 3 |
 | `adapters/ethereum` | **0** | 0 | 0 |
+| `adapters/bitcoin` | **0** | 0 | 0 |
+| `adapters/near` | **0** | 0 | 0 |
+| `adapters/aptos` | **0** | 0 | 0 |
+| `adapters/sui` | **0** | 0 | 0 |
+| `adapters/substrate` | **0** | 0 | 0 |
+| `adapters/solana` | **0** | 0 | 0 |
 
 **Root — now clean (was 26).** Before this cleanup, the root module reported 26
 advisories "in modules you require, but your code doesn't appear to call." All
@@ -79,16 +117,18 @@ derivation described above drops that stale `x/crypto` (and the rest of the btcd
 graph) entirely, taking the root module's count from 26 to **0**. That in-tree
 BIP-32 is the only hand-rolled key-combination code in chainpq; it has a focused
 correctness/secret-handling review and dedicated scalar-path fuzzers — see
-[BIP32-REVIEW.md](BIP32-REVIEW.md). The
-`adapters/cosmos` entries are unchanged: btcd remains only as a pruned
+[BIP32-REVIEW.md](BIP32-REVIEW.md). The `adapters/cosmos` entries are a pruned
 transitive `go.sum` hash of `cosmos-sdk`'s module graph (`go mod why` confirms
 no btcd package is imported), confined to that submodule.
 
-**Cosmos — the 3 entries.** Isolated transitive advisories in the Cosmos SDK's
-dependency graph, none reachable from the adapter's called code. They are
-confined to the `adapters/cosmos` submodule.
+**Cosmos and Cosmos-next — the 3 entries each.** Isolated transitive advisories
+in the Cosmos SDK's dependency graph, none reachable from either adapter's
+called code. They are confined to the `adapters/cosmos*` submodules.
 
-**Ethereum.** Clean: no vulnerabilities found.
+**Ethereum, Sui, Substrate, Bitcoin, NEAR, Aptos, Solana — all clean.** No
+vulnerabilities found at any level: 0 called, 0 in imported packages, 0 in
+required modules. The three `x/crypto` adapters pull only the hashing package;
+the four core-only adapters pull nothing beyond the audited core module.
 
 A clean reachable count is not a safety guarantee. chainpq is pre-audit and
 experimental; see [SECURITY.md](SECURITY.md).
