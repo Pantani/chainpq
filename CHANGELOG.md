@@ -33,10 +33,12 @@ All notable changes to chainpq are recorded here. The format follows
   tested." The Cosmos section now covers the API (`NewMultisigPubKey`,
   `AssembleMultisig`, `VerifyMultisig(Parts)`, `MultisigAccountAddress`), the
   no-aggregation/linear-size reality of k-of-n ML-DSA-65, and — importantly —
-  that the multisig address is a **different** scheme from the single-key one:
-  `LegacyAminoPubKey.Address()` = `RIPEMD160(SHA256(...))`, not the single-key
-  `SHA256(pubkey)[:20]`. `DEPENDENCIES.md` notes the `crypto/keys/multisig`
-  usage (same module, no new third-party dependency).
+  that the multisig address is derived from a **different preimage** than the
+  single-key one (same truncated-SHA256 family, no RIPEMD160):
+  `LegacyAminoPubKey.Address()` = `SHA256(legacy-amino bytes)[:20]`, versus the
+  single-key `SHA256(pubkey)[:20]` over the raw ML-DSA-65 public key.
+  `DEPENDENCIES.md` notes the `crypto/keys/multisig` usage (same module, no new
+  third-party dependency).
 - **FIPS framing corrected to match the now-CMVP-validated Go module.** The flat
   "not FIPS-certified" wording in `README.md`, `docs/ROADMAP.md`, and
   `docs/SECURITY.md` was overbroad: the Go Cryptographic Module behind
@@ -211,9 +213,11 @@ All notable changes to chainpq are recorded here. The format follows
   ML-DSA-65 members into the Cosmos SDK's native
   `cosmos.crypto.multisig.LegacyAminoPubKey`; `MultisigAccountAddress` /
   `MultisigBech32Address` derive the multisig account address via the SDK's own
-  `LegacyAminoPubKey.Address()` (`AddressHash` over the amino-proto bytes — the
-  secp256k1-style scheme, sensitive to both the member set and its order, and
-  **distinct** from the single-key `SHA256(pub)[:20]`); `AssembleMultisig`
+  `LegacyAminoPubKey.Address()` (`AddressHash` over the legacy-amino bytes =
+  `SHA256(amino-bytes)[:20]` — the same truncated-SHA256 family as the single-key
+  path but over a different preimage, sensitive to both the member set and its
+  order, and **distinct** from the single-key `SHA256(pub)[:20]` over the raw
+  pubkey); `AssembleMultisig`
   gathers member signatures (named by public key, supplied in any order) into a
   `MultiSignatureData`; and `VerifyMultisig` / `VerifyMultisigParts` run k-of-n
   verification through the SDK's `VerifyMultisignature` (empty FIPS 204 context

@@ -25,11 +25,14 @@ package cosmos
 //
 // # Multisig address
 //
-// A multisig account address is NOT the single-key SHA256(pubkey)[:20] scheme:
-// the SDK derives it as LegacyAminoPubKey.Address() =
-// AddressHash(amino-proto-bytes) (RIPEMD160(SHA256(...)), the secp256k1-style
-// scheme), computed here via the SDK's own code. It depends on the member set
-// AND their order, so NewMultisigPubKey preserves the caller's order.
+// A multisig account address uses the same truncated-SHA256 hash family as the
+// single-key path but a different preimage. The SDK derives it as
+// LegacyAminoPubKey.Address() = AddressHash(m.Bytes()) = SHA256(amino-bytes)[:20]
+// (CometBFT tmhash.SumTruncated), computed here via the SDK's own code. There is
+// no RIPEMD160 step: the single-key path hashes the raw ML-DSA-65 pubkey, while
+// the multisig path hashes m.Bytes() (the legacy-amino encoding of the
+// LegacyAminoPubKey: threshold + ordered members). So it depends on the member
+// set AND their order, and NewMultisigPubKey preserves the caller's order.
 
 import (
 	"errors"
@@ -139,9 +142,10 @@ func convertMembers(memberPubs [][]byte) ([]cryptotypes.PubKey, error) {
 
 // MultisigAccountAddress returns the 20-byte Cosmos account address of a
 // threshold multisig, computed by the SDK's own LegacyAminoPubKey.Address()
-// (AddressHash over the amino-proto encoding — the secp256k1-style scheme, NOT
-// the single-key SHA256[:20]). The returned slice is a fresh copy. It returns
-// ErrNilMultisigPubKey if mpk is nil.
+// (AddressHash over the legacy-amino encoding = SHA256(amino-bytes)[:20], the
+// same truncated-SHA256 family as the single-key path but over a different
+// preimage). The returned slice is a fresh copy. It returns ErrNilMultisigPubKey
+// if mpk is nil.
 func MultisigAccountAddress(mpk *kmultisig.LegacyAminoPubKey) ([]byte, error) {
 	if mpk == nil {
 		return nil, ErrNilMultisigPubKey
