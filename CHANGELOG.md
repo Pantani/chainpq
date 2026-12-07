@@ -9,6 +9,20 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Changed
 
+- **`docs/COMPATIBILITY.md` caveats corrected for upstream native ML-DSA (Sui,
+  NEAR) and BIP-360 (Bitcoin).** The Sui and NEAR sections asserted ML-DSA was
+  "not a native key type" and verifiable only inside a Move module / WASM
+  contract; that is now out of date. Sui added **native ML-DSA-65** account
+  authentication (flag `0x07`) on devnet and testnet (mainnet targeted Q1 2027,
+  not live), and NEAR shipped **native ML-DSA-65 access keys** on mainnet
+  (v2.13 / NEP-645) — both the parameter set chainpq emits. The sections now say
+  so while keeping every adapter caveat that is still true (each adapter verifies
+  off-chain in Go, submits no real transaction, and has no derivation/address
+  parity). The Bitcoin section names **BIP-360 ("QuBit")** as the live
+  post-quantum effort and records that it does **not** add an ML-DSA verification
+  opcode, so "cannot be spent on any network" stands. Verified against public
+  reporting 2026-12-07; confirm against the chains' primary release notes before
+  relying on protocol-version specifics.
 - **FIPS framing corrected to match the now-CMVP-validated Go module.** The flat
   "not FIPS-certified" wording in `README.md`, `docs/ROADMAP.md`, and
   `docs/SECURITY.md` was overbroad: the Go Cryptographic Module behind
