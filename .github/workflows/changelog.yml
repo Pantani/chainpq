@@ -1,0 +1,37 @@
+name: Changelog Enforcer
+
+# Fails a pull request that changes behavior without updating CHANGELOG.md.
+# chainpq keeps a Keep-a-Changelog file with an [Unreleased] section — add your
+# entry there. For a PR that genuinely needs no entry (pure CI tweaks, typo
+# fixes), apply the `skip-changelog` label.
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+      - labeled
+      - unlabeled
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    name: Enforce CHANGELOG update
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enforce CHANGELOG entry
+        uses: dangoslen/changelog-enforcer@v3
+        with:
+          changeLogPath: CHANGELOG.md
+          skipLabels: "skip-changelog"
+          missingUpdateErrorMessage: >-
+            No CHANGELOG.md change detected. Add an entry under the [Unreleased]
+            section (Added / Changed / Fixed / Removed / Security), or apply the
+            `skip-changelog` label if this PR needs no changelog entry.
