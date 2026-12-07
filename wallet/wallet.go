@@ -26,11 +26,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"runtime"
 
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/experimental/pqhdv010"
+	"github.com/Pantani/chainpq/internal/wipe"
 	"github.com/Pantani/chainpq/mnemonic"
 	"github.com/Pantani/chainpq/signature"
 )
@@ -71,7 +71,7 @@ type Wallet struct {
 func Create(passphrase string, params derivation.Params) (*Wallet, error) {
 	phrase, err := newMnemonic24()
 	if err != nil {
-		return nil, fmt.Errorf("chainpq: create wallet: %w", err)
+		return nil, err
 	}
 	return newWallet(phrase, passphrase, params)
 }
@@ -97,7 +97,7 @@ func newWallet(phrase, passphrase string, params derivation.Params) (*Wallet, er
 	}
 	key, err := newSignatureKey(params.Scheme, xi)
 	if err != nil {
-		wipe(xi)
+		wipe.Bytes(xi)
 		return nil, err
 	}
 	return &Wallet{params: params, key: key, xi: xi}, nil
@@ -184,21 +184,7 @@ func (w *Wallet) Format(f fmt.State, _ rune) {
 // its bytes cannot be zeroed here. Dropping the reference lets the collector
 // reclaim it, but does not guarantee the memory is cleared promptly.
 func (w *Wallet) Destroy() {
-	wipe(w.xi)
+	wipe.Bytes(w.xi)
 	w.xi = nil
 	w.key = nil
-}
-
-// wipe zeroes b best-effort. Go's garbage collector may already have copied the
-// backing array, so this reduces but does not eliminate secret residue. The
-// //go:noinline boundary and trailing runtime.KeepAlive discourage the compiler
-// from treating the zeroing stores as dead and eliminating them, but neither is
-// a language-level guarantee that the stores are retained.
-//
-//go:noinline
-func wipe(b []byte) {
-	for i := range b {
-		b[i] = 0
-	}
-	runtime.KeepAlive(b)
 }

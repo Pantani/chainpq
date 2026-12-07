@@ -103,8 +103,17 @@ on the PQHD draft stabilizing.
 - **ML-KEM (key establishment).** Signatures are not a KEM. If chainpq ever
   needs encryption/key-agreement, ML-KEM (FIPS 203) would be a separate
   capability, not a change to the signing path.
-- **Multisig / aggregation.** Out of scope for the alpha; a candidate once the
-  single-key derivation and scheme set are stable.
+- **Multisig / aggregation.** Cosmos native threshold multisig (k-of-n) is now
+  wired in `adapters/cosmos` (`multisig.go`): chainpq ML-DSA-65 members compose
+  into the SDK's `LegacyAminoPubKey`, with multisig address derivation, signature
+  assembly, and M-of-N verification run over the SDK's own code (the pinned
+  v0.55.2 already registers `*mldsa65.PubKey` and accounts for it in the
+  ante-handler gas consumer, so no SDK change is needed). ML-DSA (FIPS 204) has
+  **no native signature aggregation**, so this is a collection of independent
+  signatures — the blob grows linearly with the number of signers — not a single
+  aggregate; true aggregation stays out of scope. Multisig on other chains is
+  bounded by each chain's own support: Ethereum and the remaining prototypes have
+  none at the protocol level, so it would be contract-level there.
 - **Ethereum post-quantum (tracking only).** The Ethereum account-abstraction
   proposals — EIP-8051 (ML-DSA precompile) and EIP-8164 (ML-DSA-44 via
   EIP-7702) — are both Draft and target ML-DSA-44 with their own key encoding

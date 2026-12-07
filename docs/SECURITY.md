@@ -92,13 +92,13 @@ electromagnetic, or cache-timing) attacker is made.
 
 ## Best-effort memory wiping caveat
 
-chainpq zeroes intermediate secret buffers where it can. The `wipe` helpers in
-`wallet` and `experimental/pqhdv010` sit behind a `//go:noinline` boundary with
-a trailing `runtime.KeepAlive`, which discourages the compiler from eliminating
-the zeroing stores as dead; neither directive is a language-level guarantee that
-the stores are retained, and the BIP-39 `mnemonic` helper zeroes with a plain
-loop without these barriers — so **this is still best-effort only.** Go's
-garbage collector may copy or relocate values before
+chainpq zeroes intermediate secret buffers where it can. All packages (wallet,
+derivation, BIP-32, and the BIP-39 `mnemonic` encoder) clear secrets through one
+centralized helper, `internal/wipe.Bytes`, which sits behind a `//go:noinline`
+boundary with a trailing `runtime.KeepAlive`, discouraging the compiler from
+eliminating the zeroing stores as dead; neither directive is a language-level
+guarantee that the stores are retained — so **this is still best-effort only.**
+Go's garbage collector may copy or relocate values before
 they are wiped, slices may be reallocated, immutable `string` inputs (phrase and
 passphrase) cannot be wiped at all, and the runtime does not guarantee that a
 secret is removed from all memory. Do not rely on wiping as a security
