@@ -23,7 +23,8 @@ caveats start to drift:
 
 - **Sui** added **ML-DSA-65 as a native account signature type** on devnet
   (devnet-v1.82.0 / protocol v139, Oct 12 2026) — the *exact* scheme chainpq
-  emits — targeting Testnet end-2026 / Mainnet Q1 2027 (SPEC-15).
+  emits — available now on Testnet (Sui blog, updated 3-Dec-2026; the FAQ still
+  says "progressing toward Testnet"), Mainnet targeted Q1 2027 (SPEC-15).
 - **NEAR** reportedly shipped **native ML-DSA signing in the protocol** in Q2
   2026 (SPEC-16).
 
@@ -217,7 +218,7 @@ below marked **RESOLVED** so the synthesizer does not re-propose them.
 - **Signal:** EIP-8164 "Native Key Delegation for EOAs" is **Draft** (Standards
   Track / Core; created 2026-02-17). It adds a `0xef0101` delegation designator
   on top of EIP-7702's `0xef0100`, embedding an **ML-DSA-44** public key
-  (1312-byte key / 2420-byte signature; NIST Level 1) directly in the account's
+  (1312-byte key / 2420-byte signature; NIST security category 2) directly in the account's
   code — no contract, no code execution. Conversion is one-way. One of several
   active AA / EOA-migration efforts around **ML-DSA-44**. *(Status re-confirmed
   Draft in the prior same-day pass; not independently re-fetched this pass — no
@@ -389,8 +390,9 @@ only Cosmos and Sui land on chainpq's ML-DSA-65.
 - **Signal:** Sui shipped **ML-DSA-65 as a native account signature type** on
   **devnet-v1.82.0 / protocol version 139 (Oct 12 2026)** and ran its first
   native ML-DSA-65 devnet transaction (announced by Mysten's Kostas Chalkias,
-  Oct 13 2026). Mysten's own blog sets the roadmap: native ML-DSA-65 accounts to
-  **Testnet by end of 2026**, **Mainnet Q1 2027**; a separate **SLH-DSA-SHA2-128s**
+  Oct 13 2026). Mysten's own blog (updated 3-Dec-2026) says native ML-DSA-65
+  accounts are **available now on Testnet** (the FAQ still says "progressing
+  toward Testnet"), **Mainnet Q1 2027**; a separate **SLH-DSA-SHA2-128s**
   track for high-value vaults inside Move. Mysten deliberately chose the
   **category-3 ML-DSA-65** variant — **the exact scheme chainpq's adapters
   emit** — over the cheaper ML-DSA-44.
@@ -399,7 +401,8 @@ only Cosmos and Sui land on chainpq's ML-DSA-65.
   type … ML-DSA verification would only be possible **inside a Move module**,
   never in native tx authentication; **no native on-chain ML-DSA verification
   exists**." As of Sui devnet protocol 139 that is **becoming false** — ML-DSA-65
-  is a native signature type on devnet (testnet imminent). Candidate: soften the
+  is a native signature type on devnet and available now on testnet (Sui blog,
+  3-Dec-2026). Candidate: soften the
   Sui caveat to "no native ML-DSA-65 on **mainnet** yet (devnet protocol 139 /
   testnet have it; mainnet targeted Q1 2027)," and open a roadmap item to build a
   **real** Sui adapter path once the mainnet BCS `TransactionData` signing format
@@ -473,7 +476,9 @@ only Cosmos and Sui land on chainpq's ML-DSA-65.
 - **Candidate for chainpq:** **Roadmap-framing input (no code change).** The
   synthesizer should frame the adapter suite honestly: all adapters emit
   **ML-DSA-65**, but only **Cosmos and Sui** are on a scheme-converging path; the
-  rest target ML-DSA-44 or hash-based schemes, so those adapters remain
+  rest target ML-DSA-44 or hash-based schemes — **NEAR excepted**: its native
+  ML-DSA parameter set is unconfirmed and could still be ML-DSA-65 (see open
+  question), so it must not be filed as mismatched — so those adapters remain
   *illustrative* even as real PQ work ships upstream. Recommend ROADMAP add a
   short "per-chain PQ scheme alignment" note so the prototypes aren't mistaken for
   convergence bets. Aptos specifically: if chainpq ever wants a non-illustrative
@@ -501,8 +506,9 @@ only Cosmos and Sui land on chainpq's ML-DSA-65.
   signing shipped but does not state the *level*. Whether it is ML-DSA-65
   (chainpq-aligned) or ML-DSA-44/87 is unconfirmed and blocks any parity claim.
 - **Sui mainnet timing & signing format (SPEC-15).** ML-DSA-65 is native on
-  devnet protocol 139; testnet "end-2026" and mainnet "Q1 2027" are project
-  targets. No formal SIP was found — the source is Mysten's blog + press. The
+  devnet protocol 139 and available now on testnet (Sui blog, 3-Dec-2026);
+  mainnet "Q1 2027" is a project target. No formal SIP was found — the source is
+  Mysten's blog + press. The
   exact mainnet BCS `TransactionData` + ML-DSA-65 flag-byte encoding (needed for a
   real, non-prototype adapter) is not yet pinned.
 - **Aptos AIP-137 status (SPEC-17).** Sources split between "Accepted" and

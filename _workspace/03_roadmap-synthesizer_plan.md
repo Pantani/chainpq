@@ -88,6 +88,7 @@ para que os protótipos não sejam confundidos com convergência.
 ## NOW — pequeno, verificado, desbloqueado
 
 ### [NOW-1] Corrigir o guard de scheme ausente no adapter Substrate + teste de rejeição cross-scheme ⭐
+- **Status:** ✅ RESOLVIDO neste PR (#19, `fb688ce`) — guard `derivation.MLDSA65` (com `chainpq.ErrUnsupportedScheme`) + `TestSignOperationWrongScheme` adicionados; 7/7 adapters Go rejeitam agora o scheme errado. A descrição abaixo reflete o baseline `7cd448d`.
 - **Tipo:** fix (correção/consistência + lacuna de teste) · **Impacto:** alto (única
   lacuna real de correção no código; contrato inconsistente com os 6 irmãos) ·
   **Esforço:** S · **Depende-de:** nada · **Confiança:** verificado (localização
@@ -125,13 +126,15 @@ para que os protótipos não sejam confundidos com convergência.
   `sui`, `substrate`, `solana`. Não documentado concretamente: `golang.org/x/crypto`
   (BLAKE2b) é dep direta nova de **sui** e **substrate** (+ `golang.org/x/sys`
   indireta); `cosmos-sdk v0.55.1` é superfície nova em **cosmos-next**;
-  bitcoin/near/aptos/solana são stdlib-only (fato tranquilizador que o doc não afirma).
+  bitcoin/near/aptos/solana não adicionam dependência de terceiros — requerem só o
+  módulo core `github.com/Pantani/chainpq` (via `replace => ../..`), que o doc não afirma.
   CODE-3 é o claim stale paralelo em `docs/ROADMAP.md:46` ("govulncheck across all
   three modules") e `docs/DEPENDENCIES.md:64` ("all three modules have 0").
 - **Primeiro passo:** reescrever a enumeração para os 10 módulos; adicionar linhas
   de dependência/licença (x/crypto BSD-3-Clause para sui+substrate; cosmos-sdk
-  Apache-2.0 para cosmos-next; "standard library only" para
-  bitcoin/near/aptos/solana); estender a tabela `govulncheck` para 10 linhas (todas
+  Apache-2.0 para cosmos-next; "só o módulo core `github.com/Pantani/chainpq`, sem
+  dependência de terceiros" para bitcoin/near/aptos/solana); estender a tabela
+  `govulncheck` para 10 linhas (todas
   **0 chamadas**; cosmos e cosmos-next com **3 não-chamadas** cada); trocar "three
   modules" por "all 10 modules" em `ROADMAP.md:46`. _Nota: `CHANGELOG.md:303,320` usa
   a mesma frase dentro de blocos de release datados — Keep-a-Changelog é append-only;
@@ -151,9 +154,10 @@ para que os protótipos não sejam confundidos com convergência.
     Sui de `docs/COMPATIBILITY.md` afirma "ML-DSA is **not** a native key type … no
     native on-chain ML-DSA verification exists". Falso desde o devnet protocol 139
     (devnet-v1.82.0, 12-out-2026): Sui adotou **ML-DSA-65 nativo** — exatamente o
-    scheme que chainpq emite — com testnet alvo fim-2026 e mainnet Q1-2027. → suavizar
-    para "sem ML-DSA-65 nativo em **mainnet** ainda (devnet protocol 139 / testnet já
-    têm; mainnet mirado Q1-2027)", mantendo que o payload do adapter ainda é protótipo,
+    scheme que chainpq emite — com testnet **já disponível** (atualização do blog da
+    Sui de 3-dez-2026; a FAQ ainda diz "progressing toward Testnet") e mainnet mirado
+    Q1-2027. → suavizar para "sem ML-DSA-65 nativo em **mainnet** ainda (devnet protocol
+    139 / testnet já têm; mainnet mirado Q1-2027)", mantendo que o payload do adapter ainda é protótipo,
     não o `TransactionData` BCS real.
   - **NEAR (SPEC-16) — _verificado_ (assinatura nativa ML-DSA existe) / _nível não
     confirmado_.** O blog da NEAR diz que a assinatura ML-DSA nativa entrou em protocolo
@@ -204,7 +208,9 @@ para que os protótipos não sejam confundidos com convergência.
   um pacote do módulo core que os adapters importam — colapsa ~7× a duplicação e torna
   o guard impossível de esquecer (durável, L); ou (ii) manter os adapters isolados e
   adicionar um teste de consistência cross-adapter (tamanhos iguais, guard presente,
-  assinaturas de estimador uniformes) — guardrail barato (M).
+  e a assinatura de cada estimador conforme a esperada **por adapter** — não uniforme:
+  `substrate.EstimateExtrinsicBytes` e o gas-estimator do `ethereum` retornam `uint64`,
+  os cinco demais retornam `int`) — guardrail barato (M).
 - **Primeiro passo:** o mantenedor escolhe (i) ou (ii); se (ii), escrever o teste
   primeiro (fecharia o CODE-1 como efeito colateral regressivo).
 - **Done-when:** ou um pacote core compartilhado existe e todos os adapters o importam,
@@ -324,8 +330,8 @@ drift é grande, não cosmético.
    paridade; um adapter real (L-3) está bloqueado até o nível ser confirmado. _Quão
    longe suavizar o caveat antes de confirmar o nível?_
 3. **SPEC-15 — Sui, até onde suavizar.** ML-DSA-65 é nativo em **devnet** (protocol 139);
-   testnet "fim-2026" e mainnet "Q1-2027" são alvos de projeto, sem SIP formal
-   encontrado. O NOW-3 suaviza para "não em mainnet ainda"; o adapter real (L-2) espera o
+   testnet já disponível (blog da Sui, 3-dez-2026; FAQ ainda diz "progressing toward
+   Testnet") e mainnet "Q1-2027" é alvo de projeto, sem SIP formal encontrado. O NOW-3 suaviza para "não em mainnet ainda"; o adapter real (L-2) espera o
    formato de assinatura estabilizar. _Confirmar: suavizar agora é seguro, mas não
    afirmar mainnet._
 4. **L-1 — forma final do #26872.** PR breaking (`!`), ainda bloqueado em duas

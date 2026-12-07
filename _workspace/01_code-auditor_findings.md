@@ -44,6 +44,7 @@ adapter wave outran, and some copy-paste debt — none blocks a release.
 ---
 
 ### [CODE-1] Substrate adapter's `SignOperation` is the lone adapter missing the non-ML-DSA-65 scheme guard
+- **Status (PR #19, `fb688ce`):** ✅ RESOLVED — this PR added the `key.Scheme() == derivation.MLDSA65` guard to `substrate.SignOperation` (wrapped `chainpq.ErrUnsupportedScheme`) plus a table-driven `TestSignOperationWrongScheme` over ML-DSA-44/87; all 7 Go-only adapters now reject the wrong scheme. The finding below is preserved as it stood at the `7cd448d` baseline.
 - **Kind:** correctness/consistency + coverage/test (copy-paste drift)
 - **Severity:** medium
 - **Location:** `adapters/substrate/substrate.go:183-193` (`SignOperation` does only the `key == nil` check; the package imports only `.../signature`, not `chainpq`/`derivation`, line 68-76). Crossing boundary: every sibling guards it — `adapters/ethereum/ethereum.go:150-152`, `adapters/solana/solana.go:169-171`, `adapters/near/near.go:204-206`, `adapters/aptos/aptos.go:179-181`, `adapters/sui/sui.go:186-188`, `adapters/bitcoin/bitcoin.go:214-216` — and `CHANGELOG.md:11-19` records the fix (#12) as applied to Ethereum "Mirror[ing] the guard already in the Solana adapter."
