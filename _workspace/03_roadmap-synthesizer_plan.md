@@ -36,9 +36,11 @@ being precise about *movable* vs *removable*.
   toolchain — so the code-auditor's hard prerequisite for any CMVP-inheritance doc
   claim is **satisfied**. That makes the single most important next move a **small,
   now-unblocked doc-precision fix** (NOW-1).
-- **Nothing else is newly removable.** Limit 2's one movable sliver (Cosmos
-  mnemonic parity) is still blocked on cosmos-sdk PR #26872 (re-verified
-  open/blocked, no release). Limits 3 and 5's GC-copy clause are **permanent**.
+- **Nothing else is newly removable without new work.** Limit 2's movable sliver
+  (Cosmos mnemonic parity) splits: current-SDK v0.55.x parity is **unblocked** and
+  buildable now (LATER-1a, effort M), while parity with the future PQHD-default
+  SDK stays blocked on cosmos-sdk PR #26872 (re-verified open/blocked, no release;
+  LATER-1b). Limits 3 and 5's GC-copy clause are **permanent**.
   Limit 4 is **liftable at will** but is a *scope decision*, not a fix. Limit 5 has
   one cheap in-repo *softener* (a wipe barrier) that cannot lift it.
 - **The cheap, high-value cluster** is doc/hardening: the FIPS doc precision
@@ -133,17 +135,22 @@ one sub-clause becomes precise now; the rest is gated on the immovable audit gat
 | Ethereum / Solana / Substrate / NEAR / Aptos / Sui / Bitcoin: prototype-only | **fundamentally not liftable in-repo** (needs a precompile / soft-fork / runtime upgrade off-repo) | none; keep honest caveats |
 | Ethereum EIP-8051 (ML-DSA-44) could *eventually* consume one param set | **external-dep, Draft, years-off, ML-DSA-44-gated** | LATER-6 (tracking only) |
 
-**Concrete work that moves it:** only the Cosmos mnemonic-parity sliver (CODE-5 /
-SPEC-L2-cosmos), and it is **blocked**. #26872 ("derive ML-DSA-65 account keys with
-PQHD (BIP85) by default") adopts chainpq's **byte-identical** path and scheme
-index 201, but is **still open and blocked** (two change-requests outstanding
-despite zmanian's Dec-3 re-review request; no milestone, no target release).
-**Do not schedule the other 7 adapters' on-chain work — it is mis-scoped.** The
-only in-repo lever for them is documentation realism (already strong) and the
-fuzzing in NEXT-1.
+**Concrete work that moves it:** only the Cosmos mnemonic-parity sliver, and it
+splits in two. **(a) Parity with the current SDK v0.55.x default is unblocked
+now** (CODE-5 → LATER-1a): that SDK already exports its secp256k1-BIP-32 →
+`GenPrivKeyFromSeed` derivation, so `DeriveSDKCompatibleSeed` + a golden test can
+be built against it today, recording the exact SDK version targeted. **(b) Parity
+with the *future* PQHD-default SDK is blocked** (SPEC-L2-cosmos → LATER-1b):
+#26872 ("derive ML-DSA-65 account keys with PQHD (BIP85) by default") adopts
+chainpq's **byte-identical** path and scheme index 201, but is **still open and
+blocked** (two change-requests outstanding despite zmanian's Dec-3 re-review
+request; no milestone, no target release). **Do not schedule the other 7
+adapters' on-chain work — it is mis-scoped.** The only in-repo lever for them is
+documentation realism (already strong) and the fuzzing in NEXT-1.
 
-**Overall Limit-2 verdict:** keep the limit. One sliver is realistically liftable
-once #26872 ships; everything else is honest and should not change.
+**Overall Limit-2 verdict:** keep the limit. The current-SDK parity sliver is
+liftable now (LATER-1a); PQHD-default parity remains blocked until #26872 ships
+(LATER-1b); everything else is honest and should not change.
 
 ---
 
