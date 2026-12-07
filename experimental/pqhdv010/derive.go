@@ -43,6 +43,7 @@ package pqhdv010
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
@@ -143,9 +144,14 @@ func deriveNode(seed []byte, params derivation.Params) ([]byte, error) {
 }
 
 // wipe zeroes b best-effort. Go's garbage collector may already have copied the
-// backing array, so this reduces but cannot eliminate secret residue.
+// backing array, so this reduces but cannot eliminate secret residue. The
+// //go:noinline boundary and trailing runtime.KeepAlive keep the compiler from
+// proving the zeroing stores dead and eliminating them.
+//
+//go:noinline
 func wipe(b []byte) {
 	for i := range b {
 		b[i] = 0
 	}
+	runtime.KeepAlive(b)
 }

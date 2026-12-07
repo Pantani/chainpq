@@ -2,9 +2,14 @@
 
 **Status: EXPERIMENTAL. Do not use chainpq to protect real funds or production
 keys.** chainpq is an interoperability laboratory for post-quantum wallet
-derivation. It has **not** been independently audited, is **not** FIPS-certified,
-and is **not** production-ready. Using a standard-library cryptographic primitive
-(`crypto/mldsa`) does not make the surrounding system validated or audited.
+derivation. It has **not** been independently audited and is **not**
+production-ready. Its ML-DSA primitive runs inside the CMVP-validated Go
+Cryptographic Module (FIPS 140-3 certificate #5581, which covers ML-DSA and
+ML-KEM) when built with `GOFIPS140=v1.26.0` on a toolchain carrying the
+validated module — but that validation covers the primitive only. chainpq's own
+derivation, wallet, and secret handling are neither FIPS-validated nor audited;
+using a standard-library cryptographic primitive (`crypto/mldsa`) does not make
+the surrounding system validated or audited.
 
 The derivation scheme chainpq targets is the **PQHD v0.1.0 draft**, which the
 authors state is non-final and must not protect real assets before v1.0. The
@@ -58,14 +63,33 @@ derived keys, paths, and byte layout may change between draft revisions.
   signature; this affects transaction size, gas, blocks, and networking in any
   integration.
 
+## Side-channel posture
+
+chainpq performs no secret-dependent branching or memory indexing in its own
+code. The hardened BIP-32 derivation delegates all secp256k1 scalar arithmetic
+to `decred/dcrd/dcrec/secp256k1/v4` (`ModNScalar`), whose add / zero / compare
+operations are constant-time by construction; the surrounding in-tree glue is
+HMAC-SHA512, SHAKE256, and fixed byte-layout assembly that does not branch on
+secret values. ML-DSA signing and verification inherit whatever constant-time
+guarantees the standard-library `crypto/mldsa` backend provides.
+
+This posture is established by code review (see
+[BIP32-REVIEW.md](BIP32-REVIEW.md)), **not** by a timing-measurement harness.
+Adding statistical timing tests for the derivation path is on the pre-audit
+hardening list, and no claim of resistance to a physical side-channel (power,
+electromagnetic, or cache-timing) attacker is made.
+
 ## Best-effort memory wiping caveat
 
-chainpq zeroes intermediate secret buffers where it can
-(`for i := range b { b[i] = 0 }`). **This is best-effort only.** Go's garbage
-collector may copy or relocate values, slices may be reallocated, and the
-runtime does not guarantee that a secret is removed from all memory. Do not rely
-on wiping as a security guarantee; treat the host memory as potentially
-compromised for anything protecting real value.
+chainpq zeroes intermediate secret buffers where it can. The zeroing loop sits
+behind a `//go:noinline` boundary with a trailing `runtime.KeepAlive`, so the
+compiler cannot prove the stores dead and elide them — but **this is still
+best-effort only.** Go's garbage collector may copy or relocate values before
+they are wiped, slices may be reallocated, immutable `string` inputs (phrase and
+passphrase) cannot be wiped at all, and the runtime does not guarantee that a
+secret is removed from all memory. Do not rely on wiping as a security
+guarantee; treat the host memory as potentially compromised for anything
+protecting real value.
 
 ## Reporting a vulnerability (responsible disclosure)
 

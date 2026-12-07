@@ -66,7 +66,10 @@ vectors bit-for-bit, including the keygen that consumes its output.
   code uses that flag (it is not ignored) in both call sites.
 - `ModNScalar.Add` and `IsZero`/`Zero` are the only group operations used; all
   are constant-time per the decred library. No field element, affine/Jacobian
-  point, or modular inverse is touched in-tree.
+  point, or modular inverse is touched in-tree. These are the only
+  timing-sensitive operations in the file; chainpq's overall side-channel stance
+  is recorded in [SECURITY.md](SECURITY.md)'s *Side-channel posture* note
+  (review-established, not timing-measured).
 - `k.key.Bytes()` yields the canonical 32-byte big-endian scalar, which is both
   the HMAC input `ser256(k_par)` and the leaf serialization fed to BIP-85 — one
   representation, no ad-hoc padding.

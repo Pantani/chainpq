@@ -26,6 +26,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"runtime"
 
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/derivation"
@@ -189,9 +190,14 @@ func (w *Wallet) Destroy() {
 }
 
 // wipe zeroes b best-effort. Go's garbage collector may already have copied the
-// backing array, so this reduces but does not eliminate secret residue.
+// backing array, so this reduces but does not eliminate secret residue. The
+// //go:noinline boundary and trailing runtime.KeepAlive keep the compiler from
+// proving the zeroing stores dead and eliminating them.
+//
+//go:noinline
 func wipe(b []byte) {
 	for i := range b {
 		b[i] = 0
 	}
+	runtime.KeepAlive(b)
 }

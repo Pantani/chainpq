@@ -7,8 +7,45 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **FIPS framing corrected to match the now-CMVP-validated Go module.** The flat
+  "not FIPS-certified" wording in `README.md`, `docs/ROADMAP.md`, and
+  `docs/SECURITY.md` was overbroad: the Go Cryptographic Module behind
+  `crypto/mldsa` is CMVP-validated (FIPS 140-3 certificate #5581, covering ML-DSA
+  and ML-KEM) and selectable with `GOFIPS140=v1.26.0`. The docs now state that
+  the primitive runs inside the validated module under that selector, while
+  chainpq's own derivation, wallet, and secret handling remain neither
+  FIPS-validated nor independently audited. `docs/COMPATIBILITY.md` gains a
+  FIPS-mode build recipe (primitive only; adapters not FIPS-built).
+
+### Security
+
+- **Hardened best-effort secret wiping against dead-store elimination.** The
+  `wipe` helpers in `wallet` and `experimental/pqhdv010` now sit behind a
+  `//go:noinline` boundary with a trailing `runtime.KeepAlive(b)`, so the
+  compiler cannot prove the zeroing stores dead and elide them. This makes the
+  best-effort wipe robust but does not change its limits (the GC may still copy
+  buffers and immutable `string` inputs cannot be wiped); the caveat in
+  `docs/SECURITY.md` stays "best-effort".
+- **Documented the derivation path's side-channel posture.** `docs/SECURITY.md`
+  gains a *Side-channel posture* section (constant-time `ModNScalar` arithmetic,
+  no secret-dependent branching; review-established, not timing-measured — a
+  pre-audit hardening item), cross-referenced from `docs/BIP32-REVIEW.md`.
+
 ### Fixed
 
+- **`docs/COMPATIBILITY.md` adapter sections de-interleaved.** Union-merge damage
+  from the concurrent adapter PRs had interleaved the Sui/Aptos and NEAR/Bitcoin
+  sections under the wrong headers and triplicated the intro warning block; PR
+  #18 repaired the README/ROADMAP lists but not this file. Each adapter section
+  is now a single, complete block (facts unchanged, layout reconstructed against
+  the adapter sources).
+- **Cosmos adapter checks the ML-DSA-65 public-key type assertion.**
+  `cosmosPubKeyOf` no longer discards the `ok` result of
+  `priv.PubKey().(*mldsa65.PubKey)`; a failed assertion now returns a wrapped
+  `ErrUnexpectedPubKeyType` instead of a silent nil, and `SignFromSeed`
+  propagates it.
 - **Ethereum adapter rejects non-ML-DSA-65 keys in `SignOperation`.**
   `signature.MLDSA65Key` is a type alias for the scheme-tagged `signature.Key`,
   so a key built for ML-DSA-44 or ML-DSA-87 was assignable to

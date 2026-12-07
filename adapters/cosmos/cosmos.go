@@ -82,6 +82,12 @@ var (
 
 	// ErrEmptyHRP indicates an empty bech32 human-readable prefix.
 	ErrEmptyHRP = errors.New("chainpq/adapters/cosmos: empty bech32 hrp")
+
+	// ErrUnexpectedPubKeyType indicates the SDK private key's PubKey() was not
+	// the expected *mldsa65.PubKey. It cannot happen for a key this package
+	// built; the guard turns a would-be nil key into a wrapped, descriptive
+	// error instead of silently discarding the type-assertion result.
+	ErrUnexpectedPubKeyType = errors.New("chainpq/adapters/cosmos: unexpected cosmos public key type")
 )
 
 // ToCosmosPubKey wraps a chainpq FIPS-encoded ML-DSA-65 public key (1952 bytes)
@@ -190,7 +196,11 @@ func SignFromSeed(xi, msg []byte) (sig, pub []byte, err error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/cosmos: cosmos sign: %w", err)
 	}
-	pub, err = FromCosmosPubKey(cosmosPubKeyOf(priv))
+	pk, err := cosmosPubKeyOf(priv)
+	if err != nil {
+		return nil, nil, err
+	}
+	pub, err = FromCosmosPubKey(pk)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -199,9 +209,14 @@ func SignFromSeed(xi, msg []byte) (sig, pub []byte, err error) {
 
 // cosmosPubKeyOf extracts the concrete *mldsa65.PubKey from an SDK private key.
 // PrivKey.PubKey returns the cryptotypes.PubKey interface; for ML-DSA-65 the
-// dynamic type is always *mldsa65.PubKey, so the assertion cannot fail for a key
-// this package built.
-func cosmosPubKeyOf(priv sdkmldsa.PrivKey) *sdkmldsa.PubKey {
-	pk, _ := priv.PubKey().(*sdkmldsa.PubKey)
-	return pk
+// dynamic type is always *mldsa65.PubKey, so for a key this package built the
+// assertion cannot fail. The ok result is nonetheless checked so a future SDK
+// change can never silently yield a nil key: a failed assertion returns a
+// wrapped ErrUnexpectedPubKeyType.
+func cosmosPubKeyOf(priv sdkmldsa.PrivKey) (*sdkmldsa.PubKey, error) {
+	pk, ok := priv.PubKey().(*sdkmldsa.PubKey)
+	if !ok {
+		return nil, fmt.Errorf("%w: got %T", ErrUnexpectedPubKeyType, priv.PubKey())
+	}
+	return pk, nil
 }
