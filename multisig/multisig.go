@@ -173,8 +173,8 @@ func (p *PubKey) Bytes() []byte {
 // ill-structured blob, or the New errors for a decoded but invalid key.
 func ParsePubKey(b []byte) (*PubKey, error) {
 	r := reader{buf: b}
-	if v, err := r.byte(); err != nil || v != encodingVersion {
-		return nil, fmt.Errorf("%w: bad version byte", ErrMalformed)
+	if err := r.expectVersion(); err != nil {
+		return nil, err
 	}
 	threshold, err := r.u32()
 	if err != nil {
@@ -217,6 +217,19 @@ func readMembers(r *reader, count uint32) ([]Member, error) {
 type reader struct {
 	buf []byte
 	pos int
+}
+
+// expectVersion reads and checks the leading version byte, returning a wrapped
+// ErrMalformed on a short buffer or an unknown version.
+func (r *reader) expectVersion() error {
+	v, err := r.byte()
+	if err != nil {
+		return err
+	}
+	if v != encodingVersion {
+		return fmt.Errorf("%w: bad version byte", ErrMalformed)
+	}
+	return nil
 }
 
 func (r *reader) byte() (byte, error) {

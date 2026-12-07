@@ -52,6 +52,30 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Chain-agnostic k-of-n ML-DSA multisig primitive** (new core package
+  `multisig/`). `New(threshold, members)` composes independent chainpq ML-DSA
+  members (any of ML-DSA-44/65/87, possibly mixed) into a `PubKey`; `Assemble`
+  gathers the members' signatures over a shared message into a `Signature`; and
+  `Verify` / `VerifyParts` run k-of-n verification via the `signature` package —
+  every present member signature must verify **and** the signer count must reach
+  the threshold. `New` validates the member set (non-empty, threshold in
+  `[1, n]`, distinct members, public-key length matching each scheme) and
+  preserves member order, which fixes the deterministic, order-sensitive
+  canonical encoding (`PubKey.Bytes` / `ParsePubKey`, `Signature.Bytes` /
+  `ParseSignature`, round-tripping) that an adapter folds into its own
+  chain-specific digest. `ErrThresholdNotMet` is distinct from
+  `chainpq.ErrVerification` so callers can tell "too few signers" from "a bad
+  signature". **Honest scope:** ML-DSA (FIPS 204) has no native signature
+  aggregation, so a multisig is a collection of independent per-member
+  signatures (the `Signature` grows linearly with the signer count), not a
+  single aggregate; the package verifies **entirely in Go** and makes no
+  on-chain claim. It is the reusable building block for the chains with no native
+  ML-DSA multisig to lean on (Sui, Aptos, NEAR, Solana, …); the Cosmos adapter
+  does **not** use it (it wires members into the SDK's own native multisig). Also
+  adds `signature.Sizes(scheme)` returning the FIPS public-key/signature byte
+  lengths (read from `crypto/mldsa`, not hand-copied) for member validation.
+  Gate: `multisig` coverage 92.9%, `signature` 100%; root `go.mod`/`go.sum`
+  unchanged. See `docs/ROADMAP.md` (Multisig / aggregation).
 - **Cosmos adapter: ML-DSA-65 threshold multisig wiring** (`adapters/cosmos`,
   new `multisig.go`). `NewMultisigPubKey(threshold, memberPubs)` composes chainpq
   ML-DSA-65 members into the Cosmos SDK's native

@@ -45,26 +45,38 @@ func Assemble(pub *PubKey, parts []PartialSignature) (*Signature, error) {
 	seen := make([]bool, len(pub.members))
 	collected := make(map[int][]byte, len(parts))
 	for i, part := range parts {
-		idx := pub.memberIndex(part.PublicKey)
-		if idx == -1 {
-			return nil, fmt.Errorf("%w: part %d", ErrUnknownMember, i)
+		idx, sig, err := resolvePart(pub, i, part)
+		if err != nil {
+			return nil, err
 		}
 		if seen[idx] {
 			return nil, fmt.Errorf("%w: part %d names member %d twice", ErrDuplicateMember, i, idx)
 		}
-		_, want, err := signature.Sizes(pub.members[idx].Scheme)
-		if err != nil {
-			return nil, fmt.Errorf("part %d: %w", i, err)
-		}
-		if len(part.Signature) != want {
-			return nil, fmt.Errorf("%w: part %d: %s wants %d bytes, got %d", ErrInvalidSignature, i, pub.members[idx].Scheme, want, len(part.Signature))
-		}
 		seen[idx] = true
-		sig := make([]byte, len(part.Signature))
-		copy(sig, part.Signature)
 		collected[idx] = sig
 	}
 	return signatureFromMap(collected), nil
+}
+
+// resolvePart validates one part against pub and returns the member index it
+// belongs to and a private copy of its signature. It returns ErrUnknownMember
+// for a non-member public key, a wrapped chainpq.ErrUnsupportedScheme for a bad
+// member scheme, or ErrInvalidSignature for a wrong-length signature.
+func resolvePart(pub *PubKey, i int, part PartialSignature) (int, []byte, error) {
+	idx := pub.memberIndex(part.PublicKey)
+	if idx == -1 {
+		return 0, nil, fmt.Errorf("%w: part %d", ErrUnknownMember, i)
+	}
+	_, want, err := signature.Sizes(pub.members[idx].Scheme)
+	if err != nil {
+		return 0, nil, fmt.Errorf("part %d: %w", i, err)
+	}
+	if len(part.Signature) != want {
+		return 0, nil, fmt.Errorf("%w: part %d: %s wants %d bytes, got %d", ErrInvalidSignature, i, pub.members[idx].Scheme, want, len(part.Signature))
+	}
+	sig := make([]byte, len(part.Signature))
+	copy(sig, part.Signature)
+	return idx, sig, nil
 }
 
 // signatureFromMap turns an index->signature map into a Signature with signers
@@ -163,8 +175,8 @@ func (s *Signature) Bytes() []byte {
 // non-canonical blob.
 func ParseSignature(b []byte) (*Signature, error) {
 	r := reader{buf: b}
-	if v, err := r.byte(); err != nil || v != encodingVersion {
-		return nil, fmt.Errorf("%w: bad version byte", ErrMalformed)
+	if err := r.expectVersion(); err != nil {
+		return nil, err
 	}
 	count, err := r.u32()
 	if err != nil {
