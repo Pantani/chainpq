@@ -6,7 +6,7 @@
 sourced, prioritized plan of new features, steps, and fixes.
 
 **Trigger:** for any request to plan, audit, or decide chainpq's next steps /
-roadmap (e.g. "what should we do next?", "próximos passos", "analyze and give me
+roadmap (e.g. "what should we do next?", "analyze and give me
 a plan", "re-run / update / refresh the plan", "just re-audit the code"), use the
 `chainpq-next-steps` skill. Trivial one-off questions can be answered directly.
 
