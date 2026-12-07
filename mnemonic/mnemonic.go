@@ -28,6 +28,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/Pantani/chainpq"
+	"github.com/Pantani/chainpq/internal/wipe"
 )
 
 const (
@@ -55,7 +56,7 @@ func NewMnemonic24() (string, error) {
 		return "", fmt.Errorf("chainpq: read entropy: %w", err)
 	}
 	phrase := entropyToMnemonic(entropy)
-	wipe(entropy)
+	wipe.Bytes(entropy)
 	return phrase, nil
 }
 
@@ -152,7 +153,7 @@ func entropyToMnemonic(entropy []byte) string {
 	copy(buf, entropy)
 	buf[len(entropy)] = sum[0]
 	words := indicesToWords(readIndices(buf, wordCount24))
-	wipe(buf)
+	wipe.Bytes(buf)
 	return strings.Join(words, " ")
 }
 
@@ -213,12 +214,4 @@ func bitSet(buf []byte, pos int) bool {
 // setBit sets the big-endian bit at pos in buf.
 func setBit(buf []byte, pos int) {
 	buf[pos/8] |= 0x80 >> (pos % 8)
-}
-
-// wipe zeroes b best-effort. Go's garbage collector may already have copied the
-// backing array, so this reduces but does not eliminate secret residue.
-func wipe(b []byte) {
-	for i := range b {
-		b[i] = 0
-	}
 }
