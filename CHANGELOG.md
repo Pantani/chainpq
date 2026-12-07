@@ -20,7 +20,10 @@ All notable changes to chainpq are recorded here. The format follows
   off-chain in Go, submits no real transaction, and has no derivation/address
   parity). The Bitcoin section names **BIP-360 ("QuBit")** as the live
   post-quantum effort and records that it does **not** add an ML-DSA verification
-  opcode, so "cannot be spent on any network" stands. Verified against public
+  opcode, so "cannot be spent on any network" stands. `docs/ROADMAP.md`'s
+  per-chain scheme-alignment table is reconciled to match: NEAR moves into the
+  ML-DSA-65 **convergent** row (it was filed under "Falcon under consideration"),
+  giving **three** convergence points — Cosmos, NEAR, Sui. Verified against public
   reporting 2026-12-07; confirm against the chains' primary release notes before
   relying on protocol-version specifics.
 - **FIPS framing corrected to match the now-CMVP-validated Go module.** The flat

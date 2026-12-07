@@ -1,183 +1,123 @@
-# code-auditor findings — chainpq next-steps (LIMITS-LIFTING lens)
+# code-auditor findings — chainpq next-steps
 
 Scope: all 10 modules — root (`.`) + `adapters/{aptos,bitcoin,cosmos,cosmos-next,
 ethereum,near,solana,substrate,sui}` — plus `examples/` and `e2e/`. Branch under
-audit: `Pantani/chainpq-remove-limits-a228a4`, HEAD `7cd448d` (after PRs #14–#18).
-Date 2026-12-07, `go1.27.4 darwin/arm64`. Every command in the **Verification
-run** section was actually executed; output is quoted there.
+audit: `Pantani/compat-native-pq-drift`, HEAD `be3deb7` (after PRs #18–#25 and the
+branch's COMPATIBILITY native-PQ corrections). Date 2026-12-07,
+`go1.27.4 darwin/arm64`. Every command in the **Verification run** was actually
+executed; output is quoted there.
 
-**This cycle's lens:** the README "Limits" section (`README.md:104–131`) lists five
-limits. The maintainer wants, for each, the concrete internal code/test/hardening
-work needed to make the limit no longer true — or an honest verdict that it is
-fundamental. Every finding is tagged **[LIFT: in-repo | external-dep | not-liftable]**
-and mapped to a README limit. The routine build/vet/lint/race/coverage/govulncheck
-pass is in the Verification run; the headline is that **all 10 modules are green**
-and no secret-leak or correctness bug was found.
+**This cycle's job:** find what is NOW open after #19 (substrate scheme guard),
+#21 (DEPENDENCIES → 10 modules), #22 (Cosmos ML-DSA-65 threshold multisig,
+`adapters/cosmos/multisig.go`), #24 (clean-code fixes → `internal/wipe`, examples),
+#20 (FIPS framing + wipe barriers), and the branch's COMPATIBILITY repair. The
+freshest surface — `multisig.go` and `internal/wipe` — was audited specifically.
+Headline: **all 10 modules are green** (build/vet/lint/gocyclo/gocognit/race/
+coverage/govulncheck) and **no secret-leak or correctness bug was found.**
 
 ## Headline health (so the synthesizer can size the gate)
 
-- All 10 modules build, vet, and test race-clean. Coverage: derivation 100%,
-  signature 100%, wallet 100%, pqhdv010 94.9%, mnemonic 93.1%; adapters 93.6–97.6%.
-- Root `gocyclo ≤6`, `gocognit ≤8`, `golangci-lint` all clean; `govulncheck` 0
-  called in every module (cosmos/cosmos-next carry the same 3 uncalled transitive
-  advisories documented in COMPATIBILITY).
-- **Prior cycle's drift findings are all fixed:** `errors.go` no longer says "MVP
-  supports only ML-DSA-65"; `doc.go` synopsis now reads "ML-DSA (ML-DSA-44/65/87)";
-  ROADMAP no longer hardcodes `201'`; the prior coverage-headroom note is moot
-  (signature/wallet are now 100%, via the NEXT-2 backend-probe seams). No
-  TODO/FIXME in library code.
+- All 10 modules build, vet, and test race-clean. Root: 343 tests + 17 e2e.
+  Coverage per package all ≥90%: `internal/wipe` 100%, derivation 100%, signature
+  100%, wallet 100%, pqhdv010 94.8%, mnemonic 92.9% (lowest); adapters 94.6–97.7%.
+- Root `gocyclo -over 6` / `gocognit -over 8` clean (lib code); `golangci-lint` 0
+  issues in every one of the 10 modules; `govulncheck` 0 **called** everywhere.
+  cosmos & cosmos-next carry the same 3 uncalled transitive advisories, documented
+  in COMPATIBILITY.md and DEPENDENCIES.md.
+- No `TODO`/`FIXME`/`HACK` in library code. No key marshaler anywhere.
+
+## Prior-cycle findings — re-verified on disk
+
+| Prior | Status now | Evidence |
+|-------|-----------|----------|
+| CODE-1 — no adapter fuzz target | **STILL OPEN** (now also covers `multisig.go`) | `grep -rl "func Fuzz" adapters/` → none; core still has fuzz |
+| CODE-2 — side-channel posture undocumented | **FIXED** | `docs/SECURITY.md:66-91` "Side-channel posture" section now exists |
+| CODE-3 — wipe lacks DSE barrier | **FIXED** | `internal/wipe/wipe.go`: `//go:noinline` + `runtime.KeepAlive(b)`; documented `SECURITY.md:93-103` |
+| CODE-8 — COMPATIBILITY scrambled | **FIXED** | one clean `##` header per chain (11 headers), no duplicated warning block |
+| CODE-9 — cosmos discarded type-assert | **FIXED** | `cosmos.go:216` `cosmosPubKeyOf` checks `ok`, returns `ErrUnexpectedPubKeyType` |
+| (prior guard divergence) | **FIXED** | #19 propagated: all 7 prototype adapters share a byte-identical `key.Scheme() != MLDSA65` guard in `SignOperation` |
+| CODE-4/5/6/7 — ML-KEM / mnemonic-parity / prototype / ERC-8499 | feature/assessment — **spec-tracker territory** | left as pointers below, not re-raised as code findings |
 
 ---
 
-## Limit 1 — "Not for real funds" (draft, unaudited, not FIPS-certified)
+## Open findings
 
-The audit surface is the in-house crypto *glue* (it is not a crypto
-implementation): `experimental/pqhdv010/bip32.go` (hardened-only BIP-32 CKDpriv),
-`bip85`/`shake.go` (HMAC-SHA512 + SHAKE256 expansion), `path.go`, and the wipe
-helpers. All primitive math is stdlib (`crypto/hmac`, `crypto/sha512`,
-`crypto/sha3`, `crypto/mldsa`, `crypto/pbkdf2`) plus one delegated dependency for
-secp256k1 scalar arithmetic (`decred/dcrd/.../secp256k1/v4.ModNScalar`). The glue
-is already fuzzed with a persisted corpus and pinned to byte-for-byte vectors, and
-`docs/BIP32-REVIEW.md` exists. The verdict: the surface is small and well-isolated;
-the work below shrinks it further so an external audit is worth commissioning.
-
-### [CODE-1] No fuzz target exists in any of the 9 adapters
-- **Kind:** coverage/test — **[LIFT: in-repo]** — helps lift **Limit 1** (audit surface) and hardens **Limit 2** prototypes
+### [CODE-1] No fuzz target exists in any of the 9 adapters (now including the fresh multisig surface)
+- **Kind:** coverage/test
 - **Severity:** medium
-- **Location:** `adapters/*/` (none match `func Fuzz`); contrast core: `experimental/pqhdv010/fuzz_test.go`, `bip32_fuzz_test.go`, `signature/mldsa65_test.go:FuzzVerifyMLDSA65`, `mnemonic/mnemonic_test.go:FuzzValidate`.
-- **Finding:** `grep -rl "func Fuzz" adapters/` returns nothing. Every adapter exposes a `VerifyOperation`/`Digest`/decoder that consumes attacker-shaped bytes (1952-byte pubkeys, 3309-byte signatures, digest preimages), yet none is fuzzed. The project's own gate description names "fuzzing with persisted corpus" as a quality bar, and the core honors it; the adapters do not. Malformed-length or boundary inputs into `VerifyOperation` are the exact class a pre-audit hardening pass should fuzz.
-- **Proposed fix/step:** Add a `FuzzVerifyOperation` (and a `FuzzDigest` where a decoder exists) per adapter, seeded from each adapter's existing golden vectors, with a persisted `testdata/fuzz/` corpus. Start with cosmos (`VerifyWithCosmos`/`AccountAddress` length paths) and the prototype `VerifyOperation`s.
+- **Location:** `adapters/*/` — `grep -rl "func Fuzz" adapters/` returns nothing. Contrast the core: `experimental/pqhdv010/fuzz_test.go`, `bip32_fuzz_test.go`, `signature/*_test.go:FuzzVerifyMLDSA65`, `mnemonic/mnemonic_test.go:FuzzValidate`.
+- **Finding:** Every adapter exposes a byte-consuming `VerifyOperation(pubKey, op, sig)` (length-guarded then `signature.VerifyMLDSA65`) and a `Digest`. The newly-merged `adapters/cosmos/multisig.go` adds *more* attacker-shaped byte surface — `NewMultisigPubKey`/`convertMembers` (member pubkeys, `[][]byte`), `AssembleMultisig`/`addMultisigPart` (per-part 1952-byte pubkey + 3309-byte signature), and `VerifyMultisig` (SDK `MultiSignatureData`). None of this is fuzzed. The project's own gate names "fuzzing with persisted corpus" as a quality bar and the core honors it; the adapters do not. Malformed-length / boundary / duplicate-member inputs are exactly the class a pre-audit hardening pass should fuzz.
+- **Proposed fix/step:** Add `FuzzVerifyOperation` (+ `FuzzDigest` where a decoder exists) per prototype adapter, seeded from existing golden vectors with a persisted `testdata/fuzz/` corpus. For cosmos add `FuzzAssembleMultisig`/`FuzzNewMultisigPubKey` over random member-set/threshold/part shapes (asserting no panic and that the SDK constructor is never reached with invalid args). Start with cosmos (multisig + `VerifyWithCosmos`/`AccountAddress` length paths).
 - **Effort:** M
 
-### [CODE-2] Constant-time / secret-independence posture of the derivation path is neither documented nor asserted
-- **Kind:** security/tech-debt — **[LIFT: in-repo]** — prerequisite for **Limit 1** audit
-- **Severity:** low
-- **Location:** `experimental/pqhdv010/bip32.go:98-111` (`combine`: `ModNScalar.SetByteSlice`/`Add`/`IsZero`), `:72-93` (`deriveHardened`).
-- **Finding:** The derivation branches on secret-derived values (`overflow`, `IsZero` in `newMaster`/`combine`) for the BIP-32 "unusable key" cases. These are the <1/2^127 cases and the branch outcome is not itself sensitive, but chainpq makes no written claim about timing/side-channel posture and has no test pinning it. An auditor will ask; answering it now (document that the delegated `ModNScalar` ops are constant-time and that the only data-dependent branches are the negligible-probability reject paths) is cheap and shrinks audit back-and-forth.
-- **Proposed fix/step:** Add a short "side-channel posture" paragraph to `docs/SECURITY.md` and/or `docs/BIP32-REVIEW.md` stating the constant-time assumptions and which branches are secret-dependent and why they are safe. Optional: a comment at `combine`.
+### [CODE-2] COMPATIBILITY.md Cosmos section omits the merged multisig surface and its distinct address scheme
+- **Kind:** drift (code ↔ docs) — crossing boundary: `adapters/cosmos/multisig.go` ↔ `docs/COMPATIBILITY.md` / `docs/DEPENDENCIES.md`
+- **Severity:** medium
+- **Location:** `docs/COMPATIBILITY.md:93-198` ("## Cosmos SDK v0.55") documents only single-key keygen/cross-verify parity and the single-key address `SHA256(pub)[:20]`. It never mentions `multisig.go`. Meanwhile `CHANGELOG.md:119-142` and `docs/ROADMAP.md:106-114` *do* describe the multisig wiring, and the capability is tested (`adapters/cosmos/multisig_test.go`: `TestMultisigThresholdMatrix`, `TestMultisigAddress`, `TestAssembleMultisigRejects`, …).
+- **Finding:** COMPATIBILITY.md is the document the README cites as "what has actually been tested." It is now stale on two tested facts: (1) the k-of-n threshold multisig surface (`NewMultisigPubKey`/`MultisigAccountAddress`/`MultisigBech32Address`/`AssembleMultisig`/`VerifyMultisig`/`VerifyMultisigParts`), and (2) the multisig address is a **different scheme** from the single-key one — `multisig.go:28-32,145-153` derives it as `LegacyAminoPubKey.Address()` = `AddressHash` (`RIPEMD160(SHA256(...))`, the secp256k1-style scheme), explicitly **not** the single-key `SHA256(pub)[:20]` the same doc documents. A reader verifying cosmos caveats against COMPATIBILITY.md learns nothing of the multisig path or that its address scheme differs. Secondary: `docs/DEPENDENCIES.md:52` Notes column enumerates the cosmos-sdk subpackages the adapter uses (`crypto/keys/mldsa65`, address derivation, cross-verify) but omits the new `crypto/keys/multisig`, `crypto/types/multisig`, and `types/tx/signing` imports now pulled in by `multisig.go` (same already-listed module, so no new supply-chain surface — a description gap only).
+- **Proposed fix/step:** Add a "Threshold multisig (TESTED, derivation parity only)" subsection to the Cosmos section of COMPATIBILITY.md: name the six functions, state the `RIPEMD160(SHA256(...))` multisig-address scheme and that it is order- and member-set-dependent, note "no FIPS 204 signature aggregation → k-of-n collection of independent 3309-byte signatures," and reuse the golden from `multisig_test.go`. Extend `DEPENDENCIES.md:52` Notes to mention the multisig subpackages.
 - **Effort:** S
 
----
+### [CODE-3] Untested defensive-integrity error paths (wordlist hash/count, crypto/rand) — seam opportunity mirroring wallet's existing pattern
+- **Kind:** coverage/test
+- **Severity:** low
+- **Location:** `mnemonic/wordlist.go:38` `init` (50%), `:46` `loadWordlist` (80%), `:64` `verifyWordlistHash` (80%); `mnemonic/mnemonic.go:53` `NewMnemonic24` (83.3%), `:76` `ToSeed` (83.3%); `experimental/pqhdv010/shake.go:27` `expandSHAKE256` (71.4%).
+- **Finding:** `mnemonic` is the lowest-covered package (92.9%). The uncovered branches are the security-relevant integrity guards: `verifyWordlistHash` rejecting a tampered embedded BIP-39 wordlist and `loadWordlist` rejecting a wrong word count — exactly the fail-fast the package doc promises — plus the `crypto/rand` read-error path in `NewMnemonic24`. These are unreachable without a seam, the same situation the prior cycle solved for `wallet` (the `newMnemonic24`/`newSignatureKey` function-var seams at `wallet/wallet.go:48-51`). The package still passes the ≥90% gate, so this is low priority, but it leaves the tamper-detection code itself unexercised.
+- **Proposed fix/step:** Introduce a test-only seam over the embedded `englishWordlistRaw` (or factor `loadWordlist` to take the raw string) so a corrupted-wordlist and wrong-count case can be asserted; add a `crypto/rand` reader seam for `NewMnemonic24` as `wallet` already does. Pins the integrity guard to a test instead of trusting it by inspection.
+- **Effort:** S
 
-## Limit 5 — "Best-effort secret wiping" (the most fundamental one)
-
-Assessed first because it is the limit the maintainer flagged as inherent. Current
-wipe implementation: identical `wipe(b []byte){ for i := range b { b[i]=0 } }` in
-`wallet/wallet.go:193-197` and `experimental/pqhdv010/derive.go:147-151`, plus
-`extKey.zero()` (`bip32.go:121-124`) and `ModNScalar.Zero()`/`ilNum.Zero()`. The
-secret buffers that are zeroed: BIP-39 seed, BIP-32 scalars + chain codes, BIP-85
-entropy, xi. **Honest verdict below.**
-
-### [CODE-3] `wipe` has no barrier against dead-store elimination and no memory-locking; the ceiling in pure Go is real
-- **Kind:** security/secret-handling — mixed liftability (see tags inline) — **Limit 5**
-- **Severity:** medium
-- **Location:** `wallet/wallet.go:193-197`, `experimental/pqhdv010/derive.go:147-151`, `bip32.go:115-124`.
-- **Finding:** Three distinct ceilings, each with a different honest verdict:
-  1. **Dead-store elimination — [LIFT: in-repo].** The zeroing loop writes bytes that are never read again. Go's current gc compiler does **not** eliminate these stores for heap-escaping slices, so today it works — but nothing in the code *guarantees* it (no `runtime.KeepAlive`, no compiler barrier, no linkname to a DSE-resistant primitive). A future compiler or inliner change could silently drop the stores. This is cheaply hardenable without new deps.
-  2. **GC copies / stack temporaries — [LIFT: not-liftable in pure Go].** `ModNScalar.Bytes()` returns a value `[32]byte` copied onto the stack (`bip32.go:79 kpar`, `:115-118 bytes()`); the BIP-39 seed and intermediate sums may be relocated by a moving/copying collector before `wipe` runs. chainpq cannot reach those copies. This is the inherent limit the README states, and it is correctly documented in `docs/SECURITY.md:61-68` and the `wallet.Destroy` godoc.
-  3. **Pages swapped / core-dumped — [LIFT: external-dep].** Pure Go cannot `mlock`/`madvise(MADV_DONTDUMP)` without `golang.org/x/sys/unix` or cgo.
-- **Proposed fix/step:**
-  - (1) Harden the wipe cheaply, in-repo: after the loop add `runtime.KeepAlive(b)`, or route zeroing through a `//go:noinline` function var so the store cannot be proven dead. Zero new dependencies, keeps the stdlib-only posture. **Do this.**
-  - (3) Offer an *optional*, build-tagged locked-buffer path (`golang.org/x/sys/unix` `Mlock`+`Madvise(MADV_DONTDUMP)`, or a memguard-style enclave) **only in a submodule or behind a build tag**, so the core's "stdlib-only / no hand-rolled crypto" posture is untouched. `x/sys` is already a transitive dependency of several adapters, so the supply-chain cost is contained if it stays out of the core `go.mod`.
-  - (2) Not fixable in pure Go — keep the honest caveat; do **not** let any wipe change imply a guarantee. A cgo/locked-pool approach would buy marginal risk reduction at a large cost to portability, build simplicity, and the no-cgo posture; verdict: **not worth it for an experimental library** — state so in the roadmap and stop.
-- **Effort:** S for (1); M for the optional (3) submodule; (2) is inherent.
-
----
-
-## Limit 4 — "ML-DSA, not ML-KEM"
-
-### [CODE-4] `crypto/mlkem` IS in the targeted stdlib — an ML-KEM capability is addable in-repo *without touching the signing path*
-- **Kind:** feature — **[LIFT: in-repo]** — **Limit 4**
-- **Severity:** medium (opportunity, not a bug)
-- **Location:** confirmed `crypto/mlkem` present in `$(go env GOROOT)/src/crypto/mlkem` on the 1.27.4 toolchain; `go doc crypto/mlkem` shows `GenerateKey768`/`NewDecapsulationKey768`/`SharedKeySize=32`, FIPS 203. Boundary to respect: `signature/signer.go` is the *only* place `crypto/mldsa` is used, and the README/SECURITY scope ML-KEM as explicitly out of the MVP (`docs/SECURITY.md:26-30`, `docs/DERIVATION.md:104`).
-- **Finding:** The limit is "chainpq provides signatures, not key encapsulation." The stdlib primitive for lifting it is already available at the toolchain chainpq pins. The design boundary is clean: chainpq is a *signature* library, so an ML-KEM capability must sit **beside** the signature path, never inside `signature.Key`. ML-KEM-768's decapsulation-key seed is 64 bytes (two 32-byte values), so it needs its own derivation branch, not the 32-byte xi path.
-- **Proposed fix/step:** Scope concretely as a new, isolated capability:
-  1. New package `kem/` (parallel to `signature/`) wrapping `crypto/mlkem` `DecapsulationKey768`/`EncapsulationKey768` behind an opaque handle with the same redaction/`String()`/`Format` discipline as `signature.Key`; backend-unavailable → a new `ErrMLKEMUnavailable` sentinel mirroring `ErrMLDSAUnavailable`.
-  2. A derivation entry for the 64-byte ML-KEM seed (either a new registry index or a documented PQHD branch producing `SHAKE256(entropy)[:64]`) — keep it in `experimental/pqhdv010` so its draft status is explicit and it reuses the audited BIP-32/BIP-85 glue.
-  3. Do **not** add ML-KEM to `derivation.Scheme`'s ML-DSA registry nor to `wallet` (which is a signing handle); expose a separate `kem` handle. This preserves the "signatures only" contract of the existing surface.
-  - This is a genuine MVP-scope decision for the synthesizer/spec-tracker: it is implementable in-repo today, but it changes the project's stated scope and adds a registry/vectors burden. Flag it as a feature candidate, not a fix.
-- **Effort:** M (wrapper + tests) to L (with pinned derivation vectors)
-
----
-
-## Limit 2 — "No native blockchain interop"
-
-The README distinguishes Cosmos (byte-level parity + address derivation, but **no**
-mnemonic-level parity and **no** on-chain activation) from the other 8 adapters
-(prototype encodings, nothing on-chain). I confirmed both in code.
-
-### [CODE-5] Mnemonic-level parity for Cosmos is the one liftable piece of Limit 2 — the code path is clear but needs the SDK's own derivation
-- **Kind:** feature — **[LIFT: external-dep]** — **Limit 2**
-- **Severity:** medium (opportunity)
-- **Location:** `adapters/cosmos/cosmos.go:16-20,178-198` (`SignFromSeed` takes `xi`, not a mnemonic; package doc explicitly states "SAME mnemonic therefore yields DIFFERENT keys"); `docs/COMPATIBILITY.md:127-133`.
-- **Finding:** The adapter bridges keys/signatures by raw bytes and derives addresses with the SDK's own `PubKey.Address()`, but parity "holds only when the same xi seed is fed to both engines." chainpq derives xi via PQHD v0.1.0 (BIP-85 over hardened BIP-32); the SDK v0.55 default derives ML-DSA account keys along the shared secp256k1 BIP-32 path. To make the *same mnemonic* produce the *same key* on both sides, chainpq would implement the SDK's derivation (not PQHD) as an explicit, clearly-labeled alternate path and assert `mnemonic → SDK key == mnemonic → chainpq-SDK-compatible key`.
-- **Proposed fix/step:** Add `adapters/cosmos` function `DeriveSDKCompatibleSeed(mnemonic, passphrase, path)` that reproduces the cosmos-sdk v0.55 ML-DSA account-key derivation from the mnemonic, with a golden test proving same-mnemonic→same-1952-byte-pubkey against `mldsa65.GenPrivKeyFromSeed`. This is **external-dep**: it depends on the SDK's derivation being the thing to match and on it being stable — a spec-tracker question (what exactly the SDK derives, and whether PR #26872 changes it). Do not put this in the core; it belongs in the adapter module that already carries the SDK dependency.
-- **Effort:** L
-
-### [CODE-6] The other 8 adapters are genuinely prototype-only — nothing on-chain is liftable in-repo
-- **Kind:** assessment/drift-check — **[LIFT: not-liftable in-repo]** — **Limit 2**
-- **Severity:** low (informational, for the synthesizer)
-- **Location:** `adapters/{ethereum,solana,substrate,near,aptos,sui,bitcoin}/*.go`; each `VerifyOperation` ends in `signature.Verify*` run entirely in Go over a prototype digest.
-- **Finding:** Confirmed in code that each adapter (a) signs a chainpq-prototype digest encoding (keccak256 EIP-712-style / SHA-256 / blake2b / SHA3-256 / BIP-340-tagged — none is the chain's real signing payload), (b) verifies in Go only, and (c) targets a chain whose native key types do not include ML-DSA. There is **no in-repo work** that makes any of these chains natively accept ML-DSA — that requires a precompile/soft-fork/runtime-upgrade/host-function that lives outside this repo. The only in-repo lever is documentation realism (which is already strong) and the fuzzing hardening in CODE-1. Verdict for the synthesizer: for these 8, Limit 2 is **fundamentally not liftable in-repo**; chasing "on-chain activation" would be mis-scoped work.
-- **Proposed fix/step:** None beyond CODE-1. Record the verdict so the roadmap does not schedule impossible interop work. A spec-tracker pointer: Ethereum EIP-8051 (ML-DSA-44 precompile, Draft) is the only external effort that could eventually make *one* parameter set (ML-DSA-44) partially consumable — already tracked (MEMORY: NEXT-1 tracking-only).
-- **Effort:** n/a
-
----
-
-## Limit 3 — "PQHD is not ERC-8499"
-
-### [CODE-7] Code correctly implements PQHD (ML-DSA via BIP-85), not ERC-8499 (SLH-DSA via HKDF) — the gap is definitional, not fixable
-- **Kind:** assessment — **[LIFT: not-liftable]** — **Limit 3**
-- **Severity:** low (informational, pointer to spec-tracker)
-- **Location:** `experimental/pqhdv010/derive.go:26-27` (BIP-85 = HMAC-SHA512("bip-entropy-from-k", k); output = SHAKE256(entropy)[:32]); `docs/DERIVATION.md:104-121` (PQHD vs ERC-8499 table: ERC-8499 targets SLH-DSA/hash-based via HKDF-SHA512).
-- **Finding:** The two are different specifications by construction: different target scheme family (ML-DSA vs SLH-DSA) and different KDF (BIP-85/SHAKE256 vs HKDF-SHA512). The code implements PQHD faithfully and makes no ERC-8499 claim. This limit cannot be "lifted" by code — they are non-interoperable specs. The only decision is whether chainpq should *also* implement ERC-8499 (a separate feature, a spec-tracker call), which would not change the fact stated in the limit.
-- **Proposed fix/step:** Hand to spec-tracker: confirm ERC-8499/ERC-8517 status and whether an ERC-8499 derivation is worth adding as a *separate* capability. No core change lifts Limit 3 itself.
-- **Effort:** n/a (feature decision)
-
----
-
-## General findings (not tied to a limit)
-
-### [CODE-8] `docs/COMPATIBILITY.md` is scrambled by a union merge — Sui/Aptos and NEAR/Bitcoin sections are interleaved under the wrong headers
-- **Kind:** drift (doc corruption) — **[LIFT: in-repo]** — general (undermines the doc README points to for Limit 2)
-- **Severity:** medium
-- **Location:** `docs/COMPATIBILITY.md`: duplicated warning lines `:9-12`; `## Sui (prototype)` at `:503` is immediately followed by `## Aptos (prototype)` at `:515`, with the Sui field table (`Intent/Sender/GasBudget/GasPrice/Epoch/PayloadHash`, `:538-545`) and Sui encoding block landing *under the Aptos header*; the NEAR section (`:715`) and Bitcoin section (`:726`) are likewise interleaved (Bitcoin's "spend-authorization Operation" table appears after the NEAR content at `:796+`).
-- **Finding:** PR #18 ("repair adapter lists mangled by union merges") fixed the README/adapter lists but left COMPATIBILITY.md — the document the README explicitly cites as "what has actually been tested" (`README.md:123,137`) — still mangled. A reader following the README to verify the Sui or Aptos caveats gets content spliced under the wrong chain, with duplicated encoding blocks and a duplicated top-of-file warning (3 "accept the keys it generates" variants at `:9-12`). This directly degrades the honesty-of-caveats that is chainpq's core value proposition under Limit 2.
-- **Proposed fix/step:** Reconstruct COMPATIBILITY.md cleanly: de-duplicate the lines `:7-12` warning block, and separate the Sui (`:503`), Aptos (`:515`), NEAR (`:715`), Bitcoin (`:726`) sections so each header owns exactly its own "What it does / encoding / self-check / hard limits / vulnerabilities" block. Cross-check each reconstructed section against the adapter's actual source and test goldens (the facts are correct; only the layout is scrambled).
-- **Effort:** M
-
-### [CODE-9] Cosmos adapter discards a type-assertion `ok` on a path it documents as "cannot fail"
-- **Kind:** tech-debt (robustness nit) — **[LIFT: in-repo]** — general
+### [CODE-4] Cross-adapter estimator API is inconsistent (return type + helper presence)
+- **Kind:** tech-debt (consistency) — crossing boundary: all 9 adapters
 - **Severity:** nit
-- **Location:** `adapters/cosmos/cosmos.go:205` (`pk, _ := priv.PubKey().(*sdkmldsa.PubKey)`). (`adapters/cosmos-next` reads the key via `priv.PubKey().Bytes()` through the interface — no discarded type assertion, so there is nothing to guard there; this finding is cosmos-only.)
-- **Finding:** If a future SDK version ever returned a different concrete type from `PrivKey.PubKey()`, `pk` would be nil. Its only consumer, `SignFromSeed`, passes it to `FromCosmosPubKey`, which already returns the generic `ErrNilPubKey` — so the discarded `ok` yields a correct-but-opaque error, not a panic (`Address` is never reached on that path). The comment argues the assertion cannot fail for a key this package built — true today — but checking `ok` turns that opaque nil-key error into a descriptive wrapped sentinel. The adapter is otherwise meticulous about wrapping every error.
-- **Proposed fix/step:** Check `ok` and return a wrapped sentinel (e.g. reuse `ErrNilPubKey` or a new `ErrUnexpectedKeyType`) instead of discarding it. One-line guard; keeps cyclo budget.
+- **Location:** byte-count estimators return `int` — `aptos.go:212 EstimateTxnBytes`, `bitcoin.go:250 EstimateWitnessBytes`, `near.go:237 EstimateActionBytes`, `solana.go:201 EstimateInstructionBytes`, `sui.go:219 EstimateTxnBytes` — **except** `substrate.go:228 EstimateExtrinsicBytes` which returns `uint64` for a byte count. `ethereum.go:188 EstimateCalldataGas` returns `uint64`, which is correct (gas, not bytes). The `Fits…` companion exists only for aptos (`FitsInMaxTxnSize`), sui (`FitsInMaxTxnSize`), and solana (`FitsInSingleTransaction`); bitcoin/near/substrate/ethereum have none.
+- **Finding:** Substrate's `uint64` return for a byte estimate is gratuitously different from the other five byte-estimators' `int`; a byte count cannot overflow `int` here, so there is no justification for the wider type and it forces callers to branch on adapter. The `Fits…` asymmetry is defensible per-chain (only some chains have a hard single-tx size cap worth a boolean helper), but is worth a deliberate note so it reads as intentional rather than an omission. Neither is a correctness bug.
+- **Proposed fix/step:** Normalize the byte-count estimators to `int` (change `substrate.EstimateExtrinsicBytes` to `int`), keeping `ethereum.EstimateCalldataGas` as `uint64` since it returns gas. Optionally document in each adapter doc why a `Fits…` helper is or isn't provided. Low priority; batch with the next adapter touch.
+- **Effort:** S
+
+### [CODE-5] Multisig assembly mislabels an unexpected SDK error as `ErrUnknownMember` on a path it has already proven is a member
+- **Kind:** tech-debt (robustness nit) — `adapters/cosmos/multisig.go`
+- **Severity:** nit
+- **Location:** `adapters/cosmos/multisig.go:214-229` (`addMultisigPart`): after `memberIndex(pk, keys)` has returned a valid index (membership proven) and `seen[idx]` is false, it calls `multisigtypes.AddSignatureFromPubKey(...)` and, on any error, wraps it as `ErrUnknownMember` (`:228`).
+- **Finding:** The code's own comment at `:226-227` acknowledges membership is already proven, so by construction this is *not* the unknown-member case; yet the catch-all wraps the unexpected SDK error under the `ErrUnknownMember` sentinel. If the SDK ever returned an error here for a different reason (API drift, internal bit-array inconsistency), `errors.Is(err, ErrUnknownMember)` would mislead a caller diagnosing it. The surrounding code is otherwise meticulous about sentinel precision. This is defensive, currently-unreachable, and not a leak (the error carries no secret), hence nit severity.
+- **Proposed fix/step:** Introduce a distinct `ErrMultisigAssembly` (or reuse `ErrMultisigVerification`-style wording) for this genuinely-unexpected fallback instead of `ErrUnknownMember`, so the sentinel keeps its meaning. One-line change plus the sentinel declaration.
 - **Effort:** S
 
 ---
 
 ## Secret-handling review (top priority) — no leak found
 
-Re-verified across all 10 modules at HEAD `7cd448d`:
-- `signature.Key` / `wallet.Wallet`: private material in unexported fields only;
-  `String()`/`Format` route every value verb to a redacted form (scheme or public
-  fingerprint only) — `signer.go:125-134`, `wallet.go:165-175`. No exported
-  accessor for mnemonic/seed/xi; no marshaler. `NewFromSeed` error carries scheme
-  + length, never the seed (`signer.go:82-83`).
-- `experimental/pqhdv010`: every secret buffer wiped on all paths incl. error
-  unwind (`derive.go:83,121,123,136,141`; `bip32.go:61,82-86,102,121-124`;
-  `path.go`). `bytes()` returns an independent array copy so the deferred
-  `leaf.zero()` does not clobber the returned xi before `deriveXi` wipes it. No
-  xprv/xpub, no `String()` on `extKey`.
-- **Adapters (9):** `grep` for secret-bearing error/format strings and
-  `json`/`Marshal`/`gob` on key types returns nothing. The only seed-touching
-  errors are cosmos `"derive ... from seed: %w"` wrapping the SDK's
-  `GenPrivKeyFromSeed`, whose error is a length message, not the seed bytes — not a
-  leak. Adapters otherwise handle only public key / digest / signature bytes, taken
-  as the caller's to protect.
+Re-verified across all 10 modules at HEAD `be3deb7`, including the fresh surface:
+- `signature.Key` / `wallet.Wallet`: secret material in unexported fields only;
+  `String()`/`Format` redact every value verb (`signer.go:125-134`,
+  `wallet.go:166-176`). No marshaler anywhere (`grep MarshalJSON|MarshalText|
+  MarshalBinary|GobEncode|json:"` over non-test `.go` → none). `NewFromSeed` error
+  carries scheme + required length, never the seed (`signer.go:83`).
+- `internal/wipe/wipe.go`: the single zeroing helper; no secret ever logged or
+  formatted; `//go:noinline` + `runtime.KeepAlive(b)` barrier present (hardening
+  from #20/#24). Wired everywhere a secret buffer dies (`wallet.go:100,187`,
+  `pqhdv010/derive.go:84,122,124`).
+- `adapters/cosmos/multisig.go` (new): handles only public keys, signatures, and
+  caller `msg` — no secret material enters it. Signature bytes are copied
+  (`:222-223`), pubkeys copied via `ToCosmosPubKey`. The only `%v` on an error
+  (`:228`) wraps the SDK's own (public) error text. No leak.
+- The seed-touching errors in cosmos/cosmos-next/pqhdv010/mnemonic all wrap an
+  SDK/stdlib length or `%w` error, never the seed bytes. Confirmed by the
+  error/format-string grep in the Verification run.
 
-The caveat under CODE-3 (wipe cannot defeat GC copies) is a documented limit, not a
-leak.
+The wipe limits (GC may have copied the backing array; immutable `string`
+phrase/passphrase cannot be wiped) are documented caveats (`SECURITY.md:93-103`),
+not leaks.
+
+## Pointers for the synthesizer / spec-tracker (not code findings)
+
+- **ML-KEM capability** (prior CODE-4): `crypto/mlkem` is in the 1.27.4 stdlib;
+  adding a `kem/` package parallel to `signature/` is implementable in-repo but is
+  a **scope decision** (chainpq is currently signatures-only). Feature, not a fix.
+- **Cosmos mnemonic-level parity** (prior CODE-5): depends on what cosmos-sdk
+  PR #26872 ultimately derives — a spec-tracker question, external-dep.
+- **Native on-chain interop for the 8 prototype adapters** and **ERC-8499 vs PQHD**
+  remain definitional / not liftable in-repo; only the fuzz hardening (CODE-1) and
+  doc realism are in-repo levers.
 
 ---
 
@@ -188,28 +128,27 @@ All commands run from the stated module directory on `go1.27.4 darwin/arm64`.
 
 | # | Command | Dir | Result |
 |---|---------|-----|--------|
-| 1 | `go build ./... && go vet ./...` | root | **PASS** (BUILD+VET OK) |
-| 2 | `go test ./... -cover` | root | **PASS** — 342 tests; derivation 100%, signature 100%, wallet 100%, pqhdv010 94.9%, mnemonic 93.1%; examples 0% (excluded) |
-| 3 | `gocyclo -over 6 .` / `gocognit -over 8 .` (lib) | root | **PASS** — none |
-| 4 | `golangci-lint run ./...` | root | **PASS** — No issues found |
-| 5 | `govulncheck ./...` | root | **PASS** — No vulnerabilities found |
-| 6 | `go test -tags=e2e ./e2e/` | root | **PASS** — 17 tests |
-| 7 | `go build/vet; go test ./... -race -cover` | adapters/ethereum | **PASS** — 96.9% |
-| 8 | `go build/vet; go test ./... -race -cover` | adapters/solana | **PASS** — 96.6% |
-| 9 | `go build/vet; go test ./... -race -cover` | adapters/near | **PASS** — 96.4% |
-| 10 | `go build/vet; go test ./... -race -cover` | adapters/aptos | **PASS** — 97.2% |
-| 11 | `go build/vet; go test ./... -race -cover` | adapters/sui | **PASS** — 96.9% |
-| 12 | `go build/vet; go test ./... -race -cover` | adapters/substrate | **PASS** — 97.6% |
-| 13 | `go build/vet; go test ./... -race -cover` | adapters/bitcoin | **PASS** — 97.4% |
-| 14 | `go build/vet; go test ./... -race -cover` | adapters/cosmos | **PASS** — 93.6% |
-| 15 | `go build/vet; go test ./... -race -cover` | adapters/cosmos-next | **PASS** — 95.8% |
-| 16 | `govulncheck ./...` | all 9 adapters | **PASS** — 0 called everywhere; cosmos & cosmos-next report 3 uncalled transitive advisories (matches COMPATIBILITY) |
-| 17 | `ls $GOROOT/src/crypto` + `go doc crypto/mlkem` | toolchain | **confirmed** `crypto/mlkem` present (FIPS 203, ML-KEM-768) — basis for CODE-4 |
-| 18 | `grep -rl "func Fuzz" adapters/` | adapters | **none** — basis for CODE-1 |
-| 19 | `grep` warning dupes + `grep -nE '^## (Sui\|Aptos\|NEAR\|Bitcoin)'` | docs/COMPATIBILITY.md | headers at 503/515/715/726 interleaved; `:9-12` duplicated — basis for CODE-8 |
-| 20 | secret-leak grep (Errorf/Marshal/json/seed/xi) | adapters | only cosmos SDK-length wrap; no key marshaler — no leak |
-| 21 | `git log --oneline -12` | root | HEAD `7cd448d`; #14–#18 (near/aptos/sui/bitcoin/cosmos-addr/doc-repair) confirmed merged |
-| 22 | grep prior-drift strings (`MVP supports`, `doc.go`, `201'`) | root | all resolved — prior CODE-1..CODE-4 fixed |
+| 1 | `go build ./... && go vet ./...` | root | **PASS** (BUILD_OK / VET_OK) |
+| 2 | `go test ./... -race -cover` | root | **PASS** — 343 tests, 9 packages |
+| 3 | `go test ./... -cover` (per-pkg %) | root | **PASS** — wipe 100%, derivation 100%, signature 100%, wallet 100%, pqhdv010 94.8%, mnemonic 92.9%; examples 0% (excluded) |
+| 4 | `gocyclo -over 6 .` / `gocognit -over 8 .` (lib, non-test) | root | **PASS** — none |
+| 5 | `golangci-lint run ./...` | root | **PASS** — No issues found |
+| 6 | `govulncheck ./...` | root | **PASS** — No vulnerabilities found |
+| 7 | `go test -tags=e2e ./e2e/...` | root | **PASS** — 17 tests |
+| 8 | build + vet + `go test -race -cover` | each of 9 adapters | **PASS** — aptos 97.2, bitcoin 97.4, cosmos 94.6, cosmos-next 95.8, ethereum 96.9, near 96.4, solana 96.6, substrate 97.7, sui 96.9 |
+| 9 | `golangci-lint run ./...` | each of 9 adapters | **PASS** — 0 issues each |
+| 10 | `gocyclo -over 6` / `gocognit -over 8` (non-test) | each of 9 adapters | **PASS** — none each |
+| 11 | `govulncheck ./...` | each of 9 adapters | **PASS** — 0 called everywhere; cosmos & cosmos-next report 3 uncalled transitive advisories (matches COMPATIBILITY/DEPENDENCIES) |
+| 12 | `grep -rl "func Fuzz" adapters/` | adapters | **none** — basis for CODE-1 |
+| 13 | SignOperation body diff across 7 prototype adapters | adapters | byte-identical `Scheme()!=MLDSA65` guard — prior guard divergence resolved (#19) |
+| 14 | `grep -nE "^## " docs/COMPATIBILITY.md` + head | docs | 11 clean headers, no dup warning — prior CODE-8 resolved; Cosmos section has no multisig subsection — basis for CODE-2 |
+| 15 | `grep -ni multisig` CHANGELOG/ROADMAP/COMPATIBILITY/DEPENDENCIES/README | repo | CHANGELOG:119-142 present, ROADMAP:106-114 present, COMPATIBILITY cosmos section absent, DEPENDENCIES multisig subpackages absent, README absent — basis for CODE-2 |
+| 16 | secret-leak grep (Marshal/json/gob; Errorf/Sprintf w/ seed·xi·mnemonic·private) | all 10 modules | only scheme/length labels and `%w`-wrapped SDK length errors; no key marshaler; no secret bytes — no leak |
+| 17 | `grep String/Format/noinline/KeepAlive` signature/signer.go, internal/wipe | root | redaction intact; wipe barrier present |
+| 18 | `grep -nE SECURITY side-channel/wipe` docs/SECURITY.md | docs | §"Side-channel posture" :66-91 and wipe caveat :93-103 present — prior CODE-2/CODE-3 docs resolved |
+| 19 | `go tool cover -func` | mnemonic, pqhdv010 | uncovered = wordlist-hash/count + crypto/rand + SHAKE error paths — basis for CODE-3 |
+| 20 | `grep TODO/FIXME/HACK` (non-test) + `go build ./examples/...` | root | none; EXAMPLES_OK |
+| 21 | `git log --oneline -14` | root | HEAD `be3deb7`; #18–#25 + branch COMPATIBILITY corrections confirmed present |
 
-Toolchain: `go1.27.4 darwin/arm64`, `golangci-lint` v2, `gocyclo`, `gocognit`,
-`govulncheck` — all present.
+Toolchain: `go1.27.4 darwin/arm64`; `golangci-lint` (homebrew), `gocyclo`,
+`gocognit`, `govulncheck` all present and used.
