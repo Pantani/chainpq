@@ -7,7 +7,6 @@ import (
 
 	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/internal/wipe"
-	"github.com/Pantani/chainpq/keyring"
 )
 
 // addArgs bundles parsed flags for runKeyringAdd.
@@ -17,6 +16,7 @@ type addArgs struct {
 	mnemonicFile string
 	kekEnv       string
 	asJSON       bool
+	noAudit      bool
 }
 
 func parseKeyringAddFlags(args []string, stderr io.Writer) (*addArgs, string, error) {
@@ -30,6 +30,7 @@ func parseKeyringAddFlags(args []string, stderr io.Writer) (*addArgs, string, er
 	fs.StringVar(&a.kekEnv, "kek-env", "",
 		"environment variable holding the keyring passphrase (KEK); empty = read one line from stdin before the mnemonic")
 	fs.BoolVar(&a.asJSON, "json", false, "emit output as JSON")
+	attachNoAudit(fs, &a.noAudit)
 	name, err := parseFlagsWithName(fs, args)
 	if err != nil {
 		return nil, "", err
@@ -78,12 +79,7 @@ func readAddInputs(a *addArgs, stdin io.Reader) ([]byte, string, error) {
 // storeAndEmit opens the keyring, stores the sealed entry, and prints
 // the resulting metadata.
 func storeAndEmit(a *addArgs, name string, params derivation.Params, phrase string, kek []byte, stdout, stderr io.Writer) int {
-	dir, err := resolveKeyringDir(a.keyringDir)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "chainpq keyring add: %v\n", err)
-		return ExitFail
-	}
-	k, err := keyring.Open(dir)
+	k, err := openKeyring(a.keyringDir, a.noAudit)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring add: %v\n", err)
 		return ExitFail

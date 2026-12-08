@@ -66,6 +66,7 @@ Commands:
   keyring list     List every entry in the keyring (names and metadata only)
   keyring show     Print the public metadata of a single entry
   keyring sign     Sign a message with a stored entry
+  keyring upgrade  Re-seal an entry under the current recipe (v1 -> v2)
   keyring delete   Remove an entry from the keyring
   version          Print the CLI version
   help             Print this help

@@ -8,10 +8,17 @@ import (
 	"github.com/Pantani/chainpq/derivation"
 )
 
-// Version is the entry-file format version this build reads and writes.
-// Bump it whenever the on-disk layout or cryptographic recipe changes;
-// unmarshalEntry refuses every other version.
-const Version = 1
+// Version is the entry-file format version this build writes. Bump it
+// whenever the on-disk layout or cryptographic recipe changes;
+// unmarshalEntry refuses every version outside versionMin..Version.
+const Version = 2
+
+// versionMin is the lowest entry-file version this build still reads.
+// v1 (PBKDF2-HMAC-SHA512 + AES-256-GCM) remains readable so entries
+// sealed before the v2 migration keep decrypting; Store never writes a
+// v1 entry. Upgrade in-place with File.Rekey or `chainpq keyring
+// upgrade NAME`.
+const versionMin = 1
 
 // Metadata is the public, non-secret description of a stored wallet. The
 // fingerprint identifies the derived wallet without revealing the key, so
@@ -134,15 +141,19 @@ func marshalEntry(e entryFile) ([]byte, error) {
 }
 
 // unmarshalEntry parses an entry file and enforces the version gate. It
-// wraps any parse failure in ErrCorrupt so callers can distinguish a
-// malformed file from a missing one with errors.Is.
+// accepts any version in [versionMin, Version] so a read path can
+// decrypt both v1 (phase-1 PBKDF2+AES-GCM) and v2 (phase-2
+// Argon2id+XChaCha20) entries; Store only ever writes a Version entry.
+// Any parse failure or an out-of-range version wraps ErrCorrupt so
+// callers can distinguish a malformed file from a missing one with
+// errors.Is.
 func unmarshalEntry(data []byte) (entryFile, error) {
 	var e entryFile
 	if err := json.Unmarshal(data, &e); err != nil {
 		return entryFile{}, fmt.Errorf("%w: %w", ErrCorrupt, err)
 	}
-	if e.Version != Version {
-		return entryFile{}, fmt.Errorf("%w: version %d (want %d)", ErrCorrupt, e.Version, Version)
+	if e.Version < versionMin || e.Version > Version {
+		return entryFile{}, fmt.Errorf("%w: version %d (want %d..%d)", ErrCorrupt, e.Version, versionMin, Version)
 	}
 	return e, nil
 }

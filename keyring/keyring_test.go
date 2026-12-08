@@ -3,6 +3,7 @@ package keyring_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -344,7 +345,8 @@ func TestMetadataUnmarshalUnknownScheme(t *testing.T) {
 }
 
 // TestLoadRejectsUnknownVersion proves the loader refuses a future
-// version string with ErrCorrupt.
+// version string with ErrCorrupt. The build writes Version entries and
+// accepts [versionMin..Version]; a value above Version is rejected.
 func TestLoadRejectsUnknownVersion(t *testing.T) {
 	t.Parallel()
 	k := newKeyring(t)
@@ -357,8 +359,13 @@ func TestLoadRejectsUnknownVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	// Bump the version field to a value the loader does not know.
-	tampered := strings.Replace(string(raw), `"version": 1`, `"version": 999`, 1)
+	// Bump the version field to a value above Version so the loader rejects
+	// it — the exact Version string the Store call wrote is what we replace.
+	write := fmt.Sprintf(`"version": %d`, keyring.Version)
+	tampered := strings.Replace(string(raw), write, `"version": 999`, 1)
+	if tampered == string(raw) {
+		t.Fatalf("test fixture: stored file %q does not contain %q", string(raw), write)
+	}
 	if err := os.WriteFile(path, []byte(tampered), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}

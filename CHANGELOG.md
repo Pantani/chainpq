@@ -9,6 +9,76 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Security
 
+- **`keyring` v2: Argon2id + XChaCha20-Poly1305 + audit log.** The
+  on-disk keyring format bumps from version 1 (PBKDF2-HMAC-SHA512 +
+  AES-256-GCM) to version 2 (Argon2id + XChaCha20-Poly1305) and
+  grows a per-directory audit log.
+  - **KDF: Argon2id.** The KEK → DEK stretch moves to
+    `golang.org/x/crypto/argon2` at the OWASP 2023 defaults
+    (`time = 3`, `memory = 64 MiB`, `threads = 4`, `keyLen = 32`).
+    Argon2id is memory-hard: an attacker's GPU or ASIC must allocate
+    the same 64 MiB per guess, which PBKDF2-SHA512 lacks. All three
+    parameters are stored per-entry so a future Store can raise them
+    without breaking existing files; the loader rejects values
+    outside `time ∈ [1, 10]`, `memory ∈ [8 MiB, 1 GiB]`,
+    `threads ∈ [1, 32]`.
+  - **AEAD: XChaCha20-Poly1305.** The seal moves to
+    `golang.org/x/crypto/chacha20poly1305`. XChaCha20's 192-bit
+    nonce is large enough that every seal draws a fresh one from
+    `crypto/rand` without a counter and the (key, nonce) collision
+    probability stays negligible over any realistic number of
+    unlocks. The AEAD still binds the canonical JSON of the entry's
+    public Metadata as additional data, so tampering with any
+    visible field (name, scheme, coin type, account, index,
+    fingerprint, created_at) on disk fails the tag check rather
+    than decrypting the sealed mnemonic under swapped derivation
+    parameters.
+  - **Version gate + v1 read compatibility.** The entry format
+    bumps to `version: 2` and `Store` writes v2 only. `Load`
+    accepts both v1 (PBKDF2 + AES-GCM) and v2 (Argon2id +
+    XChaCha20) entries, dispatching on `sealed.kdf.algorithm`, so
+    entries sealed by phase-1 chainpq remain readable without an
+    explicit migration step. No new v1 entries can be created.
+  - **Migration path: `Rekey` + `chainpq keyring upgrade NAME`.**
+    `(*File).Rekey(name, kekOld, kekNew)` decrypts an entry under
+    `kekOld`, re-seals the plaintext under `kekNew` with the
+    current recipe, and atomically replaces the file. The entry's
+    visible metadata (name, derivation parameters, fingerprint,
+    `created_at`) is preserved, so links keyed on the fingerprint
+    continue to resolve. The CLI exposes it as `chainpq keyring
+    upgrade NAME`; call it with `kekOld == kekNew` to migrate the
+    recipe alone, or with distinct KEKs to migrate the recipe and
+    rotate the KEK in the same step.
+  - **Audit log.** Every write-side operation (Store, Load, Delete,
+    Rekey) appends one JSON line to `<keyring-dir>/audit.log` at
+    mode `0600`, append-only, fsynced per line, serialized through
+    an exclusive `flock`. Fields: `ts` (RFC3339Nano UTC), `op`
+    (`store|load|delete|rekey`), `name`, `err` (sentinel class
+    only). No KEK, mnemonic, passphrase, salt, nonce, ciphertext,
+    or derived key appears anywhere in the log. An audit write
+    failure never fails the main operation. Disable per-invocation
+    with the CLI's `--no-audit` flag, or at library construction
+    time with `keyring.OpenWithOptions(dir,
+    keyring.Options{NoAudit: true})`.
+  - **New public API.** `keyring.Options{NoAudit}`,
+    `keyring.OpenWithOptions(dir, opts)`, `(*File).Rekey(name,
+    kekOld, kekNew)`, `keyring.Version` (now `2`),
+    `keyring.AuditFileName`. The old `keyring.Open(dir)` is
+    preserved as a shorthand for `OpenWithOptions(dir, Options{})`
+    with audit on; existing callers compile unchanged.
+  - **New dependency.** `golang.org/x/crypto` (BSD-3-Clause) joins
+    the root module for `argon2` + `chacha20poly1305`. No other
+    `x/crypto` subpackage is imported; `x/sys` enters the graph as
+    an indirect transitive of `x/crypto`. See
+    [`docs/DEPENDENCIES.md`](docs/DEPENDENCIES.md).
+  - **Quality gates.** The keyring package tests grew from 83 to
+    111 (+28) with the v2 round-trip, Rekey, audit, v1 fixture,
+    v1→v2 migration, and fuzz-corpus additions. Coverage stays at
+    ≥90% per package (keyring 91.9%, internal/cli 92.0%). New
+    benchmarks: `BenchmarkStoreV2`, `BenchmarkLoadV2`,
+    `BenchmarkUpgradeV1toV2`. New fuzz seeds for both v1 and v2
+    wire shapes land in `keyring/testdata/fuzz/FuzzLoadEntry/`.
+
 - **`keyring` hardening follow-up (PR #43 CodeRabbit, round 2).**
   Addresses four follow-up findings on top of the main round-1 bundle
   below.

@@ -12,6 +12,7 @@ import (
 type showArgs struct {
 	keyringDir string
 	asJSON     bool
+	noAudit    bool
 }
 
 func parseKeyringShowFlags(args []string, stderr io.Writer) (*showArgs, string, error) {
@@ -21,6 +22,7 @@ func parseKeyringShowFlags(args []string, stderr io.Writer) (*showArgs, string, 
 	fs.StringVar(&a.keyringDir, "keyring-dir", "",
 		"keyring directory; empty = default per OS")
 	fs.BoolVar(&a.asJSON, "json", false, "emit output as JSON")
+	attachNoAudit(fs, &a.noAudit)
 	name, err := parseFlagsWithName(fs, args)
 	if err != nil {
 		return nil, "", err
@@ -36,7 +38,7 @@ func runKeyringShow(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring show: %v\n", err)
 		return ExitUsage
 	}
-	md, err := loadMetadata(a.keyringDir, name)
+	md, err := loadMetadata(a.keyringDir, name, a.noAudit)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring show: %v\n", err)
 		return ExitFail
@@ -45,13 +47,12 @@ func runKeyringShow(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 }
 
 // loadMetadata opens the keyring and fetches one entry's metadata. It
-// never decrypts and never requires a KEK.
-func loadMetadata(dirFlag, name string) (keyring.Metadata, error) {
-	dir, err := resolveKeyringDir(dirFlag)
-	if err != nil {
-		return keyring.Metadata{}, err
-	}
-	k, err := keyring.Open(dir)
+// never decrypts and never requires a KEK. The read is not audited (no
+// Get event is emitted); the noAudit flag only controls the File's
+// default audit setting for any later Load/Store/Delete this handle
+// might see.
+func loadMetadata(dirFlag, name string, noAudit bool) (keyring.Metadata, error) {
+	k, err := openKeyring(dirFlag, noAudit)
 	if err != nil {
 		return keyring.Metadata{}, err
 	}

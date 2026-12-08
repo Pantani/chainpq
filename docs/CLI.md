@@ -211,14 +211,52 @@ chainpq keys verify \
 
 `chainpq keyring` seals the 24-word mnemonic and the optional BIP-39
 passphrase under a user-chosen key-encryption key (KEK), using
-PBKDF2-HMAC-SHA512 (600,000 iterations) + AES-256-GCM. One file per
-entry at mode `0600`. See [`KEYRING.md`](KEYRING.md) for the threat
-model, the on-disk format, and the full subcommand reference:
+Argon2id (memory = 64 MiB, time = 3, threads = 4) +
+XChaCha20-Poly1305. One file per entry at mode `0600`. Every
+write-side operation appends one line to `<keyring-dir>/audit.log`;
+pass `--no-audit` to suppress it for a single invocation. See
+[`KEYRING.md`](KEYRING.md) for the threat model, the on-disk format,
+and the full subcommand reference:
 
 ```
 chainpq keyring add NAME        # seal an existing mnemonic
 chainpq keyring list            # metadata-only
 chainpq keyring show NAME       # metadata-only; no decryption
 chainpq keyring sign NAME       # unlock + sign
+chainpq keyring upgrade NAME    # re-seal under the current recipe; v1 -> v2
 chainpq keyring delete NAME     # requires --yes
 ```
+
+### `chainpq keyring upgrade NAME`
+
+Re-seals the entry under the current (v2) cryptographic recipe
+(Argon2id + XChaCha20-Poly1305), replacing the file atomically. The
+visible metadata is preserved; only the `version` field flips from 1
+to 2 and the sealed blob is rewritten. Use it once per entry after
+installing a chainpq build that writes v2.
+
+```bash
+# Migrate v1 -> v2 without changing the KEK.
+printf '%s\n%s\n' "$KEK" "$KEK" | chainpq keyring upgrade primary
+
+# Rotate the recipe and the KEK in the same step.
+printf '%s\n%s\n' "$OLD_KEK" "$NEW_KEK" | chainpq keyring upgrade primary
+
+# Env-supplied KEKs, no stdin.
+CUR=pw-old NEW=pw-new chainpq keyring upgrade primary \
+    --kek-env CUR --new-kek-env NEW
+```
+
+- `--kek-env VAR` — environment variable with the current KEK;
+  empty = read from stdin first.
+- `--new-kek-env VAR` — environment variable with the new KEK;
+  empty = read from stdin after the current KEK.
+- `--keyring-dir DIR`, `--json`, `--no-audit`.
+
+### `--no-audit`
+
+Every keyring subcommand accepts `--no-audit` to suppress the audit
+record for that one invocation. The audit log is on by default; the
+flag is scoped to the single invocation, never persistent. See the
+[audit log section](KEYRING.md#audit-log) in `KEYRING.md` for the
+on-disk format.
