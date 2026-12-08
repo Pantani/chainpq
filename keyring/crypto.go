@@ -1,139 +1,168 @@
 package keyring
 
 import (
-	"crypto/aes"
 	"crypto/cipher"
-	"crypto/pbkdf2"
 	"crypto/rand"
-	"crypto/sha512"
 	"fmt"
 
 	"github.com/Pantani/chainpq/internal/wipe"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-// Cryptographic constants. Changing any of them changes the entry file
-// format, so a bump must come with a Version bump and a loader branch in
-// open.
+// Cryptographic constants. Argon2id defaults land the per-unlock cost in
+// the neighborhood of one second on current laptops and are written
+// per-entry, so a later Store can raise them without breaking existing
+// files. Any change to the structural constants (salt length, nonce
+// length, algorithm names) must come with a Version bump and a loader
+// branch in open.
 const (
-	// saltLen is the PBKDF2 salt size. 32 bytes drawn from crypto/rand
-	// prevents precomputation and is more than enough to distinguish every
-	// entry.
-	saltLen = 32
-
-	// nonceLen is the AES-GCM nonce size. Twelve bytes is the standard GCM
-	// size, and every seal draws a fresh one so (key, nonce) pairs never
-	// repeat under the same KEK+salt.
-	nonceLen = 12
-
-	// dekLen is the derived data-encryption key length: 32 bytes for
-	// AES-256.
+	// dekLen is the derived data-encryption key length (32 bytes, the
+	// XChaCha20-Poly1305 key size).
 	dekLen = 32
 
-	// pbkdf2Iters is the PBKDF2-HMAC-SHA512 iteration count used to stretch
-	// the user-supplied KEK into the DEK. 600,000 is well above the OWASP
-	// 2023 recommendation for SHA-512 (210,000) and keeps the per-unlock
-	// cost around one second on a modern laptop.
-	pbkdf2Iters = 600_000
+	// argon2SaltLen is the Argon2id salt size on disk (16 bytes,
+	// Argon2id's own recommendation). Each entry draws its own salt
+	// from crypto/rand.
+	argon2SaltLen = 16
 
-	// pbkdf2ItersMin / pbkdf2ItersMax bound the iteration count the loader
-	// accepts from disk. The floor keeps a tampered file from trivially
-	// bypassing the KDF; the ceiling keeps one from making open spend
-	// hours deriving a key against a wrong KEK before the AEAD can reject
-	// it. 100,000 (<2x below OWASP's SHA-512 floor) and 10,000,000 (~17x
-	// the shipped default) give the format headroom for a future bump
-	// without inviting DoS-by-file-edit.
-	pbkdf2ItersMin = 100_000
-	pbkdf2ItersMax = 10_000_000
+	// xchachaNonceLen is the XChaCha20-Poly1305 nonce size (24 bytes).
+	// 192 bits of random nonce makes the (key, nonce) collision
+	// probability negligible over any realistic number of seals, so
+	// every seal picks a fresh nonce from crypto/rand without a
+	// counter.
+	xchachaNonceLen = 24
 
-	// kdfAlgPBKDF2SHA512 is the name recorded on disk for the KDF. The
-	// loader compares against this string literally; changing it must be
-	// paired with a Version bump.
-	kdfAlgPBKDF2SHA512 = "pbkdf2-sha512"
+	// argon2Time is the default Argon2id time (pass) parameter. OWASP
+	// 2023 recommends time>=3, memory>=64 MiB, parallelism=4 for
+	// password-based key derivation.
+	argon2Time = 3
 
-	// aeadAlgAES256GCM is the name recorded on disk for the AEAD. Same
-	// compatibility contract as kdfAlgPBKDF2SHA512.
-	aeadAlgAES256GCM = "aes-256-gcm"
+	// argon2MemKiB is the default Argon2id memory parameter in KiB
+	// (64 MiB, the OWASP 2023 recommendation).
+	argon2MemKiB = 64 * 1024
+
+	// argon2Threads is the default Argon2id parallelism parameter.
+	// Four lanes work well on current laptop and CI hardware.
+	argon2Threads = 4
+
+	// argon2TimeMin / argon2TimeMax bound the time parameter the
+	// loader accepts from disk. The floor is one pass (anything lower
+	// is not memory-hard in practice); the ceiling is 10 (an unlock
+	// still completes in seconds on current hardware). A tampered
+	// file cannot push argon2.IDKey past the ceiling.
+	argon2TimeMin = 1
+	argon2TimeMax = 10
+
+	// argon2MemMinKiB / argon2MemMaxKiB bound the memory parameter in
+	// KiB. The floor is 8 MiB; the ceiling is 256 MiB (4x the shipped
+	// 64 MiB default, enough headroom for a future Store to raise the
+	// cost, but much smaller than the 1 GiB a tampered file could
+	// otherwise force per unlock). The ceiling bounds EACH derivation:
+	// it does not guarantee RAM safety on a host whose free memory is
+	// smaller than the ceiling, on a host that already has other
+	// non-reclaimable memory pressure, or across multiple concurrent
+	// Loads against tampered files — any of those can still OOM-kill
+	// the process before the AEAD gets a chance to reject the wrong
+	// KEK. docs/KEYRING.md documents that caveat for operators.
+	argon2MemMinKiB = 8 * 1024
+	argon2MemMaxKiB = 256 * 1024
+
+	// argon2ThreadsMin / argon2ThreadsMax bound the parallelism
+	// parameter. One lane is the Argon2id minimum; 32 lanes cover
+	// every realistic CPU this decade.
+	argon2ThreadsMin = 1
+	argon2ThreadsMax = 32
+
+	// kdfAlgArgon2id is the KDF name on disk.
+	kdfAlgArgon2id = "argon2id"
+
+	// aeadAlgXChaCha20Poly1305 is the AEAD name on disk.
+	aeadAlgXChaCha20Poly1305 = "xchacha20-poly1305"
 )
 
-// kdfParams is the on-disk KDF description. Recording the algorithm,
-// iteration count and salt keeps the format forward-compatible: a future
-// entry can raise the iteration count without breaking the loader, as
-// long as the algorithm name still matches.
+// kdfParams is the on-disk KDF description.
 type kdfParams struct {
 	Algorithm string `json:"algorithm"`
-	Iters     int    `json:"iters"`
 	Salt      []byte `json:"salt"`
+	Time      uint32 `json:"time"`
+	Memory    uint32 `json:"memory_kib"`
+	Threads   uint8  `json:"threads"`
 }
 
 // aeadParams is the on-disk AEAD description. Algorithm + nonce +
-// ciphertext is the whole seal; AES-256-GCM authenticates the ciphertext
-// in place (the tag is appended to Ciphertext).
+// ciphertext is the whole seal; XChaCha20-Poly1305 authenticates the
+// ciphertext in place (the tag is appended to Ciphertext).
 type aeadParams struct {
 	Algorithm  string `json:"algorithm"`
 	Nonce      []byte `json:"nonce"`
 	Ciphertext []byte `json:"ciphertext"`
 }
 
-// sealedBlob is the self-contained output of seal. Everything a later open
-// needs to recover the plaintext given the right KEK is in this struct;
-// nothing outside it influences the result.
+// sealedBlob is the self-contained output of seal. Everything a later
+// open needs to recover the plaintext given the right KEK is in this
+// struct; nothing outside it influences the result.
 type sealedBlob struct {
 	KDF  kdfParams  `json:"kdf"`
 	AEAD aeadParams `json:"aead"`
 }
 
-// seal encrypts plaintext under kek with aad bound into the AEAD tag. It
-// generates a fresh salt and nonce from crypto/rand, derives a DEK via
-// PBKDF2-HMAC-SHA512, and encrypts the plaintext with AES-256-GCM. The
-// returned blob is safe to store verbatim: salt and nonce are not secret,
-// and AES-GCM authenticates the ciphertext under its own (key, nonce) pair
-// plus the aad. Any later open must supply the exact same aad or the tag
-// check fails. The DEK is wiped before return.
+// seal encrypts plaintext under kek with aad bound into the AEAD tag.
+// It draws a fresh 16-byte salt and 24-byte nonce from crypto/rand,
+// derives a 32-byte DEK via Argon2id at the current defaults, and
+// encrypts the plaintext with XChaCha20-Poly1305. The returned blob is
+// safe to store verbatim: salt and nonce are not secret, and the AEAD
+// authenticates the ciphertext under its own (key, nonce) pair plus the
+// aad. Any later open must supply the exact same aad or the tag check
+// fails. The DEK is wiped before return.
 //
-// crypto/rand.Read and pbkdf2.Key both have defensive error returns that
-// cannot fire for valid inputs on a healthy host; they exist only so a
-// kernel-level failure propagates instead of panicking.
+// crypto/rand.Read and chacha20poly1305.NewX both have defensive error
+// returns that cannot fire for valid inputs on a healthy host; they
+// exist only so a kernel-level failure propagates instead of panicking.
 func seal(plaintext, kek, aad []byte) (sealedBlob, error) {
-	salt := make([]byte, saltLen)
-	nonce := make([]byte, nonceLen)
+	salt := make([]byte, argon2SaltLen)
+	nonce := make([]byte, xchachaNonceLen)
 	if _, err := rand.Read(salt); err != nil {
 		return sealedBlob{}, fmt.Errorf("keyring: read salt: %w", err)
 	}
 	if _, err := rand.Read(nonce); err != nil {
 		return sealedBlob{}, fmt.Errorf("keyring: read nonce: %w", err)
 	}
-	dek, err := pbkdf2.Key(sha512.New, string(kek), salt, pbkdf2Iters, dekLen)
-	if err != nil {
-		return sealedBlob{}, fmt.Errorf("keyring: derive key: %w", err)
-	}
+	dek := argon2.IDKey(kek, salt, argon2Time, argon2MemKiB, argon2Threads, dekLen)
 	defer wipe.Bytes(dek)
-	ct, err := encryptGCM(dek, nonce, plaintext, aad)
+	ct, err := encryptXChaCha(dek, nonce, plaintext, aad)
 	if err != nil {
 		return sealedBlob{}, err
 	}
 	return sealedBlob{
-		KDF:  kdfParams{Algorithm: kdfAlgPBKDF2SHA512, Iters: pbkdf2Iters, Salt: salt},
-		AEAD: aeadParams{Algorithm: aeadAlgAES256GCM, Nonce: nonce, Ciphertext: ct},
+		KDF: kdfParams{
+			Algorithm: kdfAlgArgon2id,
+			Salt:      salt,
+			Time:      argon2Time,
+			Memory:    argon2MemKiB,
+			Threads:   argon2Threads,
+		},
+		AEAD: aeadParams{
+			Algorithm:  aeadAlgXChaCha20Poly1305,
+			Nonce:      nonce,
+			Ciphertext: ct,
+		},
 	}, nil
 }
 
 // open reverses seal: it validates the stored KDF/AEAD parameters,
-// re-derives the DEK from kek + stored salt, and decrypts the ciphertext
-// with the same aad seal was invoked under. A failing tag check (wrong
-// KEK, tampered ciphertext, or mismatched aad) returns ErrBadPassphrase;
-// a structurally malformed blob returns ErrCorrupt. Neither error carries
-// plaintext or key material. open bounds blob.KDF.Iters before invoking
-// pbkdf2 so a tampered file cannot force an unbounded derivation.
+// re-derives the DEK from kek + stored salt, and decrypts the
+// ciphertext with the same aad the sealer bound in. A failing tag check
+// (wrong KEK, tampered ciphertext, or mismatched aad) returns
+// ErrBadPassphrase; a structurally malformed blob returns ErrCorrupt.
+// Neither error carries plaintext or key material.
 func open(blob sealedBlob, kek, aad []byte) ([]byte, error) {
 	if err := validateBlob(blob); err != nil {
 		return nil, err
 	}
-	dek, err := pbkdf2.Key(sha512.New, string(kek), blob.KDF.Salt, blob.KDF.Iters, dekLen)
-	if err != nil {
-		return nil, fmt.Errorf("keyring: derive key: %w", err)
-	}
+	dek := argon2.IDKey(kek, blob.KDF.Salt, blob.KDF.Time, blob.KDF.Memory, blob.KDF.Threads, dekLen)
 	defer wipe.Bytes(dek)
-	pt, err := decryptGCM(dek, blob.AEAD.Nonce, blob.AEAD.Ciphertext, aad)
+	pt, err := decryptXChaCha(dek, blob.AEAD.Nonce, blob.AEAD.Ciphertext, aad)
 	if err != nil {
 		return nil, ErrBadPassphrase
 	}
@@ -141,67 +170,85 @@ func open(blob sealedBlob, kek, aad []byte) ([]byte, error) {
 }
 
 // validateBlob enforces every structural invariant of a sealedBlob the
-// loader cares about (algorithm names, salt and nonce lengths, iteration
-// bounds). It is factored out of open to keep open's cyclomatic complexity
-// within budget and so a tampered iters field is caught before pbkdf2 can
-// spend arbitrary CPU on it.
+// loader cares about (algorithm names, salt and nonce lengths, KDF
+// parameter bounds). It is factored out of open so that function's
+// cyclomatic complexity stays within budget and so tampered KDF fields
+// are caught before argon2.IDKey can spend arbitrary CPU or RAM on them.
 func validateBlob(blob sealedBlob) error {
 	switch {
-	case blob.KDF.Algorithm != kdfAlgPBKDF2SHA512:
+	case blob.KDF.Algorithm != kdfAlgArgon2id:
 		return fmt.Errorf("%w: unknown KDF %q", ErrCorrupt, blob.KDF.Algorithm)
-	case blob.AEAD.Algorithm != aeadAlgAES256GCM:
+	case blob.AEAD.Algorithm != aeadAlgXChaCha20Poly1305:
 		return fmt.Errorf("%w: unknown AEAD %q", ErrCorrupt, blob.AEAD.Algorithm)
-	case len(blob.KDF.Salt) != saltLen:
-		return fmt.Errorf("%w: salt length %d, want %d", ErrCorrupt, len(blob.KDF.Salt), saltLen)
-	case len(blob.AEAD.Nonce) != nonceLen:
-		return fmt.Errorf("%w: nonce length %d, want %d", ErrCorrupt, len(blob.AEAD.Nonce), nonceLen)
-	case !itersInRange(blob.KDF.Iters):
-		return fmt.Errorf("%w: iters %d not in [%d,%d]", ErrCorrupt, blob.KDF.Iters, pbkdf2ItersMin, pbkdf2ItersMax)
+	case len(blob.KDF.Salt) != argon2SaltLen:
+		return fmt.Errorf("%w: salt length %d, want %d", ErrCorrupt, len(blob.KDF.Salt), argon2SaltLen)
+	case len(blob.AEAD.Nonce) != xchachaNonceLen:
+		return fmt.Errorf("%w: nonce length %d, want %d", ErrCorrupt, len(blob.AEAD.Nonce), xchachaNonceLen)
+	case !argon2ParamsInRange(blob.KDF.Time, blob.KDF.Memory, blob.KDF.Threads):
+		return fmt.Errorf("%w: argon2id params t=%d m=%d p=%d out of accepted range",
+			ErrCorrupt, blob.KDF.Time, blob.KDF.Memory, blob.KDF.Threads)
 	}
 	return nil
 }
 
-// itersInRange reports whether n is a PBKDF2 iteration count the loader
-// accepts. Split out of validateBlob so that function's cyclomatic
-// complexity stays at the project's ≤6 budget.
-func itersInRange(n int) bool {
-	return n >= pbkdf2ItersMin && n <= pbkdf2ItersMax
+// argon2ParamsInRange reports whether (time, memKiB, threads) is a
+// (t, m, p) triple the loader accepts. Split out of validateBlob so
+// that function stays at the project's ≤6 cyclomatic budget; each
+// individual-field check is further split out so this function stays
+// flat as well.
+func argon2ParamsInRange(time, memKiB uint32, threads uint8) bool {
+	return argon2TimeInRange(time) && argon2MemInRange(memKiB) && argon2ThreadsInRange(threads)
 }
 
-// encryptGCM returns ciphertext||tag from AES-256-GCM(dek, nonce) over pt,
-// binding aad into the tag so a later gcm.Open must present the same aad.
-// dek must be exactly 32 bytes (AES-256) and nonce exactly nonceLen; the
-// crypto/aes and crypto/cipher calls below enforce this.
-func encryptGCM(dek, nonce, pt, aad []byte) ([]byte, error) {
-	gcm, err := newGCM(dek)
+// argon2TimeInRange reports whether t is an Argon2id time (pass) count
+// the loader accepts.
+func argon2TimeInRange(t uint32) bool {
+	return t >= argon2TimeMin && t <= argon2TimeMax
+}
+
+// argon2MemInRange reports whether m is an Argon2id memory (KiB) value
+// the loader accepts.
+func argon2MemInRange(m uint32) bool {
+	return m >= argon2MemMinKiB && m <= argon2MemMaxKiB
+}
+
+// argon2ThreadsInRange reports whether p is an Argon2id parallelism
+// (lanes) count the loader accepts.
+func argon2ThreadsInRange(p uint8) bool {
+	return p >= argon2ThreadsMin && p <= argon2ThreadsMax
+}
+
+// encryptXChaCha returns ciphertext||tag from
+// XChaCha20-Poly1305(dek, nonce) over pt, binding aad into the tag so a
+// later aead.Open must present the same aad.
+func encryptXChaCha(dek, nonce, pt, aad []byte) ([]byte, error) {
+	aead, err := newXChaCha(dek)
 	if err != nil {
 		return nil, err
 	}
-	return gcm.Seal(nil, nonce, pt, aad), nil
+	return aead.Seal(nil, nonce, pt, aad), nil
 }
 
-// decryptGCM returns the plaintext opened by AES-256-GCM(dek, nonce) over
-// ct with aad bound to the tag. A failing tag check returns an error; the
-// caller translates it into ErrBadPassphrase so no caller ever learns
-// whether it was wrong KEK, tampered ciphertext, or mismatched aad.
-func decryptGCM(dek, nonce, ct, aad []byte) ([]byte, error) {
-	gcm, err := newGCM(dek)
+// decryptXChaCha returns the plaintext opened by
+// XChaCha20-Poly1305(dek, nonce) over ct with aad bound to the tag. A
+// failing tag check returns an error; the caller translates it into
+// ErrBadPassphrase so no caller ever learns whether it was wrong KEK,
+// tampered ciphertext, or mismatched aad.
+func decryptXChaCha(dek, nonce, ct, aad []byte) ([]byte, error) {
+	aead, err := newXChaCha(dek)
 	if err != nil {
 		return nil, err
 	}
-	return gcm.Open(nil, nonce, ct, aad)
+	return aead.Open(nil, nonce, ct, aad)
 }
 
-// newGCM builds an AES-256-GCM AEAD for dek. Factored out so encryptGCM
-// and decryptGCM share exactly one construction path.
-func newGCM(dek []byte) (cipher.AEAD, error) {
-	block, err := aes.NewCipher(dek)
+// newXChaCha builds an XChaCha20-Poly1305 AEAD for dek. Factored out so
+// encryptXChaCha and decryptXChaCha share exactly one construction
+// path; dek must be 32 bytes (the Argon2id output length).
+func newXChaCha(dek []byte) (cipher.AEAD, error) {
+	aead, err := chacha20poly1305.NewX(dek)
 	if err != nil {
-		return nil, fmt.Errorf("keyring: AES: %w", err)
+		return nil, fmt.Errorf("keyring: xchacha20poly1305: %w", err)
 	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, fmt.Errorf("keyring: GCM: %w", err)
-	}
-	return gcm, nil
+	return aead, nil
 }

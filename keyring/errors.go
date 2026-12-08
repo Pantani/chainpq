@@ -17,7 +17,7 @@ var (
 	// ErrBadPassphrase reports that the supplied KEK did not decrypt the
 	// entry. It never distinguishes between a wrong KEK, a tampered
 	// ciphertext, and tampered metadata (the Metadata is bound into the
-	// AEAD as additional data), because AES-GCM's tag check cannot tell
+	// AEAD as additional data), because the AEAD's tag check cannot tell
 	// them apart and surfacing either would leak a signal to an attacker.
 	ErrBadPassphrase = errors.New("keyring: wrong passphrase or ciphertext integrity failure")
 
@@ -33,6 +33,16 @@ var (
 	// <name>.json file, so the name must be safe on every supported
 	// filesystem and must not enable path traversal.
 	ErrNameInvalid = errors.New("keyring: invalid entry name")
+
+	// ErrMemoryBudgetExceeded reports that an entry's stored
+	// Argon2id memory parameter exceeds the caller's configured
+	// budget (Options.MaxArgon2MemKiB). The entry file itself is
+	// well-formed and within the format ceiling; the rejection is a
+	// per-call policy decision so an operator on a constrained host
+	// can refuse to let Load allocate more memory than they planned
+	// for. Raise Options.MaxArgon2MemKiB to let the entry through;
+	// the format ceiling (256 MiB) is the ultimate upper bound.
+	ErrMemoryBudgetExceeded = errors.New("keyring: entry's argon2id memory exceeds caller budget")
 
 	// ErrPublishedNotDurable reports a narrow, post-rename failure in
 	// Store: the entry file is already visible under its final name

@@ -111,7 +111,6 @@ func newInternalKeyring(t *testing.T) *File {
 func writeHandcraftedEntry(t *testing.T, dir, name string, blob sealedBlob) {
 	t.Helper()
 	e := entryFile{
-		Version:  Version,
 		Metadata: Metadata{Name: name, Scheme: derivation.MLDSA65},
 		Sealed:   blob,
 	}

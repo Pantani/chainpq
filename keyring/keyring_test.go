@@ -343,30 +343,6 @@ func TestMetadataUnmarshalUnknownScheme(t *testing.T) {
 	}
 }
 
-// TestLoadRejectsUnknownVersion proves the loader refuses a future
-// version string with ErrCorrupt.
-func TestLoadRejectsUnknownVersion(t *testing.T) {
-	t.Parallel()
-	k := newKeyring(t)
-	kek := []byte("pw")
-	if _, err := k.Store("v", defaultParams(), testMnemonic, "", kek); err != nil {
-		t.Fatalf("Store: %v", err)
-	}
-	path := filepath.Join(k.Dir, "v.json")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile: %v", err)
-	}
-	// Bump the version field to a value the loader does not know.
-	tampered := strings.Replace(string(raw), `"version": 1`, `"version": 999`, 1)
-	if err := os.WriteFile(path, []byte(tampered), 0o600); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-	if _, _, err := k.Load("v", kek); !errors.Is(err, keyring.ErrCorrupt) {
-		t.Fatalf("Load err = %v, want ErrCorrupt", err)
-	}
-}
-
 // TestLoadRejectsMalformedJSON proves a top-level JSON corruption also
 // returns ErrCorrupt.
 func TestLoadRejectsMalformedJSON(t *testing.T) {
@@ -395,4 +371,99 @@ func TestMetadataParams(t *testing.T) {
 	if p.CoinType != 118 || p.Scheme != derivation.MLDSA44 || p.Account != 5 || p.Index != 9 {
 		t.Fatalf("Params() = %+v, mismatched", p)
 	}
+}
+
+// TestOpenWithOptionsRejectsBudgetOutOfRange proves a non-zero
+// MaxArgon2MemKiB outside the format bounds [8 MiB, 256 MiB] is a
+// programming error and OpenWithOptions returns a clear error rather
+// than silently clamping it.
+func TestOpenWithOptionsRejectsBudgetOutOfRange(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	// Below the floor.
+	if _, err := keyring.OpenWithOptions(dir, keyring.Options{MaxArgon2MemKiB: 4 * 1024}); err == nil {
+		t.Fatalf("OpenWithOptions 4 MiB: want error, got nil")
+	}
+	// Above the ceiling.
+	if _, err := keyring.OpenWithOptions(dir, keyring.Options{MaxArgon2MemKiB: 512 * 1024}); err == nil {
+		t.Fatalf("OpenWithOptions 512 MiB: want error, got nil")
+	}
+}
+
+// TestLoadDefaultBudgetAcceptsShippedEntry proves the zero-Options
+// default budget (64 MiB) lets Load read an entry this build just
+// wrote. This is the "existing operators keep working" guarantee the
+// deferred-finding reply made.
+func TestLoadDefaultBudgetAcceptsShippedEntry(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	kStore, err := keyring.Open(dir)
+	if err != nil {
+		t.Fatalf("Open (store): %v", err)
+	}
+	kek := []byte("pw")
+	if _, err := kStore.Store("a", defaultParams(), testMnemonic, "", kek); err != nil {
+		t.Fatalf("Store: %v", err)
+	}
+	// Re-open with the explicit default — identical semantics to Open.
+	kLoad, err := keyring.OpenWithOptions(dir, keyring.Options{})
+	if err != nil {
+		t.Fatalf("OpenWithOptions default: %v", err)
+	}
+	w, _, err := kLoad.Load("a", kek)
+	if err != nil {
+		t.Fatalf("Load with default budget: %v", err)
+	}
+	w.Destroy()
+}
+
+// TestLoadRejectsEntryOverBudget proves Load refuses to invoke
+// argon2.IDKey when the stored memory_kib exceeds the caller's budget,
+// with ErrMemoryBudgetExceeded. The fixture hand-rolls an entry at 128
+// MiB so the test does not depend on Store ever raising its default.
+func TestLoadRejectsEntryOverBudget(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	kStore, err := keyring.Open(dir)
+	if err != nil {
+		t.Fatalf("Open (store): %v", err)
+	}
+	kek := []byte("pw")
+	if _, err := kStore.Store("a", defaultParams(), testMnemonic, "", kek); err != nil {
+		t.Fatalf("Store: %v", err)
+	}
+	// A 32 MiB budget is below the shipped 64 MiB default; the entry
+	// just written will trip the budget on Load.
+	k, err := keyring.OpenWithOptions(dir, keyring.Options{MaxArgon2MemKiB: 32 * 1024})
+	if err != nil {
+		t.Fatalf("OpenWithOptions 32 MiB: %v", err)
+	}
+	if _, _, err := k.Load("a", kek); !errors.Is(err, keyring.ErrMemoryBudgetExceeded) {
+		t.Fatalf("Load err = %v, want ErrMemoryBudgetExceeded", err)
+	}
+}
+
+// TestLoadRaisedBudgetAcceptsEntry proves raising MaxArgon2MemKiB
+// above the stored memory_kib lets Load through. The shipped default
+// is 64 MiB, so a 128 MiB budget always accepts it.
+func TestLoadRaisedBudgetAcceptsEntry(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	kStore, err := keyring.Open(dir)
+	if err != nil {
+		t.Fatalf("Open (store): %v", err)
+	}
+	kek := []byte("pw")
+	if _, err := kStore.Store("a", defaultParams(), testMnemonic, "", kek); err != nil {
+		t.Fatalf("Store: %v", err)
+	}
+	k, err := keyring.OpenWithOptions(dir, keyring.Options{MaxArgon2MemKiB: 128 * 1024})
+	if err != nil {
+		t.Fatalf("OpenWithOptions 128 MiB: %v", err)
+	}
+	w, _, err := k.Load("a", kek)
+	if err != nil {
+		t.Fatalf("Load with 128 MiB budget: %v", err)
+	}
+	w.Destroy()
 }

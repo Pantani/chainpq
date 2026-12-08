@@ -40,29 +40,108 @@ type tempFile interface {
 
 // File is an on-disk keyring whose entries live under Dir. Each entry is
 // a standalone <name>.json file created at mode 0600 in a directory
-// created at mode 0700. A File carries no state beyond its root; it is
-// safe to use concurrently from a single process when operations target
-// different names, and a read never mutates the file.
+// created at mode 0700. A File carries two bits of configuration beyond
+// its root — whether the audit log is enabled and the caller's Argon2id
+// memory budget for Load — and is otherwise safe to use concurrently
+// from a single process when operations target different names. A read
+// never mutates the entry file.
 type File struct {
 	Dir string
+
+	// audit says whether Store, Load, and Delete append a line to
+	// <Dir>/audit.log. Set by Options.NoAudit in OpenWithOptions;
+	// defaults to true in Open.
+	audit bool
+
+	// maxArgon2MemKiB is the per-Load memory budget: Load rejects
+	// any entry whose stored memory_kib exceeds this value with
+	// ErrMemoryBudgetExceeded, before Argon2id allocates. The
+	// format ceiling (argon2MemMaxKiB, 256 MiB) still applies
+	// independently so no accepted budget can let a tampered file
+	// request more than the ceiling. Set from
+	// Options.MaxArgon2MemKiB; defaults to argon2MemKiB (64 MiB,
+	// the shipped Store default) when the option is zero so
+	// operators read today's entries without extra config and
+	// larger memory costs require explicit opt-in.
+	maxArgon2MemKiB uint32
 }
 
-// Open prepares a File rooted at dir, creating the directory at mode
-// 0700 if it does not already exist. Open always finishes by Stat-ing
-// dir and tightening it if its mode leaks any group/other bits so the
-// on-disk invariant the docs promise — a 0700 directory containing
-// 0600 entry files — holds whether the directory was pre-existing, is
-// freshly created, or materialised through a TOCTOU race between
-// Open's own Stat and its own MkdirAll. A non-directory at dir is
-// rejected with a clear error.
+// Options configures a File at Open time. The zero value enables every
+// default: the audit log is written to <Dir>/audit.log alongside every
+// Store, Load, and Delete, and the Argon2id memory budget for Load is
+// the shipped Store default (64 MiB).
+type Options struct {
+	// NoAudit disables the audit log for this File. A disabled audit
+	// writes nothing; existing audit.log content, if any, is left in
+	// place.
+	NoAudit bool
+
+	// MaxArgon2MemKiB is the per-Load Argon2id memory budget, in
+	// KiB. When an entry on disk declares a memory_kib larger than
+	// this value, Load returns ErrMemoryBudgetExceeded instead of
+	// invoking argon2.IDKey — the caller's host is spared an
+	// allocation they did not plan for. Zero (the Options zero
+	// value) means "the shipped Store default" (64 MiB), so a
+	// default-Open reads every entry this build writes with no
+	// extra config; non-zero values must sit in [8 MiB, 256 MiB]
+	// (the format bounds) and let an operator either tighten the
+	// budget below 64 MiB (knowing today's shipped entries will
+	// then be rejected) or raise it above 64 MiB to accept a
+	// future Store that writes at a higher memory setting.
+	MaxArgon2MemKiB uint32
+}
+
+// Open prepares a File rooted at dir with audit logging enabled,
+// creating the directory at mode 0700 if it does not already exist. It
+// is a shorthand for OpenWithOptions(dir, Options{}).
 func Open(dir string) (*File, error) {
+	return OpenWithOptions(dir, Options{})
+}
+
+// OpenWithOptions prepares a File rooted at dir, creating the
+// directory at mode 0700 if it does not already exist. OpenWithOptions
+// always finishes by Stat-ing dir and tightening it if its mode leaks
+// any group/other bits so the on-disk invariant the docs promise — a
+// 0700 directory containing 0600 entry files — holds whether the
+// directory was pre-existing, is freshly created, or materialised
+// through a TOCTOU race between OpenWithOptions's own Stat and its own
+// MkdirAll. A non-directory at dir is rejected with a clear error.
+func OpenWithOptions(dir string, opts Options) (*File, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("keyring: empty directory path")
+	}
+	budget, err := resolveArgon2Budget(opts.MaxArgon2MemKiB)
+	if err != nil {
+		return nil, err
 	}
 	if err := ensureDir(dir); err != nil {
 		return nil, err
 	}
-	return tightenDir(dir)
+	f, err := tightenDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	f.audit = !opts.NoAudit
+	f.maxArgon2MemKiB = budget
+	return f, nil
+}
+
+// resolveArgon2Budget turns the caller's Options.MaxArgon2MemKiB into
+// the budget the File will enforce on Load. Zero resolves to the
+// shipped Store default (argon2MemKiB, 64 MiB) so a default-Open reads
+// every entry this build writes. A non-zero value must sit inside the
+// format bounds [argon2MemMinKiB, argon2MemMaxKiB]; anything outside
+// is a programming error and OpenWithOptions returns a wrapped error
+// instead of silently clamping.
+func resolveArgon2Budget(opt uint32) (uint32, error) {
+	if opt == 0 {
+		return argon2MemKiB, nil
+	}
+	if opt < argon2MemMinKiB || opt > argon2MemMaxKiB {
+		return 0, fmt.Errorf("keyring: MaxArgon2MemKiB %d KiB not in [%d, %d]",
+			opt, argon2MemMinKiB, argon2MemMaxKiB)
+	}
+	return opt, nil
 }
 
 // ensureDir creates dir (and parents) at mode 0700 when nothing is
@@ -125,6 +204,17 @@ func tightenDir(dir string) (*File, error) {
 // distinguish a half-landed write from a never-published one. Neither
 // kek, mnemonic nor bip39Pass is embedded in any error.
 func (k *File) Store(name string, params derivation.Params, mnemonic, bip39Pass string, kek []byte) (Metadata, error) {
+	md, err := k.storeInner(name, params, mnemonic, bip39Pass, kek)
+	k.appendAudit(auditOpStore, name, err)
+	return md, err
+}
+
+// storeInner is the implementation of Store; Store itself is a thin
+// wrapper that audits the outcome. Keeping the audit call in one place
+// around the full operation keeps the audit record aligned with what
+// the caller saw (success or the exact error class) and keeps Store's
+// cyclomatic complexity within the project budget.
+func (k *File) storeInner(name string, params derivation.Params, mnemonic, bip39Pass string, kek []byte) (Metadata, error) {
 	if err := validateName(name); err != nil {
 		return Metadata{}, err
 	}
@@ -140,7 +230,7 @@ func (k *File) Store(name string, params derivation.Params, mnemonic, bip39Pass 
 	if err != nil {
 		return Metadata{}, err
 	}
-	if err := k.writeEntry(name, entryFile{Version: Version, Metadata: md, Sealed: blob}); err != nil {
+	if err := k.writeEntry(name, entryFile{Metadata: md, Sealed: blob}); err != nil {
 		return Metadata{}, err
 	}
 	return md, nil
@@ -193,15 +283,16 @@ func sealPayload(mnemonic, bip39Pass string, kek, aad []byte) (sealedBlob, error
 	return seal(pt, kek, aad)
 }
 
-// writeEntry writes the entry file atomically with mode 0600, refusing
-// to overwrite an existing entry. The sequence is tempfile + write +
-// fsync + rename + dir fsync; CreateTemp already creates the file at
-// mode 0600 on Unix, so no explicit chmod is needed. The two fsyncs
-// matter on Linux: the file contents and the directory entry are
-// durable storage only after they have both been synced to disk, and a
-// power loss between rename and fsync-dir can otherwise leave the
-// backup missing or incomplete. On any failure the tempfile is best-
-// effort removed so the directory is left clean.
+// writeEntry writes the entry file atomically with mode 0600. The
+// sequence is tempfile + write + fsync + rename + dir fsync; CreateTemp
+// already creates the file at mode 0600 on Unix, so no explicit chmod
+// is needed. The two fsyncs matter on Linux: the file contents and the
+// directory entry are durable storage only after they have both been
+// synced to disk, and a power loss between rename and fsync-dir can
+// otherwise leave the backup missing or incomplete. On any failure the
+// tempfile is best-effort removed so the directory is left clean. An
+// existing entry under the same name is rejected with ErrExists; Store
+// never overwrites silently.
 func (k *File) writeEntry(name string, e entryFile) error {
 	data, err := marshalEntry(e)
 	if err != nil {
@@ -275,12 +366,24 @@ func syncDir(dir string) error {
 // wallet is owned by the caller; call Destroy on it when done. The
 // decrypted mnemonic and passphrase never leave this function.
 func (k *File) Load(name string, kek []byte) (*wallet.Wallet, Metadata, error) {
+	w, md, err := k.loadInner(name, kek)
+	k.appendAudit(auditOpLoad, name, err)
+	return w, md, err
+}
+
+// loadInner is the implementation of Load; Load itself is a thin
+// wrapper that audits the outcome.
+func (k *File) loadInner(name string, kek []byte) (*wallet.Wallet, Metadata, error) {
 	if err := validateName(name); err != nil {
 		return nil, Metadata{}, err
 	}
 	e, err := k.readEntry(name)
 	if err != nil {
 		return nil, Metadata{}, err
+	}
+	if e.Sealed.KDF.Memory > k.maxArgon2MemKiB {
+		return nil, Metadata{}, fmt.Errorf("%w: entry asks for %d KiB, budget is %d KiB",
+			ErrMemoryBudgetExceeded, e.Sealed.KDF.Memory, k.maxArgon2MemKiB)
 	}
 	w, err := unsealAndRestore(e, kek)
 	if err != nil {
@@ -404,6 +507,14 @@ func entryNameFrom(ent fs.DirEntry) (string, bool) {
 // Delete removes the named entry. It returns ErrNotFound when no such
 // entry exists; a successful Delete removes the file in one syscall.
 func (k *File) Delete(name string) error {
+	err := k.deleteInner(name)
+	k.appendAudit(auditOpDelete, name, err)
+	return err
+}
+
+// deleteInner is the implementation of Delete; Delete itself is a thin
+// wrapper that audits the outcome.
+func (k *File) deleteInner(name string) error {
 	if err := validateName(name); err != nil {
 		return err
 	}

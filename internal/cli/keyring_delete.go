@@ -4,14 +4,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
-
-	"github.com/Pantani/chainpq/keyring"
 )
 
 // deleteArgs bundles parsed flags for runKeyringDelete.
 type deleteArgs struct {
 	keyringDir string
 	yes        bool
+	noAudit    bool
 }
 
 func parseKeyringDeleteFlags(args []string, stderr io.Writer) (*deleteArgs, string, error) {
@@ -22,6 +21,7 @@ func parseKeyringDeleteFlags(args []string, stderr io.Writer) (*deleteArgs, stri
 		"keyring directory; empty = default per OS")
 	fs.BoolVar(&a.yes, "yes", false,
 		"skip the interactive confirmation; required for non-interactive deletes")
+	attachNoAudit(fs, &a.noAudit)
 	name, err := parseFlagsWithName(fs, args)
 	if err != nil {
 		return nil, "", err
@@ -41,7 +41,7 @@ func runKeyringDelete(args []string, _ io.Reader, stdout, stderr io.Writer) int 
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring delete: refuses to delete %q without --yes\n", name)
 		return ExitUsage
 	}
-	if err := deleteEntry(a.keyringDir, name); err != nil {
+	if err := deleteEntry(a.keyringDir, name, a.noAudit); err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring delete: %v\n", err)
 		return ExitFail
 	}
@@ -50,12 +50,8 @@ func runKeyringDelete(args []string, _ io.Reader, stdout, stderr io.Writer) int 
 }
 
 // deleteEntry opens the keyring and removes the named entry.
-func deleteEntry(dirFlag, name string) error {
-	dir, err := resolveKeyringDir(dirFlag)
-	if err != nil {
-		return err
-	}
-	k, err := keyring.Open(dir)
+func deleteEntry(dirFlag, name string, noAudit bool) error {
+	k, err := openKeyring(dirFlag, noAudit)
 	if err != nil {
 		return err
 	}

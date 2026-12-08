@@ -26,17 +26,27 @@
 //
 // # Cryptographic recipe
 //
-// Each entry carries its own 32-byte random salt and 12-byte random AES-GCM
-// nonce, drawn from crypto/rand. The KEK is stretched with PBKDF2-HMAC-SHA512
-// (600,000 iterations, bounded at load time to a sane range so a tampered
-// file cannot force unbounded derivation) to a 32-byte data-encryption key
-// (DEK); the DEK then encrypts a JSON object
-// {"mnemonic":..., "passphrase":...} with AES-256-GCM, with the canonical
-// JSON of the entry's public Metadata bound as AEAD additional data. Salt,
-// nonce and ciphertext are stored verbatim next to the non-secret
-// metadata. No primitive is hand-rolled — every byte comes from
-// crypto/rand, crypto/aes, crypto/cipher, crypto/pbkdf2, crypto/sha512 and
-// encoding/json.
+// Each entry carries its own 16-byte random salt and 24-byte random
+// XChaCha20-Poly1305 nonce, drawn from crypto/rand. The KEK is stretched
+// with Argon2id (OWASP 2023 defaults: time=3, memory=64 MiB,
+// parallelism=4, bounded at load time so a tampered file cannot force
+// unbounded derivation) to a 32-byte data-encryption key (DEK); the DEK
+// then encrypts a JSON object {"mnemonic":..., "passphrase":...} with
+// XChaCha20-Poly1305, with the canonical JSON of the entry's public
+// Metadata bound as AEAD additional data. Salt, nonce and ciphertext are
+// stored verbatim next to the non-secret metadata. No primitive is
+// hand-rolled: Argon2id comes from golang.org/x/crypto/argon2,
+// XChaCha20-Poly1305 from golang.org/x/crypto/chacha20poly1305, and
+// entropy from crypto/rand.
+//
+// # Audit log
+//
+// Every Store, Load, and Delete appends one JSON line to
+// <keyring-dir>/audit.log at mode 0600, append-only, fsynced per line,
+// serialized through flock. Fields are coarse — timestamp, op, name,
+// sentinel error class — and never contain the KEK, mnemonic,
+// passphrase, salt, nonce, ciphertext, or derived key. Disable
+// per-File with keyring.OpenWithOptions(dir, Options{NoAudit: true}).
 //
 // # Experimental
 //

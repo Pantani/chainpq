@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"version\":2,\"metadata\":{\"scheme\":\"ML-DSA-65\"},\"sealed\":{\"kdf\":{\"algorithm\":\"argon2id\",\"salt\":\"\",\"time\":3,\"memory_kib\":4294967295,\"threads\":4},\"aead\":{\"algorithm\":\"xchacha20-poly1305\",\"nonce\":\"\",\"ciphertext\":\"\"}}}")

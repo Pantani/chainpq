@@ -1,10 +1,10 @@
 # chainpq Keyring (`keyring`)
 
 A password-encrypted, on-disk store for chainpq wallet backups. It is a
-peer of the stateless `chainpq keys` flow: `keys` keeps nothing on disk,
-`keyring` keeps exactly what you ask it to — the 24-word BIP-39 mnemonic
-and the optional BIP-39 passphrase — sealed under a user-chosen
-key-encryption key (KEK).
+peer of the stateless `chainpq keys` flow: `keys` keeps nothing on
+disk, `keyring` keeps exactly what you ask it to — the 24-word BIP-39
+mnemonic and the optional BIP-39 passphrase — sealed under a
+user-chosen key-encryption key (KEK).
 
 > **Status: EXPERIMENTAL.** PQHD v0.1.0 is a draft, the implementation
 > is unaudited, and keys produced here must not protect real funds. See
@@ -18,8 +18,9 @@ key-encryption key (KEK).
 | macOS      | `~/Library/Application Support/chainpq/keyring/`               |
 
 Each entry is a standalone `<name>.json` file at mode `0600` inside a
-`0700` directory. Override the location with `--keyring-dir DIR` on any
-subcommand; the directory is created on demand.
+`0700` directory. Override the location with `--keyring-dir DIR` on
+any subcommand; the directory is created on demand. An `audit.log`
+sits alongside the entry files; see [Audit log](#audit-log) below.
 
 ## Threat model
 
@@ -54,21 +55,73 @@ subcommand; the directory is created on demand.
 
 ## Cryptographic recipe
 
-Each entry carries its own random salt and AES-GCM nonce drawn from
-`crypto/rand`:
+Each entry carries its own random salt and XChaCha20-Poly1305 nonce
+drawn from `crypto/rand`:
 
 ```
-aad   := json.Marshal(entry.metadata)   // canonical, deterministic
-dek   := PBKDF2-HMAC-SHA512(password = KEK, salt = 32B, iters = 600_000, dkLen = 32)
-ct    := AES-256-GCM(key = dek, nonce = 12B).Seal({"mnemonic": ..., "passphrase": ...}, aad)
-entry := {version: 1, metadata: {...}, sealed: {kdf: ..., aead: {nonce, ciphertext}}}
+aad   := json.Marshal(entry.metadata)       // canonical, deterministic
+dek   := Argon2id(password = KEK, salt = 16B, time = 3, memory = 64 MiB, threads = 4, dkLen = 32)
+ct    := XChaCha20-Poly1305(key = dek, nonce = 24B).Seal({"mnemonic": ..., "passphrase": ...}, aad)
+entry := {metadata: {...}, sealed: {kdf: {algorithm, salt, time, memory_kib, threads},
+                                    aead: {algorithm, nonce, ciphertext}}}
 ```
 
-- `600_000` PBKDF2 iterations exceed the OWASP 2023 SHA-512
-  recommendation (`210_000`) and keep the per-unlock cost around one
-  second on current hardware. The loader rejects an iteration count
-  outside `[100_000, 10_000_000]` so a tampered file cannot force an
-  unbounded derivation before the AEAD can reject the wrong KEK.
+chainpq is pre-release; the entry file carries **no** format version
+field. A future format change will introduce one alongside a
+migration path.
+
+- **Argon2id** is memory-hard: increasing its memory parameter forces
+  an attacker's GPU or ASIC to allocate RAM per guess, which is the
+  one knob PBKDF2 lacks. The shipped defaults — `time = 3`,
+  `memory = 64 MiB`, `threads = 4` — follow the OWASP 2023 guidance
+  and land per-unlock cost near one second on current laptop
+  hardware. All three parameters are stored per-entry so a future
+  Store can raise them without breaking existing files; the loader
+  rejects values outside `time ∈ [1, 10]`, `memory ∈ [8 MiB, 256 MiB]`,
+  `threads ∈ [1, 32]` so a tampered file cannot force a minutes-long
+  derivation before the AEAD can reject the wrong KEK. The memory
+  ceiling bounds **each derivation**; it does not guarantee safety
+  against RAM exhaustion on a host whose free memory is smaller than
+  the ceiling, or across multiple concurrent Loads against tampered
+  files. Operators running chainpq on constrained hosts (containers
+  under 512 MiB without swap, embedded targets) should tighten the
+  per-Load budget — see [Caller-configurable memory budget](#caller-configurable-memory-budget)
+  — so Load refuses an entry it would otherwise allocate for before
+  authenticating.
+
+### Caller-configurable memory budget
+
+`keyring.Options.MaxArgon2MemKiB` is the per-Load Argon2id memory
+budget, in KiB. When an entry on disk declares a `memory_kib` larger
+than this value, `Load` returns `ErrMemoryBudgetExceeded` **before**
+invoking `argon2.IDKey` — the host is spared an allocation the caller
+did not plan for, and the AEAD never runs.
+
+- The default (zero-value `Options`, i.e. `keyring.Open(dir)`) is
+  `64 MiB` — the shipped `Store` memory setting. So today's entries
+  load without extra config; a future `Store` that raises its memory
+  setting past 64 MiB requires the caller to explicitly raise the
+  budget.
+- A non-zero budget must sit inside the format bounds
+  `[8 MiB, 256 MiB]`; `OpenWithOptions` returns an error otherwise.
+- The format ceiling (256 MiB) still applies independently: no
+  caller budget can let a tampered file push `argon2.IDKey` past it.
+- On a 512-MiB container without swap, set
+  `MaxArgon2MemKiB = 64 * 1024` (the shipped default) to keep the
+  worst-case per-call allocation at 64 MiB. Concurrent Loads still
+  stack; cap concurrency separately.
+
+```go
+k, err := keyring.OpenWithOptions(dir, keyring.Options{
+    MaxArgon2MemKiB: 64 * 1024, // reject anything above 64 MiB per Load
+})
+```
+- **XChaCha20-Poly1305**'s 24-byte nonce has enough random bits that
+  every seal draws a fresh one from `crypto/rand` without a counter
+  and the (key, nonce) collision probability stays negligible over
+  any realistic number of unlocks. The AEAD is tag-authenticating,
+  with the canonical JSON of the entry's metadata bound as additional
+  data.
 - The visible metadata is bound into the AEAD tag as additional data.
   Any change to the stored metadata (name, scheme, coin type,
   account, index, fingerprint, created_at) makes `Load` fail with
@@ -80,18 +133,49 @@ entry := {version: 1, metadata: {...}, sealed: {kdf: ..., aead: {nonce, cipherte
   entry intact; a crash during the write leaves no half-written file
   behind.
 - No primitive is hand-rolled. Every byte comes from `crypto/rand`,
-  `crypto/aes`, `crypto/cipher`, `crypto/pbkdf2`, `crypto/sha512`, and
-  `encoding/json`.
+  `golang.org/x/crypto/argon2`, `golang.org/x/crypto/chacha20poly1305`,
+  and `encoding/json`.
 - A wrong KEK, a tampered ciphertext, and tampered metadata are
-  indistinguishable at the API boundary (all return `ErrBadPassphrase`):
-  AES-GCM's tag check cannot tell them apart, and surfacing any of
-  them would leak a signal to an attacker.
+  indistinguishable at the API boundary (all return
+  `ErrBadPassphrase`): the AEAD's tag check cannot tell them apart,
+  and surfacing any of them would leak a signal to an attacker.
 
 ## Entry name rules
 
 Names are `[A-Za-z0-9_-]{1,64}`. The restriction is the only guard
 against path traversal and strange filenames; it is deliberately
 narrow.
+
+## Audit log
+
+Every operation (Store, Load, Delete) appends one JSON line to
+`<keyring-dir>/audit.log`:
+
+```json
+{"ts":"2026-12-08T13:04:05.123456789Z","op":"store","name":"primary","err":""}
+{"ts":"2026-12-08T13:04:17.001Z","op":"load","name":"primary","err":"bad_passphrase"}
+{"ts":"2026-12-08T13:15:00.000Z","op":"delete","name":"primary","err":""}
+```
+
+- The file is `0600` inside the keyring's `0700` directory,
+  append-only (`O_APPEND|O_CREATE|O_WRONLY`), and fsynced after each
+  line.
+- Concurrent audits from this process or another chainpq process on
+  the same directory serialize through an exclusive `flock` on the
+  audit file, so lines never interleave.
+- The `err` field is the sentinel error **class** — one of
+  `bad_passphrase`, `not_found`, `exists`, `corrupt`, `name_invalid`,
+  `published_not_durable`, `other` — never the decoded message. No
+  KEK, mnemonic, passphrase, salt, nonce, ciphertext, or derived key
+  appears anywhere in the log.
+- An audit write failure never fails the main operation. If the disk
+  is full or the file is unexpectedly gone, the next Store/Load
+  proceeds and the audit entry is silently dropped. External rotation
+  of `audit.log` (`logrotate`, manual `mv`) is tolerated: the next
+  write reopens or recreates the file as needed.
+- Disable per-invocation with the CLI's `--no-audit` flag, or at
+  library construction time with `keyring.OpenWithOptions(dir,
+  keyring.Options{NoAudit: true})`.
 
 ## CLI reference
 
@@ -105,6 +189,9 @@ Interleaving flags around the name (`sign --format hex primary --kek-env KEY`)
 is not supported and fails with an unexpected-arguments error. Secrets
 are never accepted as flags.
 
+Every subcommand accepts `--no-audit` to suppress the audit record
+for that one invocation.
+
 ### `chainpq keyring add NAME`
 
 Seal an existing mnemonic into a new entry.
@@ -116,15 +203,14 @@ printf '%s\n%s\n' "$KEK" "$MNEMONIC" | chainpq keyring add primary
 - `--mnemonic-file FILE` — read the mnemonic from `FILE` instead of
   stdin. Default or `-` means stdin.
 - `--kek-env VAR` — read the keyring passphrase from the named
-  environment variable instead of stdin. The variable must be set and
-  non-empty: an unset or empty value is rejected rather than silently
-  falling back to an empty-password KEK.
+  environment variable instead of stdin. The variable must be set
+  and non-empty.
 - `--passphrase-env VAR` — BIP-39 passphrase source (optional). Its
   value is stored inside the AEAD alongside the mnemonic, so later
   `sign` calls do not need it again.
 - Common derivation flags: `--scheme`, `--coin-type`, `--account`,
   `--index`.
-- `--keyring-dir DIR`, `--json`.
+- `--keyring-dir DIR`, `--json`, `--no-audit`.
 
 ### `chainpq keyring list`
 
@@ -134,8 +220,7 @@ chainpq keyring list
 
 Prints one row per entry (name, scheme, fingerprint, created_at). Use
 `--json` for a machine-readable array. Non-entry files in the
-directory (dotfiles, temp files, anything whose basename is not a
-valid entry name) are ignored.
+directory (dotfiles, temp files, `audit.log`) are ignored.
 
 ### `chainpq keyring show NAME`
 
@@ -152,7 +237,8 @@ printf '%s\n%s' "$KEK" "$MESSAGE" | chainpq keyring sign primary
 
 - `--message-file FILE` — read the message from `FILE`.
 - `--context STR` — FIPS 204 signing context (≤255 bytes).
-- `--format hex|base64`, `--kek-env VAR`, `--keyring-dir DIR`, `--json`.
+- `--format hex|base64`, `--kek-env VAR`, `--keyring-dir DIR`,
+  `--json`, `--no-audit`.
 
 ### `chainpq keyring delete NAME`
 
@@ -166,7 +252,7 @@ import "github.com/Pantani/chainpq/keyring"
 
 dir, err := keyring.DefaultDir()
 if err != nil { ... }
-k, err := keyring.Open(dir)
+k, err := keyring.Open(dir)                            // audit on
 if err != nil { ... }
 
 md, err := k.Store("primary", params, mnemonic, "" /* bip39 passphrase */, []byte(kek))
@@ -176,10 +262,14 @@ if err != nil { ... }
 wallet, _, err := k.Load("primary", []byte(kek))
 if err != nil { ... }
 defer wallet.Destroy()
+
+// Opt out of the audit log at construction time.
+k2, err := keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})
+if err != nil { ... }
 ```
 
-`Store`, `Load`, `Get`, `List` and `Delete` are the whole public API.
-Errors are wrapped sentinels — compare with `errors.Is` against
+`Store`, `Load`, `Get`, `List`, and `Delete` are the whole public
+API. Errors are wrapped sentinels — compare with `errors.Is` against
 `ErrNotFound`, `ErrExists`, `ErrBadPassphrase`, `ErrCorrupt`, and
 `ErrNameInvalid`. No error carries secret material.
 
@@ -187,7 +277,7 @@ Errors are wrapped sentinels — compare with `errors.Is` against
 
 - **Not FIPS-validated.** The `signature` package runs ML-DSA inside
   the CMVP-validated Go Cryptographic Module when built with
-  `GOFIPS140=v1.26.0`, but the keyring's own PBKDF2-SHA512 + AES-GCM
+  `GOFIPS140=v1.26.0`, but the keyring's Argon2id + XChaCha20-Poly1305
   recipe is not covered by that certification.
 - **Not a hardware wallet.** Keys never leave the host; a compromised
   host trivially recovers them on the next unlock.
@@ -196,8 +286,9 @@ Errors are wrapped sentinels — compare with `errors.Is` against
   `sign` does not re-prompt. If plausible deniability matters,
   continue using the stateless `keys` flow and hold the passphrase in
   your head.
-- **Not an audit log.** The keyring does not record access, loads, or
-  failures. A future revision may add one.
-- **Not a hardware KDF.** PBKDF2 is memory-weak; a passphrase short
-  enough to brute-force on a GPU farm is not safe here. Use a long,
-  high-entropy phrase.
+- **Not an OS-keychain integration.** The keyring protects secrets
+  with a user-chosen passphrase, not the OS's own secret store
+  (macOS Keychain, Linux Secret Service, Windows DPAPI). A future
+  phase may surface that as an opt-in backend.
+- **Not export/import.** The entry file is the serialized format; a
+  move is `cp` + `rm`. A future phase may add a signed archive form.

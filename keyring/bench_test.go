@@ -7,11 +7,12 @@ import (
 )
 
 // BenchmarkStore measures one full Store cycle: wallet.Restore for the
-// fingerprint, PBKDF2-SHA512 derivation, AES-GCM seal, and the atomic
-// temp-file write. It is dominated by PBKDF2 at 600,000 iterations.
+// fingerprint, Argon2id derivation, XChaCha20 seal, and the atomic
+// temp-file write. Dominated by Argon2id at the shipped default
+// (time=3, memory=64 MiB, threads=4).
 func BenchmarkStore(b *testing.B) {
 	dir := b.TempDir()
-	k, err := keyring.Open(dir)
+	k, err := keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})
 	if err != nil {
 		b.Fatalf("Open: %v", err)
 	}
@@ -27,11 +28,11 @@ func BenchmarkStore(b *testing.B) {
 	}
 }
 
-// BenchmarkLoad measures the Load cycle: PBKDF2-SHA512 derivation,
-// AES-GCM open, and wallet.Restore. It is also dominated by PBKDF2.
+// BenchmarkLoad measures the Load cycle: Argon2id derivation,
+// XChaCha20 open, and wallet.Restore. Dominated by Argon2id.
 func BenchmarkLoad(b *testing.B) {
 	dir := b.TempDir()
-	k, err := keyring.Open(dir)
+	k, err := keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})
 	if err != nil {
 		b.Fatalf("Open: %v", err)
 	}

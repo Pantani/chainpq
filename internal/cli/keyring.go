@@ -57,6 +57,12 @@ Keyring passphrase (KEK):
   it from an environment variable instead. The KEK is never accepted as a
   command-line argument.
 
+Audit log:
+  Every operation (add / sign / delete) appends one JSON line to
+  <keyring-dir>/audit.log. Disable it per-invocation with --no-audit.
+  The log records only the operation, the entry name, and a coarse error
+  class; it never contains the KEK, mnemonic, passphrase, or ciphertext.
+
 Mnemonics and BIP-39 passphrases follow the same rules as the 'keys' group:
 mnemonics are read from stdin or a file (--mnemonic-file), and BIP-39
 passphrases are read from an environment variable (--passphrase-env).

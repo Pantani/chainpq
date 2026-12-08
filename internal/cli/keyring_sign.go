@@ -20,6 +20,7 @@ type keyringSignArgs struct {
 	context     string
 	format      string
 	asJSON      bool
+	noAudit     bool
 }
 
 func parseKeyringSignFlags(args []string, stderr io.Writer) (*keyringSignArgs, string, error) {
@@ -37,6 +38,7 @@ func parseKeyringSignFlags(args []string, stderr io.Writer) (*keyringSignArgs, s
 	fs.StringVar(&a.format, "format", "hex",
 		"signature output format: hex or base64")
 	fs.BoolVar(&a.asJSON, "json", false, "emit output as JSON")
+	attachNoAudit(fs, &a.noAudit)
 	name, err := parseFlagsWithName(fs, args)
 	if err != nil {
 		return nil, "", err
@@ -59,7 +61,7 @@ func runKeyringSign(args []string, stdin io.Reader, stdout, stderr io.Writer) in
 		return ExitFail
 	}
 	defer wipe.Bytes(kek)
-	w, md, err := openEntry(a.keyringDir, name, kek)
+	w, md, err := openEntry(a.keyringDir, name, kek, a.noAudit)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring sign: %v\n", err)
 		return ExitFail
@@ -85,12 +87,8 @@ func readSignInputs(a *keyringSignArgs, stdin io.Reader) ([]byte, []byte, error)
 
 // openEntry opens the keyring, loads the named entry, and returns the
 // reconstructed wallet with its public metadata.
-func openEntry(dirFlag, name string, kek []byte) (*wallet.Wallet, keyring.Metadata, error) {
-	dir, err := resolveKeyringDir(dirFlag)
-	if err != nil {
-		return nil, keyring.Metadata{}, err
-	}
-	k, err := keyring.Open(dir)
+func openEntry(dirFlag, name string, kek []byte, noAudit bool) (*wallet.Wallet, keyring.Metadata, error) {
+	k, err := openKeyring(dirFlag, noAudit)
 	if err != nil {
 		return nil, keyring.Metadata{}, err
 	}

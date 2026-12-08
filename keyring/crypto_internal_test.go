@@ -18,6 +18,12 @@ func TestSealOpenRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seal: %v", err)
 	}
+	if blob.KDF.Algorithm != kdfAlgArgon2id {
+		t.Fatalf("seal KDF = %q, want %q", blob.KDF.Algorithm, kdfAlgArgon2id)
+	}
+	if blob.AEAD.Algorithm != aeadAlgXChaCha20Poly1305 {
+		t.Fatalf("seal AEAD = %q, want %q", blob.AEAD.Algorithm, aeadAlgXChaCha20Poly1305)
+	}
 	got, err := open(blob, kek, aad)
 	if err != nil {
 		t.Fatalf("open: %v", err)
@@ -33,9 +39,9 @@ func TestSealOpenRoundTrip(t *testing.T) {
 	}
 }
 
-// TestValidateBlob walks every error branch of validateBlob by
-// mutating one field of a freshly sealed blob at a time. The happy
-// path is implicit in TestSealOpenRoundTrip.
+// TestValidateBlob walks every error branch of validateBlob by mutating
+// one field of a freshly sealed blob at a time. The happy path is
+// implicit in TestSealOpenRoundTrip.
 func TestValidateBlob(t *testing.T) {
 	t.Parallel()
 	seed, err := seal([]byte("x"), []byte("pw"), []byte("aad"))
@@ -46,13 +52,16 @@ func TestValidateBlob(t *testing.T) {
 		name string
 		mut  func(sealedBlob) sealedBlob
 	}{
-		{"kdf-algo", func(b sealedBlob) sealedBlob { b.KDF.Algorithm = "md5"; return b }},
+		{"kdf-algo-unknown", func(b sealedBlob) sealedBlob { b.KDF.Algorithm = "md5"; return b }},
 		{"aead-algo", func(b sealedBlob) sealedBlob { b.AEAD.Algorithm = "rot13"; return b }},
-		{"salt-len", func(b sealedBlob) sealedBlob { b.KDF.Salt = b.KDF.Salt[:saltLen-1]; return b }},
-		{"nonce-len", func(b sealedBlob) sealedBlob { b.AEAD.Nonce = b.AEAD.Nonce[:nonceLen-1]; return b }},
-		{"iters-zero", func(b sealedBlob) sealedBlob { b.KDF.Iters = 0; return b }},
-		{"iters-below-min", func(b sealedBlob) sealedBlob { b.KDF.Iters = pbkdf2ItersMin - 1; return b }},
-		{"iters-above-max", func(b sealedBlob) sealedBlob { b.KDF.Iters = pbkdf2ItersMax + 1; return b }},
+		{"salt-len", func(b sealedBlob) sealedBlob { b.KDF.Salt = b.KDF.Salt[:argon2SaltLen-1]; return b }},
+		{"nonce-len", func(b sealedBlob) sealedBlob { b.AEAD.Nonce = b.AEAD.Nonce[:xchachaNonceLen-1]; return b }},
+		{"time-zero", func(b sealedBlob) sealedBlob { b.KDF.Time = 0; return b }},
+		{"time-above-max", func(b sealedBlob) sealedBlob { b.KDF.Time = argon2TimeMax + 1; return b }},
+		{"memory-below-min", func(b sealedBlob) sealedBlob { b.KDF.Memory = argon2MemMinKiB - 1; return b }},
+		{"memory-above-max", func(b sealedBlob) sealedBlob { b.KDF.Memory = argon2MemMaxKiB + 1; return b }},
+		{"threads-zero", func(b sealedBlob) sealedBlob { b.KDF.Threads = 0; return b }},
+		{"threads-above-max", func(b sealedBlob) sealedBlob { b.KDF.Threads = argon2ThreadsMax + 1; return b }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -68,14 +77,16 @@ func TestValidateBlob(t *testing.T) {
 	}
 }
 
-// cloneBlob returns a deep copy of b so TestValidateBlob's cases do not
-// clobber each other's salt and nonce slices.
+// cloneBlob returns a deep copy of b so the mutating test cases do not
+// clobber each other's slice fields.
 func cloneBlob(b sealedBlob) sealedBlob {
-	out := sealedBlob{
+	return sealedBlob{
 		KDF: kdfParams{
 			Algorithm: b.KDF.Algorithm,
-			Iters:     b.KDF.Iters,
 			Salt:      append([]byte(nil), b.KDF.Salt...),
+			Time:      b.KDF.Time,
+			Memory:    b.KDF.Memory,
+			Threads:   b.KDF.Threads,
 		},
 		AEAD: aeadParams{
 			Algorithm:  b.AEAD.Algorithm,
@@ -83,7 +94,6 @@ func cloneBlob(b sealedBlob) sealedBlob {
 			Ciphertext: append([]byte(nil), b.AEAD.Ciphertext...),
 		},
 	}
-	return out
 }
 
 // TestSealIsUnique proves two seals of the same plaintext under the
@@ -109,13 +119,12 @@ func TestSealIsUnique(t *testing.T) {
 	}
 }
 
-// TestNewGCMRejectsBadKey proves newGCM reports an error when dek is
-// not a valid AES key size. This is unreachable from the public API
-// (the DEK is a fixed-size PBKDF2 output) but the guard still earns
-// its coverage here so a future refactor cannot silently bypass it.
-func TestNewGCMRejectsBadKey(t *testing.T) {
+// TestNewXChaChaRejectsBadKey proves newXChaCha reports an error when
+// dek is not 32 bytes. Unreachable from the public API (Argon2id's
+// output is always dekLen bytes) but the guard earns its coverage.
+func TestNewXChaChaRejectsBadKey(t *testing.T) {
 	t.Parallel()
-	if _, err := newGCM([]byte{1, 2, 3}); err == nil {
-		t.Fatal("newGCM short key: want error, got nil")
+	if _, err := newXChaCha([]byte{1, 2, 3}); err == nil {
+		t.Fatal("newXChaCha short key: want error, got nil")
 	}
 }

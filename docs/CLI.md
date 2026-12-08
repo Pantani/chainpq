@@ -211,9 +211,12 @@ chainpq keys verify \
 
 `chainpq keyring` seals the 24-word mnemonic and the optional BIP-39
 passphrase under a user-chosen key-encryption key (KEK), using
-PBKDF2-HMAC-SHA512 (600,000 iterations) + AES-256-GCM. One file per
-entry at mode `0600`. See [`KEYRING.md`](KEYRING.md) for the threat
-model, the on-disk format, and the full subcommand reference:
+Argon2id (memory = 64 MiB, time = 3, threads = 4) +
+XChaCha20-Poly1305. One file per entry at mode `0600`. Every
+operation appends one line to `<keyring-dir>/audit.log`; pass
+`--no-audit` to suppress it for a single invocation. See
+[`KEYRING.md`](KEYRING.md) for the threat model, the on-disk format,
+and the full subcommand reference:
 
 ```
 chainpq keyring add NAME        # seal an existing mnemonic
@@ -222,3 +225,11 @@ chainpq keyring show NAME       # metadata-only; no decryption
 chainpq keyring sign NAME       # unlock + sign
 chainpq keyring delete NAME     # requires --yes
 ```
+
+### `--no-audit`
+
+Every keyring subcommand accepts `--no-audit` to suppress the audit
+record for that one invocation. The audit log is on by default; the
+flag is scoped to the single invocation, never persistent. See the
+[audit log section](KEYRING.md#audit-log) in `KEYRING.md` for the
+on-disk format.

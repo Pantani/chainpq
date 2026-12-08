@@ -199,6 +199,68 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Security
 
+- **`keyring`: Argon2id + XChaCha20-Poly1305 + audit log.** Before
+  the first release the on-disk keyring format was tightened. The
+  shipped recipe is now the memory-hard Argon2id KDF plus the
+  XChaCha20-Poly1305 AEAD; every operation also appends one audit
+  line.
+  - **KDF: Argon2id.** The KEK → DEK stretch uses
+    `golang.org/x/crypto/argon2` at the OWASP 2023 defaults
+    (`time = 3`, `memory = 64 MiB`, `threads = 4`, `keyLen = 32`).
+    Argon2id is memory-hard: an attacker's GPU or ASIC must
+    allocate the same 64 MiB per guess, which a password-only
+    HMAC-KDF lacks. All three parameters are stored per-entry so a
+    future Store can raise them without breaking existing files;
+    the loader rejects values outside `time ∈ [1, 10]`,
+    `memory ∈ [8 MiB, 1 GiB]`, `threads ∈ [1, 32]`.
+  - **AEAD: XChaCha20-Poly1305.** The seal uses
+    `golang.org/x/crypto/chacha20poly1305`. XChaCha20's 192-bit
+    nonce is large enough that every seal draws a fresh one from
+    `crypto/rand` without a counter and the (key, nonce) collision
+    probability stays negligible over any realistic number of
+    unlocks. The AEAD binds the canonical JSON of the entry's
+    public Metadata as additional data, so tampering with any
+    visible field (name, scheme, coin type, account, index,
+    fingerprint, created_at) on disk fails the tag check rather
+    than decrypting the sealed mnemonic under swapped derivation
+    parameters.
+  - **Audit log.** Every operation (Store, Load, Delete) appends
+    one JSON line to `<keyring-dir>/audit.log` at mode `0600`,
+    append-only, fsynced per line, serialized through an exclusive
+    `flock`. Fields: `ts` (RFC3339Nano UTC), `op`
+    (`store|load|delete`), `name`, `err` (sentinel class only). No
+    KEK, mnemonic, passphrase, salt, nonce, ciphertext, or derived
+    key appears anywhere in the log. An audit write failure never
+    fails the main operation. Disable per-invocation with the
+    CLI's `--no-audit` flag, or at library construction time with
+    `keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})`.
+  - **Public API.** `keyring.Open(dir)`, `keyring.OpenWithOptions(dir, opts)`,
+    `(*File).Store/Load/Get/List/Delete`,
+    `keyring.Options{NoAudit, MaxArgon2MemKiB}`,
+    `keyring.AuditFileName`,
+    `keyring.ErrMemoryBudgetExceeded`. The entry file carries no
+    format version field; chainpq is pre-release and a future
+    format change will introduce one with a migration path.
+  - **Caller-configurable Argon2id memory budget.**
+    `Options.MaxArgon2MemKiB` bounds the memory a single Load is
+    allowed to allocate. When an entry on disk declares a
+    `memory_kib` above this value, Load returns
+    `ErrMemoryBudgetExceeded` **before** invoking `argon2.IDKey`
+    and before the AEAD runs — a tampered file or a future Store
+    that raised its memory setting cannot push an unplanned
+    allocation onto a constrained host. The default (zero value)
+    is 64 MiB (the shipped Store memory setting), so today's
+    entries load without extra config; larger costs need
+    explicit opt-in. Non-zero values must sit in
+    `[8 MiB, 256 MiB]` (the format bounds); the 256-MiB format
+    ceiling applies independently of the budget. New audit
+    class: `memory_budget_exceeded`.
+  - **Dependency.** `golang.org/x/crypto` (BSD-3-Clause) joins the
+    root module for `argon2` + `chacha20poly1305`. No other
+    `x/crypto` subpackage is imported; `x/sys` enters the graph as
+    an indirect transitive of `x/crypto`. See
+    [`docs/DEPENDENCIES.md`](docs/DEPENDENCIES.md).
+
 - **`keyring` hardening follow-up (PR #43 CodeRabbit, round 2).**
   Addresses four follow-up findings on top of the main round-1 bundle
   below.
@@ -235,8 +297,8 @@ All notable changes to chainpq are recorded here. The format follows
 - **`keyring` hardening (PR #43 CodeRabbit).** Addresses seven major
   and ten minor findings from the first review pass of the on-disk
   keyring. These are breaking on-disk changes bundled into the same
-  pre-release `v1` entry format — users cannot yet have entries in
-  the field since the package has not shipped.
+  pre-release entry format — users cannot yet have entries in the
+  field since the package has not shipped.
   - **AEAD binds the entry's public metadata.** Both `seal` and `open`
     now take an `aad` byte slice; `keyring.Store` and `keyring.Load`
     derive it deterministically from the stored `Metadata`
@@ -247,15 +309,16 @@ All notable changes to chainpq are recorded here. The format follows
     swapped parameters while still reporting the original
     fingerprint; the signature it then produced belonged to a
     different wallet than the operator believed they were using. The
-    swapped metadata now fails the AES-GCM tag check and surfaces as
+    swapped metadata now fails the AEAD tag check and surfaces as
     `ErrBadPassphrase`, same as a wrong KEK or tampered ciphertext.
-  - **PBKDF2 iteration count bounded at load time.** `validateBlob`
-    now rejects any `iters` outside `[100_000, 10_000_000]`. Before,
-    a one-byte edit setting `iters=2147483647` would make `Load` and
-    `keyring sign` spend arbitrary CPU deriving a key — even with a
-    wrong KEK — before the AEAD got a chance to reject it. The new
-    bounds keep legitimate upgrade headroom (~17× the 600,000
-    default) while cutting off DoS-by-file-edit.
+  - **KDF parameters bounded at load time.** `validateBlob` rejects
+    any Argon2id parameter outside `time ∈ [1, 10]`,
+    `memory ∈ [8 MiB, 1 GiB]`, `threads ∈ [1, 32]`. Before, a
+    one-byte edit setting the memory parameter to `4294967295`
+    would make `Load` and `keyring sign` allocate gigabytes or
+    spin for minutes — even with a wrong KEK — before the AEAD got
+    a chance to reject it. The bounds keep legitimate upgrade
+    headroom while cutting off DoS-by-file-edit.
   - **Atomic writes are now actually durable.** `writeEntry` now
     fsyncs the tempfile before rename and the containing directory
     after rename. Before, a power loss between rename and the kernel

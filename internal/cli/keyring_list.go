@@ -4,14 +4,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
-
-	"github.com/Pantani/chainpq/keyring"
 )
 
 // listArgs bundles parsed flags for runKeyringList.
 type listArgs struct {
 	keyringDir string
 	asJSON     bool
+	noAudit    bool
 }
 
 func parseKeyringListFlags(args []string, stderr io.Writer) (*listArgs, error) {
@@ -21,6 +20,7 @@ func parseKeyringListFlags(args []string, stderr io.Writer) (*listArgs, error) {
 	fs.StringVar(&a.keyringDir, "keyring-dir", "",
 		"keyring directory; empty = default per OS")
 	fs.BoolVar(&a.asJSON, "json", false, "emit output as JSON array")
+	attachNoAudit(fs, &a.noAudit)
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -37,12 +37,7 @@ func runKeyringList(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring list: %v\n", err)
 		return ExitUsage
 	}
-	dir, err := resolveKeyringDir(a.keyringDir)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "chainpq keyring list: %v\n", err)
-		return ExitFail
-	}
-	k, err := keyring.Open(dir)
+	k, err := openKeyring(a.keyringDir, a.noAudit)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring list: %v\n", err)
 		return ExitFail

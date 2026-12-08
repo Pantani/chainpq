@@ -64,6 +64,26 @@ func resolveKeyringDir(dirFlag string) (string, error) {
 	return keyring.DefaultDir()
 }
 
+// openKeyring resolves the keyring directory and opens a *File with
+// the audit log enabled or disabled per the --no-audit flag.
+// Centralizing it keeps every subcommand's Open call consistent with
+// the audit flag it was passed.
+func openKeyring(dirFlag string, noAudit bool) (*keyring.File, error) {
+	dir, err := resolveKeyringDir(dirFlag)
+	if err != nil {
+		return nil, err
+	}
+	return keyring.OpenWithOptions(dir, keyring.Options{NoAudit: noAudit})
+}
+
+// attachNoAudit wires the --no-audit flag onto fs. Every keyring
+// subcommand attaches it so operators can disable the audit log from
+// any entry point with one flag spelling.
+func attachNoAudit(fs *flag.FlagSet, dst *bool) {
+	fs.BoolVar(dst, "no-audit", false,
+		"disable the audit log for this invocation; audit.log, if present, is left untouched")
+}
+
 // parseFlagsWithName parses a NAME-plus-flags argv in either common
 // order: `NAME --flag val...` or `--flag val... NAME`. It returns the
 // extracted name and any parse error. Exactly one positional is
