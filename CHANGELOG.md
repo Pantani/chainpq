@@ -9,6 +9,42 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **`keyring` package and `chainpq keyring` subcommands.** A
+  password-encrypted on-disk store for chainpq wallet backups, sitting
+  beside the existing stateless `chainpq keys` flow. Each entry seals
+  the 24-word BIP-39 mnemonic and the optional BIP-39 passphrase under
+  a user-chosen key-encryption key (KEK):
+  - Cryptographic recipe: PBKDF2-HMAC-SHA512 (600,000 iterations) →
+    AES-256-GCM. Per-entry 32-byte salt and 12-byte nonce from
+    `crypto/rand`. No primitive is hand-rolled; everything comes from
+    the standard library, so the root module's `go.mod` acquires zero
+    new direct or indirect dependencies.
+  - On-disk layout: one `<name>.json` file per entry at mode `0600`
+    inside a `0700` directory. Default location is
+    `$XDG_DATA_HOME/chainpq/keyring/` on Linux/BSD and
+    `~/Library/Application Support/chainpq/keyring/` on macOS;
+    overridable with `--keyring-dir`.
+  - API (`keyring.File`): `Open`, `Store`, `Load`, `Get`, `List`,
+    `Delete`, plus a public `Metadata` with its own `MarshalJSON` /
+    `UnmarshalJSON` (`"scheme": "ML-DSA-65"` on disk, parsed back to a
+    `derivation.Scheme`). Sentinels: `ErrNotFound`, `ErrExists`,
+    `ErrBadPassphrase`, `ErrCorrupt`, `ErrNameInvalid`. No error ever
+    embeds secret material; a wrong KEK and a tampered ciphertext are
+    indistinguishable at the API boundary.
+  - CLI subcommands under `chainpq keyring`: `add`, `list`, `show`,
+    `sign`, `delete`. The KEK is read from stdin (one line) by default
+    or from `--kek-env VAR`, never as a command-line argument.
+    `delete` requires `--yes` so a hurried shell completion cannot
+    wipe an entry by accident.
+  - Quality: new package meets the project gates (per-package
+    coverage ≥ 90%, cyclomatic ≤ 6, cognitive ≤ 8), with fuzz
+    (`FuzzLoadEntry`, `FuzzName`) and benchmarks
+    (`BenchmarkStore`, `BenchmarkLoad`).
+  - Docs: new [`docs/KEYRING.md`](docs/KEYRING.md) covers the threat
+    model, the cryptographic recipe, the on-disk format, and the
+    full subcommand reference; [`docs/CLI.md`](docs/CLI.md) and
+    [`README.md`](README.md) updated to reflect the two-group layout.
+
 - **Aptos multisig test hardening (`adapters/aptos/`).** Mirrors the
   threshold-boundary enhancement already applied to Cosmos (PR #35
   CodeRabbit comment) onto the Aptos adapter.

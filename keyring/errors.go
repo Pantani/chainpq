@@ -1,0 +1,35 @@
+package keyring
+
+import "errors"
+
+// Sentinel errors returned by the keyring. Callers use errors.Is to match
+// each one; none of them carry secret material (mnemonic, passphrase, KEK,
+// ciphertext, DEK), so they are safe to log and to embed in CLI output.
+var (
+	// ErrNotFound reports that no entry with the given name exists.
+	ErrNotFound = errors.New("keyring: entry not found")
+
+	// ErrExists reports that an entry with the given name already exists.
+	// Delete it first if replacement is intended; Store never silently
+	// overwrites an existing entry.
+	ErrExists = errors.New("keyring: entry already exists")
+
+	// ErrBadPassphrase reports that the supplied KEK did not decrypt the
+	// entry. It never distinguishes a wrong KEK from a tampered ciphertext,
+	// because AES-GCM cannot tell the two apart and surfacing either would
+	// leak a signal to an attacker.
+	ErrBadPassphrase = errors.New("keyring: wrong passphrase or ciphertext integrity failure")
+
+	// ErrCorrupt reports that an entry file is unreadable: malformed JSON,
+	// a field outside its declared range, or a version this build does not
+	// recognize. The error wraps the underlying parse error; it never
+	// carries ciphertext or key material.
+	ErrCorrupt = errors.New("keyring: entry file is corrupt or has an unsupported version")
+
+	// ErrNameInvalid reports that the entry name is empty, longer than
+	// NameMaxLen, or contains characters outside [A-Za-z0-9_-]. The
+	// restriction mirrors the on-disk layout: one entry maps to one
+	// <name>.json file, so the name must be safe on every supported
+	// filesystem and must not enable path traversal.
+	ErrNameInvalid = errors.New("keyring: invalid entry name")
+)

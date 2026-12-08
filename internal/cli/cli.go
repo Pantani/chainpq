@@ -38,6 +38,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return ExitOK
 	case "keys":
 		return runKeys(args[1:], stdin, stdout, stderr)
+	case "keyring":
+		return runKeyring(args[1:], stdin, stdout, stderr)
 	}
 	_, _ = fmt.Fprintf(stderr, "chainpq: unknown command %q\n", args[0])
 	printTopHelp(stderr)
@@ -50,25 +52,33 @@ func printTopHelp(w io.Writer) {
 	_, _ = fmt.Fprint(w, topHelp)
 }
 
-const topHelp = `chainpq — stateless PQHD v0.1.0 + ML-DSA wallet CLI (EXPERIMENTAL)
+const topHelp = `chainpq — PQHD v0.1.0 + ML-DSA wallet CLI (EXPERIMENTAL)
 
 Usage:
   chainpq <command> [flags]
 
 Commands:
-  keys new       Generate a fresh BIP-39 mnemonic and derive a wallet
-  keys show      Derive a wallet from an existing mnemonic and print its public info
-  keys sign      Sign a message with a wallet derived from an existing mnemonic
-  keys verify    Verify a signature against a public key
-  version        Print the CLI version
-  help           Print this help
+  keys new         Generate a fresh BIP-39 mnemonic and derive a wallet
+  keys show        Derive a wallet from an existing mnemonic and print its public info
+  keys sign        Sign a message with a wallet derived from an existing mnemonic
+  keys verify      Verify a signature against a public key
+  keyring add      Seal an existing mnemonic into the on-disk keyring
+  keyring list     List every entry in the keyring (names and metadata only)
+  keyring show     Print the public metadata of a single entry
+  keyring sign     Sign a message with a stored entry
+  keyring delete   Remove an entry from the keyring
+  version          Print the CLI version
+  help             Print this help
 
-This CLI is STATELESS: it keeps no keyring on disk. Mnemonics are supplied by
-the caller through stdin or a file; passphrases are read from an environment
-variable. No mnemonic or passphrase may be passed as a command-line argument.
+The 'keys' group is STATELESS: no mnemonic or key is ever persisted. The
+'keyring' group writes an encrypted file under $XDG_DATA_HOME/chainpq/keyring/
+(or $HOME/Library/Application Support/chainpq/keyring/ on macOS). Secrets
+(mnemonic, BIP-39 passphrase, keyring passphrase) never come from command-
+line arguments.
 
 EXPERIMENTAL — PQHD v0.1.0 is a draft, the implementation is unaudited, and
 keys produced here must not protect real funds.
 
-Run 'chainpq keys <subcommand> -h' for per-command flags.
+Run 'chainpq keys <subcommand> -h' or 'chainpq keyring <subcommand> -h' for
+per-command flags.
 `

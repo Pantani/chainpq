@@ -1,11 +1,18 @@
 # chainpq CLI (`cmd/chainpq`)
 
-A stateless reference command-line tool for PQHD v0.1.0 + ML-DSA wallets. It
-derives on demand from a BIP-39 mnemonic the caller supplies and never
-persists secret material. If you are used to Cosmos SDK's `simd keys` or
-Ignite's `ignite account`, the verbs below will look familiar — the
-difference is that `chainpq` has **no keyring**: the mnemonic lives wherever
-you store it, and `chainpq` reads it from stdin or a file each time.
+A reference command-line tool for PQHD v0.1.0 + ML-DSA wallets. The CLI
+has two groups:
+
+- **`chainpq keys`** — the stateless flow. Derives on demand from a
+  BIP-39 mnemonic the caller supplies and never persists secret
+  material.
+- **`chainpq keyring`** — a password-encrypted store that seals the
+  mnemonic + optional BIP-39 passphrase to a file on disk. One per-OS
+  default directory, one file per entry. See
+  [`KEYRING.md`](KEYRING.md) for the full write-up.
+
+If you are used to Cosmos SDK's `simd keys` or Ignite's `ignite
+account`, the verbs below will look familiar.
 
 > **Status: EXPERIMENTAL.** PQHD v0.1.0 is a draft, the implementation is
 > unaudited, and keys produced here must not protect real funds. See
@@ -186,9 +193,6 @@ chainpq keys verify \
 
 ## What the CLI deliberately does **not** do
 
-- No on-disk keyring, no accounts by name. A future revision may add one,
-  but only after an independent audit and the PQHD v1.0 pin, per the project
-  non-negotiables.
 - No key export / import formats (PEM, JSON, Cosmos keyring exports). The
   mnemonic + the four `--scheme/--coin-type/--account/--index` flags **are**
   the export format. Anything derived from them is reproducible by anyone
@@ -198,3 +202,19 @@ chainpq keys verify \
 - No prompt for passwords or passphrases on a TTY. Secrets stay out of the
   terminal history and out of command-line arguments; a password manager or
   an environment variable is the caller's job.
+
+## Encrypted keyring
+
+`chainpq keyring` seals the 24-word mnemonic and the optional BIP-39
+passphrase under a user-chosen key-encryption key (KEK), using
+PBKDF2-HMAC-SHA512 (600,000 iterations) + AES-256-GCM. One file per
+entry at mode `0600`. See [`KEYRING.md`](KEYRING.md) for the threat
+model, the on-disk format, and the full subcommand reference:
+
+```
+chainpq keyring add NAME        # seal an existing mnemonic
+chainpq keyring list            # metadata-only
+chainpq keyring show NAME       # metadata-only; no decryption
+chainpq keyring sign NAME       # unlock + sign
+chainpq keyring delete NAME     # requires --yes
+```
