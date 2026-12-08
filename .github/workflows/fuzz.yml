@@ -1,9 +1,9 @@
 name: Nightly fuzz
 
-# Runs each Go native fuzz target for FUZZTIME and persists any new seeds via
-# actions/cache so corpus growth survives across runs. Scheduled nightly so the
-# per-PR CI stays fast; new findings surface as a failed job + uploaded corpus
-# artifact that a maintainer can review and commit to testdata/fuzz/.
+# Runs each Go native fuzz target for FUZZTIME and persists corpus growth
+# through actions/cache so new interesting inputs survive run-over-run.
+# Scheduled nightly so per-PR CI stays fast; new crashes surface as a failed
+# job + uploaded testdata/fuzz/ artifact that a maintainer can commit.
 
 on:
   schedule:
@@ -26,21 +26,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One job per Go module. Each adapter has its own go.mod, so a single
-        # `./...` from the root never walks into them.
-        module:
-          - .
-          - adapters/cosmos
-          - adapters/cosmos-next
-          - adapters/ethereum
-          - adapters/solana
-          - adapters/substrate
-          - adapters/near
-          - adapters/bitcoin
-          - adapters/sui
-          - adapters/aptos
+        # `slug` is a slash-free alias used wherever `/` is banned (artifact
+        # names, cache keys). Each row is one Go module (its own go.mod).
+        include:
+          - { module: ., slug: root }
+          - { module: adapters/cosmos, slug: adapters-cosmos }
+          - { module: adapters/cosmos-next, slug: adapters-cosmos-next }
+          - { module: adapters/ethereum, slug: adapters-ethereum }
+          - { module: adapters/solana, slug: adapters-solana }
+          - { module: adapters/substrate, slug: adapters-substrate }
+          - { module: adapters/near, slug: adapters-near }
+          - { module: adapters/bitcoin, slug: adapters-bitcoin }
+          - { module: adapters/sui, slug: adapters-sui }
+          - { module: adapters/aptos, slug: adapters-aptos }
     env:
       FUZZTIME: ${{ inputs.fuzztime || '30s' }}
+      # Pin GOCACHE to a known path so the "fuzz cache" below targets the
+      # directory Go will actually write to, independent of runner defaults.
+      GOCACHE: ${{ github.workspace }}/.gocache
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -51,30 +54,36 @@ jobs:
           go-version: "1.27.x"
           check-latest: true
 
-      - name: Cache fuzz corpus
+      - name: Cache Go fuzz corpus
         uses: actions/cache@v4
         with:
-          # Fuzz discoveries land under each package's testdata/fuzz/<target>/.
-          # The git-tracked seeds are the authoritative regression set; this
-          # cache only accelerates run-over-run corpus growth between commits.
-          path: |
-            ${{ matrix.module }}/**/testdata/fuzz/
-          key: fuzz-corpus-${{ matrix.module }}-${{ github.run_id }}
+          # Go stores coverage-extending (non-crash) inputs under
+          # $GOCACHE/fuzz/, SEPARATE from git-tracked testdata/fuzz/ (which
+          # holds crash reproducers). Persisting this cache is what lets
+          # nightly runs grow the corpus instead of starting cold each time.
+          # setup-go's own cache skips saving on an exact hit, so we manage
+          # this one explicitly with a rotating per-run key.
+          path: ${{ github.workspace }}/.gocache/fuzz
+          key: go-fuzz-${{ matrix.slug }}-${{ github.run_id }}
           restore-keys: |
-            fuzz-corpus-${{ matrix.module }}-
+            go-fuzz-${{ matrix.slug }}-
 
       - name: Fuzz every target in ${{ matrix.module }}
         working-directory: ${{ matrix.module }}
         run: |
           set -euo pipefail
           # Iterate each package in this module, discover Fuzz* targets, and
-          # fuzz each for ${FUZZTIME}. A new crash exits the test binary non-
-          # zero and persists the input under testdata/fuzz/<target>/; the job
-          # then fails so the corpus artifact (uploaded below) is reviewable.
+          # fuzz each for ${FUZZTIME}. A new crash exits the test binary
+          # non-zero and writes a reproducer under testdata/fuzz/<target>/;
+          # the job then fails so the artifact uploaded below is reviewable.
           pkgs=$(go list ./...)
           for pkg in $pkgs; do
-            targets=$(go test -list 'Fuzz.*' "$pkg" 2>/dev/null \
-              | grep -E '^Fuzz' || true)
+            # Run discovery as its OWN statement so a compile failure here
+            # (which makes `go test -list` exit non-zero) aborts the job via
+            # `set -e`. `|| true` is applied only to the subsequent grep, so
+            # a package with no Fuzz* targets is a valid empty listing.
+            list_out=$(go test -list 'Fuzz.*' "$pkg")
+            targets=$(printf '%s\n' "$list_out" | grep -E '^Fuzz' || true)
             for t in $targets; do
               echo "::group::fuzz $pkg $t for $FUZZTIME"
               go test -run='^$' -fuzz="^${t}$" -fuzztime="$FUZZTIME" "$pkg"
@@ -82,10 +91,11 @@ jobs:
             done
           done
 
-      - name: Upload fuzz corpus (on new finding)
+      - name: Upload crash reproducers (on new finding)
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: fuzz-corpus-${{ matrix.module }}
+          # Artifact names reject '/', so use the slash-free slug.
+          name: fuzz-crashes-${{ matrix.slug }}
           path: ${{ matrix.module }}/**/testdata/fuzz/
           retention-days: 14
