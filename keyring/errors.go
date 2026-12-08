@@ -34,6 +34,16 @@ var (
 	// filesystem and must not enable path traversal.
 	ErrNameInvalid = errors.New("keyring: invalid entry name")
 
+	// ErrMemoryBudgetExceeded reports that an entry's stored
+	// Argon2id memory parameter exceeds the caller's configured
+	// budget (Options.MaxArgon2MemKiB). The entry file itself is
+	// well-formed and within the format ceiling; the rejection is a
+	// per-call policy decision so an operator on a constrained host
+	// can refuse to let Load allocate more memory than they planned
+	// for. Raise Options.MaxArgon2MemKiB to let the entry through;
+	// the format ceiling (256 MiB) is the ultimate upper bound.
+	ErrMemoryBudgetExceeded = errors.New("keyring: entry's argon2id memory exceeds caller budget")
+
 	// ErrPublishedNotDurable reports a narrow, post-rename failure in
 	// Store: the entry file is already visible under its final name
 	// (Load will find it) but the directory fsync that would make the

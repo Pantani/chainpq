@@ -235,10 +235,26 @@ All notable changes to chainpq are recorded here. The format follows
     CLI's `--no-audit` flag, or at library construction time with
     `keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})`.
   - **Public API.** `keyring.Open(dir)`, `keyring.OpenWithOptions(dir, opts)`,
-    `(*File).Store/Load/Get/List/Delete`, `keyring.Options{NoAudit}`,
-    `keyring.AuditFileName`. The entry file carries no format
-    version field; chainpq is pre-release and a future format
-    change will introduce one with a migration path.
+    `(*File).Store/Load/Get/List/Delete`,
+    `keyring.Options{NoAudit, MaxArgon2MemKiB}`,
+    `keyring.AuditFileName`,
+    `keyring.ErrMemoryBudgetExceeded`. The entry file carries no
+    format version field; chainpq is pre-release and a future
+    format change will introduce one with a migration path.
+  - **Caller-configurable Argon2id memory budget.**
+    `Options.MaxArgon2MemKiB` bounds the memory a single Load is
+    allowed to allocate. When an entry on disk declares a
+    `memory_kib` above this value, Load returns
+    `ErrMemoryBudgetExceeded` **before** invoking `argon2.IDKey`
+    and before the AEAD runs — a tampered file or a future Store
+    that raised its memory setting cannot push an unplanned
+    allocation onto a constrained host. The default (zero value)
+    is 64 MiB (the shipped Store memory setting), so today's
+    entries load without extra config; larger costs need
+    explicit opt-in. Non-zero values must sit in
+    `[8 MiB, 256 MiB]` (the format bounds); the 256-MiB format
+    ceiling applies independently of the budget. New audit
+    class: `memory_budget_exceeded`.
   - **Dependency.** `golang.org/x/crypto` (BSD-3-Clause) joins the
     root module for `argon2` + `chacha20poly1305`. No other
     `x/crypto` subpackage is imported; `x/sys` enters the graph as

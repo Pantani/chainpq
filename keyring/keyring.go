@@ -40,10 +40,11 @@ type tempFile interface {
 
 // File is an on-disk keyring whose entries live under Dir. Each entry is
 // a standalone <name>.json file created at mode 0600 in a directory
-// created at mode 0700. A File carries one bit of configuration beyond
-// its root — whether the audit log is enabled — and is otherwise safe to
-// use concurrently from a single process when operations target
-// different names. A read never mutates the entry file.
+// created at mode 0700. A File carries two bits of configuration beyond
+// its root — whether the audit log is enabled and the caller's Argon2id
+// memory budget for Load — and is otherwise safe to use concurrently
+// from a single process when operations target different names. A read
+// never mutates the entry file.
 type File struct {
 	Dir string
 
@@ -51,16 +52,43 @@ type File struct {
 	// <Dir>/audit.log. Set by Options.NoAudit in OpenWithOptions;
 	// defaults to true in Open.
 	audit bool
+
+	// maxArgon2MemKiB is the per-Load memory budget: Load rejects
+	// any entry whose stored memory_kib exceeds this value with
+	// ErrMemoryBudgetExceeded, before Argon2id allocates. The
+	// format ceiling (argon2MemMaxKiB, 256 MiB) still applies
+	// independently so no accepted budget can let a tampered file
+	// request more than the ceiling. Set from
+	// Options.MaxArgon2MemKiB; defaults to argon2MemKiB (64 MiB,
+	// the shipped Store default) when the option is zero so
+	// operators read today's entries without extra config and
+	// larger memory costs require explicit opt-in.
+	maxArgon2MemKiB uint32
 }
 
 // Options configures a File at Open time. The zero value enables every
 // default: the audit log is written to <Dir>/audit.log alongside every
-// Store, Load, and Delete.
+// Store, Load, and Delete, and the Argon2id memory budget for Load is
+// the shipped Store default (64 MiB).
 type Options struct {
 	// NoAudit disables the audit log for this File. A disabled audit
 	// writes nothing; existing audit.log content, if any, is left in
 	// place.
 	NoAudit bool
+
+	// MaxArgon2MemKiB is the per-Load Argon2id memory budget, in
+	// KiB. When an entry on disk declares a memory_kib larger than
+	// this value, Load returns ErrMemoryBudgetExceeded instead of
+	// invoking argon2.IDKey — the caller's host is spared an
+	// allocation they did not plan for. Zero (the Options zero
+	// value) means "the shipped Store default" (64 MiB), so a
+	// default-Open reads every entry this build writes with no
+	// extra config; non-zero values must sit in [8 MiB, 256 MiB]
+	// (the format bounds) and let an operator either tighten the
+	// budget below 64 MiB (knowing today's shipped entries will
+	// then be rejected) or raise it above 64 MiB to accept a
+	// future Store that writes at a higher memory setting.
+	MaxArgon2MemKiB uint32
 }
 
 // Open prepares a File rooted at dir with audit logging enabled,
@@ -82,6 +110,10 @@ func OpenWithOptions(dir string, opts Options) (*File, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("keyring: empty directory path")
 	}
+	budget, err := resolveArgon2Budget(opts.MaxArgon2MemKiB)
+	if err != nil {
+		return nil, err
+	}
 	if err := ensureDir(dir); err != nil {
 		return nil, err
 	}
@@ -90,7 +122,26 @@ func OpenWithOptions(dir string, opts Options) (*File, error) {
 		return nil, err
 	}
 	f.audit = !opts.NoAudit
+	f.maxArgon2MemKiB = budget
 	return f, nil
+}
+
+// resolveArgon2Budget turns the caller's Options.MaxArgon2MemKiB into
+// the budget the File will enforce on Load. Zero resolves to the
+// shipped Store default (argon2MemKiB, 64 MiB) so a default-Open reads
+// every entry this build writes. A non-zero value must sit inside the
+// format bounds [argon2MemMinKiB, argon2MemMaxKiB]; anything outside
+// is a programming error and OpenWithOptions returns a wrapped error
+// instead of silently clamping.
+func resolveArgon2Budget(opt uint32) (uint32, error) {
+	if opt == 0 {
+		return argon2MemKiB, nil
+	}
+	if opt < argon2MemMinKiB || opt > argon2MemMaxKiB {
+		return 0, fmt.Errorf("keyring: MaxArgon2MemKiB %d KiB not in [%d, %d]",
+			opt, argon2MemMinKiB, argon2MemMaxKiB)
+	}
+	return opt, nil
 }
 
 // ensureDir creates dir (and parents) at mode 0700 when nothing is
@@ -329,6 +380,10 @@ func (k *File) loadInner(name string, kek []byte) (*wallet.Wallet, Metadata, err
 	e, err := k.readEntry(name)
 	if err != nil {
 		return nil, Metadata{}, err
+	}
+	if e.Sealed.KDF.Memory > k.maxArgon2MemKiB {
+		return nil, Metadata{}, fmt.Errorf("%w: entry asks for %d KiB, budget is %d KiB",
+			ErrMemoryBudgetExceeded, e.Sealed.KDF.Memory, k.maxArgon2MemKiB)
 	}
 	w, err := unsealAndRestore(e, kek)
 	if err != nil {

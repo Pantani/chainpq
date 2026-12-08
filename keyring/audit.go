@@ -35,6 +35,7 @@ const (
 	auditErrCorrupt             = "corrupt"
 	auditErrNameInvalid         = "name_invalid"
 	auditErrPublishedNotDurable = "published_not_durable"
+	auditErrMemoryBudget        = "memory_budget_exceeded"
 	auditErrOther               = "other"
 )
 
@@ -70,6 +71,7 @@ var auditClassTable = []struct {
 	{ErrExists, auditErrExists},
 	{ErrNameInvalid, auditErrNameInvalid},
 	{ErrPublishedNotDurable, auditErrPublishedNotDurable},
+	{ErrMemoryBudgetExceeded, auditErrMemoryBudget},
 	{ErrCorrupt, auditErrCorrupt},
 }
 

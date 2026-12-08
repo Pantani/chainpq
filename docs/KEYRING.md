@@ -84,8 +84,38 @@ migration path.
   against RAM exhaustion on a host whose free memory is smaller than
   the ceiling, or across multiple concurrent Loads against tampered
   files. Operators running chainpq on constrained hosts (containers
-  under 512 MiB without swap, embedded targets) should treat Load's
-  worst-case allocation as 256 MiB per concurrent call.
+  under 512 MiB without swap, embedded targets) should tighten the
+  per-Load budget — see [Caller-configurable memory budget](#caller-configurable-memory-budget)
+  — so Load refuses an entry it would otherwise allocate for before
+  authenticating.
+
+### Caller-configurable memory budget
+
+`keyring.Options.MaxArgon2MemKiB` is the per-Load Argon2id memory
+budget, in KiB. When an entry on disk declares a `memory_kib` larger
+than this value, `Load` returns `ErrMemoryBudgetExceeded` **before**
+invoking `argon2.IDKey` — the host is spared an allocation the caller
+did not plan for, and the AEAD never runs.
+
+- The default (zero-value `Options`, i.e. `keyring.Open(dir)`) is
+  `64 MiB` — the shipped `Store` memory setting. So today's entries
+  load without extra config; a future `Store` that raises its memory
+  setting past 64 MiB requires the caller to explicitly raise the
+  budget.
+- A non-zero budget must sit inside the format bounds
+  `[8 MiB, 256 MiB]`; `OpenWithOptions` returns an error otherwise.
+- The format ceiling (256 MiB) still applies independently: no
+  caller budget can let a tampered file push `argon2.IDKey` past it.
+- On a 512-MiB container without swap, set
+  `MaxArgon2MemKiB = 64 * 1024` (the shipped default) to keep the
+  worst-case per-call allocation at 64 MiB. Concurrent Loads still
+  stack; cap concurrency separately.
+
+```go
+k, err := keyring.OpenWithOptions(dir, keyring.Options{
+    MaxArgon2MemKiB: 64 * 1024, // reject anything above 64 MiB per Load
+})
+```
 - **XChaCha20-Poly1305**'s 24-byte nonce has enough random bits that
   every seal draws a fresh one from `crypto/rand` without a counter
   and the (key, nonce) collision probability stays negligible over
