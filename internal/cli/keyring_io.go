@@ -25,12 +25,23 @@ type kekSource struct {
 }
 
 // readKEK returns the KEK bytes resolved from k. When env is set the
-// variable's value is returned verbatim (no trimming). Otherwise one
-// line is read from stdin, trimmed of surrounding whitespace, and
-// returned. The caller wipes the result when done.
+// named variable must be present and non-empty; a missing or empty
+// variable is rejected so an unset shell cannot silently fall back to
+// an empty-password KEK that anyone with the ciphertext can decrypt.
+// Non-empty values pass through verbatim (no trimming), so leading or
+// trailing spaces intentionally set by the operator are preserved.
+// Otherwise one line is read from stdin, trimmed of surrounding
+// whitespace, and returned. The caller wipes the result when done.
 func readKEK(k kekSource, stdin io.Reader) ([]byte, error) {
 	if k.env != "" {
-		return []byte(os.Getenv(k.env)), nil
+		v, ok := os.LookupEnv(k.env)
+		if !ok {
+			return nil, fmt.Errorf("keyring passphrase environment variable %q is not set", k.env)
+		}
+		if v == "" {
+			return nil, fmt.Errorf("keyring passphrase environment variable %q is empty", k.env)
+		}
+		return []byte(v), nil
 	}
 	buf, err := readLineBytes(stdin, maxKEKLen)
 	if err != nil {

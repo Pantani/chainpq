@@ -7,6 +7,70 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- **`keyring` hardening (PR #43 CodeRabbit).** Addresses seven major
+  and ten minor findings from the first review pass of the on-disk
+  keyring. These are breaking on-disk changes bundled into the same
+  pre-release `v1` entry format — users cannot yet have entries in
+  the field since the package has not shipped.
+  - **AEAD binds the entry's public metadata.** Both `seal` and `open`
+    now take an `aad` byte slice; `keyring.Store` and `keyring.Load`
+    derive it deterministically from the stored `Metadata`
+    (name, scheme, coin type, account, index, fingerprint,
+    created_at). Before the fix, an attacker who could edit the file
+    on disk could flip `metadata.index` from `0` to `1`, and `Load`
+    would decrypt cleanly and return a wallet derived under the
+    swapped parameters while still reporting the original
+    fingerprint; the signature it then produced belonged to a
+    different wallet than the operator believed they were using. The
+    swapped metadata now fails the AES-GCM tag check and surfaces as
+    `ErrBadPassphrase`, same as a wrong KEK or tampered ciphertext.
+  - **PBKDF2 iteration count bounded at load time.** `validateBlob`
+    now rejects any `iters` outside `[100_000, 10_000_000]`. Before,
+    a one-byte edit setting `iters=2147483647` would make `Load` and
+    `keyring sign` spend arbitrary CPU deriving a key — even with a
+    wrong KEK — before the AEAD got a chance to reject it. The new
+    bounds keep legitimate upgrade headroom (~17× the 600,000
+    default) while cutting off DoS-by-file-edit.
+  - **Atomic writes are now actually durable.** `writeEntry` now
+    fsyncs the tempfile before rename and the containing directory
+    after rename. Before, a power loss between rename and the kernel
+    flushing the directory entry could leave the wallet backup
+    missing even though `Store` had reported success.
+  - **Existing-directory permissions are checked.** `keyring.Open`
+    now `Stat`s an existing directory, rejects it if it is not a
+    directory, and tightens its mode to `0700` if it leaked any
+    group/other bits (anything beyond `0700`). Before, `MkdirAll`
+    accepted a `0777` pre-existing directory without changing it, so
+    the documented "0700 directory + 0600 files" invariant could be
+    silently violated. The CLI side `--kek-env VAR` now rejects
+    unset or empty variables rather than falling back to an
+    empty-password KEK, and `readMessage` rejects inputs strictly
+    larger than `maxMessageLen` rather than silently signing a
+    truncated prefix.
+
+### Fixed
+
+- **Keyring CLI write errors now surface as `ExitFail`.** `writeMetadata`,
+  `writeMetadataTable`, and `writeSignText` all return and propagate
+  their I/O errors; `emitMetadata`, `emitMetadataList`, and
+  `signAndEmit` map them to `ExitFail`. Before, a closed stdout (for
+  example, a `| head -1` pipeline on `keyring list`) let the command
+  return `0` with incomplete output or a missing signature line.
+- **Doc fixes from the same review.** `docs/CLI.md` now notes that
+  `keys new --mnemonic-out` is the one place the stateless flow
+  touches disk (an explicit plaintext backup, not a keyring entry).
+  `docs/KEYRING.md` describes the KEK handling faithfully (library
+  does not wipe the caller's buffer; `--kek-env` leaves the value in
+  the process environment), explicitly states which flag orders are
+  supported, replaces the invented `keyring.MustDefaultDir` in the
+  programmatic example with `keyring.DefaultDir` + error check, and
+  the example now checks the `Store` error before `Load`. The
+  `keyring/doc.go` package comment is reworded to match the code:
+  callers own and must wipe their own KEK buffer; the library wipes
+  the DEK and the sealed plaintext.
+
 ### Documentation
 
 - **Per-adapter READMEs + index (`adapters/README.md` and

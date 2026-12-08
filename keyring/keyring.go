@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -19,8 +20,23 @@ import (
 // unreachable in CI. Production code binds the real functions; tests
 // rebind them to exercise the wrapped-error paths.
 var (
-	osRename = os.Rename
+	osRename         = os.Rename
+	osSyncDir        = syncDir
+	osCreateTempFile = func(dir, pattern string) (tempFile, error) {
+		return os.CreateTemp(dir, pattern)
+	}
 )
+
+// tempFile is the subset of *os.File writeTempFile needs. The
+// osCreateTempFile seam lets tests inject a fake whose Write, Sync, or
+// Close returns a forced error so the three cleanup branches have
+// direct coverage without a filesystem disaster.
+type tempFile interface {
+	io.Writer
+	Name() string
+	Sync() error
+	Close() error
+}
 
 // File is an on-disk keyring whose entries live under Dir. Each entry is
 // a standalone <name>.json file created at mode 0600 in a directory
@@ -32,14 +48,41 @@ type File struct {
 }
 
 // Open prepares a File rooted at dir, creating the directory at mode
-// 0700 if it does not already exist. It is a no-op when dir already
-// exists at a suitable mode. It does not open any entry file.
+// 0700 if it does not already exist. An existing dir must be a
+// directory; if its mode leaks any group/other bits (anything beyond
+// 0700), Open tightens it in place so the on-disk invariant the docs
+// promise — a 0700 directory containing 0600 entry files — holds
+// before any Store or Load touches it. A tighten failure is reported
+// rather than silently ignored.
 func Open(dir string) (*File, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("keyring: empty directory path")
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("keyring: mkdir %s: %w", dir, err)
+	info, err := os.Stat(dir)
+	switch {
+	case err == nil:
+		return openExisting(dir, info)
+	case errors.Is(err, fs.ErrNotExist):
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("keyring: mkdir %s: %w", dir, err)
+		}
+		return &File{Dir: dir}, nil
+	default:
+		return nil, fmt.Errorf("keyring: stat %s: %w", dir, err)
+	}
+}
+
+// openExisting validates an already-present directory's type and mode,
+// tightening it to 0700 when it is too permissive. It is factored out
+// of Open to keep Open's cyclomatic complexity within budget.
+func openExisting(dir string, info fs.FileInfo) (*File, error) {
+	if !info.IsDir() {
+		return nil, fmt.Errorf("keyring: %s is not a directory", dir)
+	}
+	if perm := info.Mode().Perm(); perm&0o077 != 0 {
+		if err := os.Chmod(dir, perm&^fs.FileMode(0o077)); err != nil {
+			return nil, fmt.Errorf("keyring: tighten %s to 0700: %w", dir, err)
+		}
 	}
 	return &File{Dir: dir}, nil
 }
@@ -64,7 +107,11 @@ func (k *File) Store(name string, params derivation.Params, mnemonic, bip39Pass 
 	if err != nil {
 		return Metadata{}, err
 	}
-	blob, err := sealPayload(mnemonic, bip39Pass, kek)
+	aad, err := canonicalMetadata(md)
+	if err != nil {
+		return Metadata{}, err
+	}
+	blob, err := sealPayload(mnemonic, bip39Pass, kek, aad)
 	if err != nil {
 		return Metadata{}, err
 	}
@@ -72,6 +119,20 @@ func (k *File) Store(name string, params derivation.Params, mnemonic, bip39Pass 
 		return Metadata{}, err
 	}
 	return md, nil
+}
+
+// canonicalMetadata produces the deterministic AAD seal and open bind
+// into the AEAD tag. Using the Metadata's own MarshalJSON means every
+// public field — name, scheme, coin_type, account, index, fingerprint,
+// created_at — participates in authentication; tampering with any of
+// them on disk makes open return ErrBadPassphrase rather than decrypt
+// under the swapped derivation parameters.
+func canonicalMetadata(md Metadata) ([]byte, error) {
+	aad, err := json.Marshal(md)
+	if err != nil {
+		return nil, fmt.Errorf("keyring: canonical metadata: %w", err)
+	}
+	return aad, nil
 }
 
 // deriveMetadata restores the wallet in memory solely to compute its
@@ -94,23 +155,28 @@ func (k *File) deriveMetadata(name string, params derivation.Params, mnemonic, b
 	}, nil
 }
 
-// sealPayload marshals the secret pair into JSON and encrypts it. The
-// plaintext buffer is wiped before return so the JSON representation of
-// the mnemonic does not outlive this function.
-func sealPayload(mnemonic, bip39Pass string, kek []byte) (sealedBlob, error) {
+// sealPayload marshals the secret pair into JSON and encrypts it with
+// aad bound into the AEAD tag. The plaintext buffer is wiped before
+// return so the JSON representation of the mnemonic does not outlive
+// this function.
+func sealPayload(mnemonic, bip39Pass string, kek, aad []byte) (sealedBlob, error) {
 	pt, err := json.Marshal(sealedPayload{Mnemonic: mnemonic, Passphrase: bip39Pass})
 	if err != nil {
 		return sealedBlob{}, fmt.Errorf("keyring: marshal payload: %w", err)
 	}
 	defer wipe.Bytes(pt)
-	return seal(pt, kek)
+	return seal(pt, kek, aad)
 }
 
 // writeEntry writes the entry file atomically with mode 0600, refusing
 // to overwrite an existing entry. The sequence is tempfile + write +
-// rename; CreateTemp already creates the file at mode 0600 on Unix, so
-// no explicit chmod is needed. On any failure the tempfile is removed
-// so the directory is left clean.
+// fsync + rename + dir fsync; CreateTemp already creates the file at
+// mode 0600 on Unix, so no explicit chmod is needed. The two fsyncs
+// matter on Linux: the file contents and the directory entry are
+// durable storage only after they have both been synced to disk, and a
+// power loss between rename and fsync-dir can otherwise leave the
+// backup missing or incomplete. On any failure the tempfile is best-
+// effort removed so the directory is left clean.
 func (k *File) writeEntry(name string, e entryFile) error {
 	data, err := marshalEntry(e)
 	if err != nil {
@@ -128,14 +194,19 @@ func (k *File) writeEntry(name string, e entryFile) error {
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("keyring: rename: %w", err)
 	}
+	if err := osSyncDir(k.Dir); err != nil {
+		return fmt.Errorf("keyring: sync dir: %w", err)
+	}
 	return nil
 }
 
-// writeTempFile creates a temp file in dir, writes data, closes it,
-// and returns its path. On any failure it best-effort removes the
-// file so the directory does not accumulate half-written tempfiles.
+// writeTempFile creates a temp file in dir, writes data, fsyncs it to
+// disk, closes it, and returns its path. On any failure it best-effort
+// removes the file so the directory does not accumulate half-written
+// tempfiles. The fsync is the first half of the two-step durability
+// handshake writeEntry performs (file then directory).
 func writeTempFile(dir, name string, data []byte) (string, error) {
-	tmp, err := os.CreateTemp(dir, "."+name+".*")
+	tmp, err := osCreateTempFile(dir, "."+name+".*")
 	if err != nil {
 		return "", fmt.Errorf("keyring: create temp: %w", err)
 	}
@@ -144,11 +215,28 @@ func writeTempFile(dir, name string, data []byte) (string, error) {
 		_ = os.Remove(tmp.Name())
 		return "", fmt.Errorf("keyring: write temp: %w", err)
 	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+		return "", fmt.Errorf("keyring: sync temp: %w", err)
+	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(tmp.Name())
 		return "", fmt.Errorf("keyring: close temp: %w", err)
 	}
 	return tmp.Name(), nil
+}
+
+// syncDir fsyncs dir so a successful rename into it becomes durable.
+// Opening a directory for reading is legal on every supported Unix.
+// Errors are surfaced; the caller wraps them.
+func syncDir(dir string) error {
+	d, err := os.Open(dir) //nolint:gosec // dir is the keyring's own root, validated at Open.
+	if err != nil {
+		return err
+	}
+	defer d.Close() //nolint:errcheck // read-only directory handle.
+	return d.Sync()
 }
 
 // Load reads the named entry, decrypts it with kek, and returns a
@@ -171,10 +259,18 @@ func (k *File) Load(name string, kek []byte) (*wallet.Wallet, Metadata, error) {
 }
 
 // unsealAndRestore decrypts the sealed payload and rebuilds the wallet.
-// It is factored out of Load so Load stays within the complexity budget
-// and so the payload wipe happens in one place.
+// The AAD bound into the AEAD tag is the canonical form of the loaded
+// Metadata, so any tampering with a visible field (name, scheme, coin
+// type, account, index, fingerprint, created_at) fails the tag check
+// and surfaces as ErrBadPassphrase. It is factored out of Load so Load
+// stays within the complexity budget and so the payload wipe happens
+// in one place.
 func unsealAndRestore(e entryFile, kek []byte) (*wallet.Wallet, error) {
-	pt, err := open(e.Sealed, kek)
+	aad, err := canonicalMetadata(e.Metadata)
+	if err != nil {
+		return nil, err
+	}
+	pt, err := open(e.Sealed, kek, aad)
 	if err != nil {
 		return nil, err
 	}

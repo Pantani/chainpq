@@ -15,9 +15,10 @@ var (
 	ErrExists = errors.New("keyring: entry already exists")
 
 	// ErrBadPassphrase reports that the supplied KEK did not decrypt the
-	// entry. It never distinguishes a wrong KEK from a tampered ciphertext,
-	// because AES-GCM cannot tell the two apart and surfacing either would
-	// leak a signal to an attacker.
+	// entry. It never distinguishes between a wrong KEK, a tampered
+	// ciphertext, and tampered metadata (the Metadata is bound into the
+	// AEAD as additional data), because AES-GCM's tag check cannot tell
+	// them apart and surfacing either would leak a signal to an attacker.
 	ErrBadPassphrase = errors.New("keyring: wrong passphrase or ciphertext integrity failure")
 
 	// ErrCorrupt reports that an entry file is unreadable: malformed JSON,

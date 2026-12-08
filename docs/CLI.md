@@ -4,8 +4,12 @@ A reference command-line tool for PQHD v0.1.0 + ML-DSA wallets. The CLI
 has two groups:
 
 - **`chainpq keys`** — the stateless flow. Derives on demand from a
-  BIP-39 mnemonic the caller supplies and never persists secret
-  material.
+  BIP-39 mnemonic the caller supplies. The commands themselves keep
+  no keyring on disk; the one exception is `keys new --mnemonic-out
+  PATH`, which writes the fresh 24-word mnemonic to the file the
+  operator names (mode `0600`, no overwrite) as an explicit plain-text
+  backup rather than a keyring entry. If you want encrypted on-disk
+  storage, use the `chainpq keyring` group below.
 - **`chainpq keyring`** — a password-encrypted store that seals the
   mnemonic + optional BIP-39 passphrase to a file on disk. One per-OS
   default directory, one file per entry. See

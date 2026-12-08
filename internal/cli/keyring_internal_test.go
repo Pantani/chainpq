@@ -143,3 +143,144 @@ func TestKeyring_SignMessageFileMissing(t *testing.T) {
 		t.Fatalf("rc=%d, want ExitFail", code)
 	}
 }
+
+// TestReadKEKEnvUnset proves readKEK rejects a --kek-env variable
+// that is not set in the environment. Before the fix it fell through
+// to an empty KEK, so anyone with the ciphertext could decrypt it.
+func TestReadKEKEnvUnset(t *testing.T) {
+	// Not parallel: touches the process environment.
+	t.Setenv("KR_PW_ABSENT", "")
+	_ = os.Unsetenv("KR_PW_ABSENT")
+	if _, err := readKEK(kekSource{env: "KR_PW_ABSENT"}, nil); err == nil {
+		t.Fatal("readKEK with unset env: want error, got nil")
+	}
+}
+
+// TestReadKEKEnvEmpty proves readKEK rejects a --kek-env variable
+// whose value is the empty string.
+func TestReadKEKEnvEmpty(t *testing.T) {
+	// Not parallel: touches the process environment.
+	t.Setenv("KR_PW_EMPTY", "")
+	if _, err := readKEK(kekSource{env: "KR_PW_EMPTY"}, nil); err == nil {
+		t.Fatal("readKEK with empty env: want error, got nil")
+	}
+}
+
+// TestReadMessageOversized proves readMessage rejects an input larger
+// than maxMessageLen instead of silently truncating it. A truncated
+// payload would otherwise be signed as a prefix of the operator's
+// intended message.
+func TestReadMessageOversized(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	mf := filepath.Join(dir, "big")
+	// maxMessageLen+1 bytes so the limited reader hits the limit.
+	data := bytes.Repeat([]byte{'a'}, maxMessageLen+1)
+	if err := os.WriteFile(mf, data, 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	if _, err := readMessage(mf, nil); err == nil {
+		t.Fatal("readMessage oversized: want error, got nil")
+	}
+}
+
+// TestReadMessageAtExactLimit proves a payload of exactly maxMessageLen
+// bytes is accepted — the rejection is for strict excess, not boundary
+// equality.
+func TestReadMessageAtExactLimit(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	mf := filepath.Join(dir, "atlimit")
+	data := bytes.Repeat([]byte{'a'}, maxMessageLen)
+	if err := os.WriteFile(mf, data, 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	got, err := readMessage(mf, nil)
+	if err != nil {
+		t.Fatalf("readMessage at-limit: %v", err)
+	}
+	if len(got) != maxMessageLen {
+		t.Fatalf("len = %d, want %d", len(got), maxMessageLen)
+	}
+}
+
+// TestKeyring_SignOversizedMessage end-to-ends the CLI oversize guard:
+// a message file bigger than maxMessageLen must fail with ExitFail and
+// no signature leaking to stdout.
+func TestKeyring_SignOversizedMessage(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
+		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
+	}
+	mf := filepath.Join(dir, "big.bin")
+	if err := os.WriteFile(mf, bytes.Repeat([]byte{'a'}, maxMessageLen+1), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	args := []string{"keyring", "sign", "test", "--message-file", mf, "--keyring-dir", dir}
+	code, stdout, _ := runCLI(t, args, kekTest+"\n")
+	if code != ExitFail {
+		t.Fatalf("rc=%d, want ExitFail", code)
+	}
+	if contains(stdout, "signature") {
+		t.Fatalf("oversized sign leaked signature output: %q", stdout)
+	}
+}
+
+// TestWriteMetadataTextWriteError proves writeMetadata surfaces a
+// write error instead of silently reporting ExitOK with truncated
+// output.
+func TestWriteMetadataTextWriteError(t *testing.T) {
+	t.Parallel()
+	v := metadataView{Name: "x", Scheme: "ML-DSA-65"}
+	if err := writeMetadata(failWriter{}, v, false); err == nil {
+		t.Fatal("writeMetadata text with failWriter: want error, got nil")
+	}
+}
+
+// TestWriteMetadataTableWriteError proves writeMetadataTable surfaces
+// a write error for both the empty and non-empty branches.
+func TestWriteMetadataTableWriteError(t *testing.T) {
+	t.Parallel()
+	if err := writeMetadataTable(failWriter{}, nil); err == nil {
+		t.Fatal("writeMetadataTable empty: want error, got nil")
+	}
+	views := []metadataView{{Name: "a", Scheme: "ML-DSA-65"}}
+	if err := writeMetadataTable(failWriter{}, views); err == nil {
+		t.Fatal("writeMetadataTable non-empty: want error, got nil")
+	}
+}
+
+// TestWriteSignTextWriteError proves writeSignText propagates a
+// failing stdout to ExitFail: a closed pipe must not leave the
+// operator thinking they got the signature when they did not.
+func TestWriteSignTextWriteError(t *testing.T) {
+	t.Parallel()
+	var stderr bytes.Buffer
+	v := metadataView{Name: "x", Scheme: "ML-DSA-65"}
+	if code := writeSignText(failWriter{}, &stderr, "deadbeef", "hex", v); code != ExitFail {
+		t.Fatalf("code = %d, want ExitFail", code)
+	}
+}
+
+// TestEmitMetadataListTableWriteError proves emitMetadataList's
+// text branch reports ExitFail when the table renderer cannot write.
+func TestEmitMetadataListTableWriteError(t *testing.T) {
+	t.Parallel()
+	mds := []keyring.Metadata{{Name: "x", Scheme: derivation.MLDSA65}}
+	var stderr bytes.Buffer
+	if code := emitMetadataList(mds, false, failWriter{}, &stderr); code != ExitFail {
+		t.Fatalf("code = %d, want ExitFail", code)
+	}
+}
+
+// TestEmitMetadataTextWriteError proves emitMetadata's text branch
+// reports ExitFail when the renderer cannot write.
+func TestEmitMetadataTextWriteError(t *testing.T) {
+	t.Parallel()
+	md := keyring.Metadata{Name: "x", Scheme: derivation.MLDSA65}
+	var stderr bytes.Buffer
+	if code := emitMetadata(md, false, failWriter{}, &stderr); code != ExitFail {
+		t.Fatalf("code = %d, want ExitFail", code)
+	}
+}

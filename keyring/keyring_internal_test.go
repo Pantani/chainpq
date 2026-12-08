@@ -23,7 +23,12 @@ const testMnemonicValid = "abandon abandon abandon abandon abandon abandon aband
 func TestLoadBadPayloadJSON(t *testing.T) {
 	t.Parallel()
 	kek := []byte("pw")
-	blob, err := seal([]byte("not json"), kek)
+	md := Metadata{Name: "x", Scheme: derivation.MLDSA65}
+	aad, err := canonicalMetadata(md)
+	if err != nil {
+		t.Fatalf("canonicalMetadata: %v", err)
+	}
+	blob, err := seal([]byte("not json"), kek, aad)
 	if err != nil {
 		t.Fatalf("seal: %v", err)
 	}
@@ -41,8 +46,13 @@ func TestLoadBadPayloadJSON(t *testing.T) {
 func TestLoadBadMnemonicInPayload(t *testing.T) {
 	t.Parallel()
 	kek := []byte("pw")
+	md := Metadata{Name: "y", Scheme: derivation.MLDSA65}
+	aad, err := canonicalMetadata(md)
+	if err != nil {
+		t.Fatalf("canonicalMetadata: %v", err)
+	}
 	pt, _ := json.Marshal(sealedPayload{Mnemonic: "nope", Passphrase: ""})
-	blob, err := seal(pt, kek)
+	blob, err := seal(pt, kek, aad)
 	if err != nil {
 		t.Fatalf("seal: %v", err)
 	}

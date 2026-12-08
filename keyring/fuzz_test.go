@@ -19,6 +19,9 @@ func FuzzLoadEntry(f *testing.F) {
 	f.Add([]byte(`{"version":999}`))
 	f.Add([]byte("not json"))
 	f.Add([]byte(`{"version":1,"metadata":{"scheme":"ML-DSA-65"},"sealed":{"kdf":{"algorithm":"pbkdf2-sha512","iters":1,"salt":""},"aead":{"algorithm":"aes-256-gcm","nonce":"","ciphertext":""}}}`))
+	// iters-above-ceiling: exercises the new PBKDF2 upper bound so a
+	// tampered file cannot force an unbounded derivation.
+	f.Add([]byte(`{"version":1,"metadata":{"scheme":"ML-DSA-65"},"sealed":{"kdf":{"algorithm":"pbkdf2-sha512","iters":2147483647,"salt":""},"aead":{"algorithm":"aes-256-gcm","nonce":"","ciphertext":""}}}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		dir := t.TempDir()
 		k, err := keyring.Open(dir)

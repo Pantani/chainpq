@@ -113,8 +113,21 @@ func signAndEmit(a *keyringSignArgs, w *wallet.Wallet, md keyring.Metadata, msg 
 	if a.asJSON {
 		return writeKeyringSignJSON(stdout, stderr, encoded, a.format, viewOfMetadata(md))
 	}
-	_ = writeMetadata(stdout, viewOfMetadata(md), false)
-	_, _ = fmt.Fprintf(stdout, "signature (%s): %s\n", a.format, encoded)
+	return writeSignText(stdout, stderr, encoded, a.format, viewOfMetadata(md))
+}
+
+// writeSignText emits the text-mode signing output and surfaces write
+// errors as ExitFail: a closed stdout would otherwise let the command
+// report success while the signature never reached the operator.
+func writeSignText(stdout, stderr io.Writer, encoded, format string, v metadataView) int {
+	if err := writeMetadata(stdout, v, false); err != nil {
+		_, _ = fmt.Fprintf(stderr, "chainpq keyring sign: write: %v\n", err)
+		return ExitFail
+	}
+	if _, err := fmt.Fprintf(stdout, "signature (%s): %s\n", format, encoded); err != nil {
+		_, _ = fmt.Fprintf(stderr, "chainpq keyring sign: write: %v\n", err)
+		return ExitFail
+	}
 	return ExitOK
 }
 

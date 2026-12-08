@@ -26,12 +26,27 @@ subcommand; the directory is created on demand.
 - The KEK is the whole story. Anyone who knows it and can read the
   keyring directory recovers every wallet inside. Filesystem ACLs are
   the only barrier between other local users and the ciphertext.
-- The KEK **never reaches disk**. It is read from stdin or from a named
-  environment variable, consumed in-place, and wiped best-effort after
-  use. It is **never** accepted as a command-line argument.
+- The KEK **never reaches disk** via the keyring. The CLI reads it
+  from stdin or from a named environment variable and wipes its own
+  working buffer after use. Full wiping is best-effort: a
+  `--kek-env` value stays live in the process environment until the
+  process exits, and a stdin read goes through intermediate buffers
+  the CLI cannot reach back into. The library (`keyring.Store`,
+  `keyring.Load`) wipes the derived key and the sealed plaintext but
+  leaves the caller-supplied `kek` slice untouched — callers own that
+  buffer and must wipe it themselves (`internal/wipe.Bytes` is one
+  option).
+- The KEK is **never** accepted as a command-line argument: the CLI
+  rejects a missing or empty `--kek-env` variable so a shell with the
+  variable unset cannot silently fall back to an empty-password KEK.
 - The stored plaintext (mnemonic + BIP-39 passphrase) never touches
   disk in the clear. It lives transiently in memory during Store/Load
   and is wiped best-effort when done.
+- The visible metadata (name, scheme, coin type, account, index,
+  fingerprint, created_at) is bound as AEAD additional data at seal
+  time, so tampering with any of those fields on disk fails the tag
+  check at Load rather than decrypting the sealed mnemonic under a
+  swapped derivation path.
 - `chainpq` is **not** a hardware wallet: a keylogger, a swap file, or
   a core dump on a host compromised at this very moment can read the
   secrets the keyring touches. Treat the keyring as "a convenience
@@ -43,21 +58,34 @@ Each entry carries its own random salt and AES-GCM nonce drawn from
 `crypto/rand`:
 
 ```
+aad   := json.Marshal(entry.metadata)   // canonical, deterministic
 dek   := PBKDF2-HMAC-SHA512(password = KEK, salt = 32B, iters = 600_000, dkLen = 32)
-ct    := AES-256-GCM(key = dek, nonce = 12B).Seal({"mnemonic": ..., "passphrase": ...})
+ct    := AES-256-GCM(key = dek, nonce = 12B).Seal({"mnemonic": ..., "passphrase": ...}, aad)
 entry := {version: 1, metadata: {...}, sealed: {kdf: ..., aead: {nonce, ciphertext}}}
 ```
 
 - `600_000` PBKDF2 iterations exceed the OWASP 2023 SHA-512
   recommendation (`210_000`) and keep the per-unlock cost around one
-  second on current hardware.
+  second on current hardware. The loader rejects an iteration count
+  outside `[100_000, 10_000_000]` so a tampered file cannot force an
+  unbounded derivation before the AEAD can reject the wrong KEK.
+- The visible metadata is bound into the AEAD tag as additional data.
+  Any change to the stored metadata (name, scheme, coin type,
+  account, index, fingerprint, created_at) makes `Load` fail with
+  `ErrBadPassphrase` rather than decrypt under swapped derivation
+  parameters.
+- Writes are atomic and fsynced: the tempfile is written, synced,
+  renamed into place, and the containing directory is synced before
+  the call returns. A power loss after `Store` returns leaves the
+  entry intact; a crash during the write leaves no half-written file
+  behind.
 - No primitive is hand-rolled. Every byte comes from `crypto/rand`,
   `crypto/aes`, `crypto/cipher`, `crypto/pbkdf2`, `crypto/sha512`, and
   `encoding/json`.
-- A wrong KEK and a tampered ciphertext are indistinguishable at the
-  API boundary (both return `ErrBadPassphrase`): AES-GCM's tag check
-  cannot tell the two apart, and surfacing either would leak a signal
-  to an attacker.
+- A wrong KEK, a tampered ciphertext, and tampered metadata are
+  indistinguishable at the API boundary (all return `ErrBadPassphrase`):
+  AES-GCM's tag check cannot tell them apart, and surfacing any of
+  them would leak a signal to an attacker.
 
 ## Entry name rules
 
@@ -67,8 +95,15 @@ narrow.
 
 ## CLI reference
 
-All subcommands live under `chainpq keyring`. Flags may be passed
-before or after the entry `NAME`; secrets are never accepted as flags.
+All subcommands live under `chainpq keyring`. Two argument orders are
+supported, pick one per invocation:
+
+- flags first, name last: `chainpq keyring add --keyring-dir DIR primary`
+- name first, flags last:  `chainpq keyring add primary --keyring-dir DIR`
+
+Interleaving flags around the name (`sign --format hex primary --kek-env KEY`)
+is not supported and fails with an unexpected-arguments error. Secrets
+are never accepted as flags.
 
 ### `chainpq keyring add NAME`
 
@@ -81,7 +116,9 @@ printf '%s\n%s\n' "$KEK" "$MNEMONIC" | chainpq keyring add primary
 - `--mnemonic-file FILE` — read the mnemonic from `FILE` instead of
   stdin. Default or `-` means stdin.
 - `--kek-env VAR` — read the keyring passphrase from the named
-  environment variable instead of stdin.
+  environment variable instead of stdin. The variable must be set and
+  non-empty: an unset or empty value is rejected rather than silently
+  falling back to an empty-password KEK.
 - `--passphrase-env VAR` — BIP-39 passphrase source (optional). Its
   value is stored inside the AEAD alongside the mnemonic, so later
   `sign` calls do not need it again.
@@ -127,10 +164,13 @@ cannot wipe an entry by accident.
 ```go
 import "github.com/Pantani/chainpq/keyring"
 
-k, err := keyring.Open(keyring.MustDefaultDir())
+dir, err := keyring.DefaultDir()
+if err != nil { ... }
+k, err := keyring.Open(dir)
 if err != nil { ... }
 
 md, err := k.Store("primary", params, mnemonic, "" /* bip39 passphrase */, []byte(kek))
+if err != nil { ... }
 // md.Fingerprint is public; the mnemonic is now sealed on disk.
 
 wallet, _, err := k.Load("primary", []byte(kek))

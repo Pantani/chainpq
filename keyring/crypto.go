@@ -35,6 +35,16 @@ const (
 	// cost around one second on a modern laptop.
 	pbkdf2Iters = 600_000
 
+	// pbkdf2ItersMin / pbkdf2ItersMax bound the iteration count the loader
+	// accepts from disk. The floor keeps a tampered file from trivially
+	// bypassing the KDF; the ceiling keeps one from making open spend
+	// hours deriving a key against a wrong KEK before the AEAD can reject
+	// it. 100,000 (<2x below OWASP's SHA-512 floor) and 10,000,000 (~17x
+	// the shipped default) give the format headroom for a future bump
+	// without inviting DoS-by-file-edit.
+	pbkdf2ItersMin = 100_000
+	pbkdf2ItersMax = 10_000_000
+
 	// kdfAlgPBKDF2SHA512 is the name recorded on disk for the KDF. The
 	// loader compares against this string literally; changing it must be
 	// paired with a Version bump.
@@ -72,16 +82,18 @@ type sealedBlob struct {
 	AEAD aeadParams `json:"aead"`
 }
 
-// seal encrypts plaintext under kek. It generates a fresh salt and nonce
-// from crypto/rand, derives a DEK via PBKDF2-HMAC-SHA512, and encrypts the
-// plaintext with AES-256-GCM. The returned blob is safe to store verbatim:
-// salt and nonce are not secret, and AES-GCM authenticates the ciphertext
-// under its own (key, nonce) pair. The DEK is wiped before return.
+// seal encrypts plaintext under kek with aad bound into the AEAD tag. It
+// generates a fresh salt and nonce from crypto/rand, derives a DEK via
+// PBKDF2-HMAC-SHA512, and encrypts the plaintext with AES-256-GCM. The
+// returned blob is safe to store verbatim: salt and nonce are not secret,
+// and AES-GCM authenticates the ciphertext under its own (key, nonce) pair
+// plus the aad. Any later open must supply the exact same aad or the tag
+// check fails. The DEK is wiped before return.
 //
 // crypto/rand.Read and pbkdf2.Key both have defensive error returns that
 // cannot fire for valid inputs on a healthy host; they exist only so a
 // kernel-level failure propagates instead of panicking.
-func seal(plaintext, kek []byte) (sealedBlob, error) {
+func seal(plaintext, kek, aad []byte) (sealedBlob, error) {
 	salt := make([]byte, saltLen)
 	nonce := make([]byte, nonceLen)
 	if _, err := rand.Read(salt); err != nil {
@@ -95,7 +107,7 @@ func seal(plaintext, kek []byte) (sealedBlob, error) {
 		return sealedBlob{}, fmt.Errorf("keyring: derive key: %w", err)
 	}
 	defer wipe.Bytes(dek)
-	ct, err := encryptGCM(dek, nonce, plaintext)
+	ct, err := encryptGCM(dek, nonce, plaintext, aad)
 	if err != nil {
 		return sealedBlob{}, err
 	}
@@ -106,10 +118,13 @@ func seal(plaintext, kek []byte) (sealedBlob, error) {
 }
 
 // open reverses seal: it validates the stored KDF/AEAD parameters,
-// re-derives the DEK from kek + stored salt, and decrypts the ciphertext.
-// A failing tag check returns ErrBadPassphrase; a malformed blob returns
-// ErrCorrupt. Neither error carries plaintext or key material.
-func open(blob sealedBlob, kek []byte) ([]byte, error) {
+// re-derives the DEK from kek + stored salt, and decrypts the ciphertext
+// with the same aad seal was invoked under. A failing tag check (wrong
+// KEK, tampered ciphertext, or mismatched aad) returns ErrBadPassphrase;
+// a structurally malformed blob returns ErrCorrupt. Neither error carries
+// plaintext or key material. open bounds blob.KDF.Iters before invoking
+// pbkdf2 so a tampered file cannot force an unbounded derivation.
+func open(blob sealedBlob, kek, aad []byte) ([]byte, error) {
 	if err := validateBlob(blob); err != nil {
 		return nil, err
 	}
@@ -118,7 +133,7 @@ func open(blob sealedBlob, kek []byte) ([]byte, error) {
 		return nil, fmt.Errorf("keyring: derive key: %w", err)
 	}
 	defer wipe.Bytes(dek)
-	pt, err := decryptGCM(dek, blob.AEAD.Nonce, blob.AEAD.Ciphertext)
+	pt, err := decryptGCM(dek, blob.AEAD.Nonce, blob.AEAD.Ciphertext, aad)
 	if err != nil {
 		return nil, ErrBadPassphrase
 	}
@@ -127,8 +142,9 @@ func open(blob sealedBlob, kek []byte) ([]byte, error) {
 
 // validateBlob enforces every structural invariant of a sealedBlob the
 // loader cares about (algorithm names, salt and nonce lengths, iteration
-// floor). It is factored out of open to keep open's cyclomatic complexity
-// within budget.
+// bounds). It is factored out of open to keep open's cyclomatic complexity
+// within budget and so a tampered iters field is caught before pbkdf2 can
+// spend arbitrary CPU on it.
 func validateBlob(blob sealedBlob) error {
 	switch {
 	case blob.KDF.Algorithm != kdfAlgPBKDF2SHA512:
@@ -139,33 +155,41 @@ func validateBlob(blob sealedBlob) error {
 		return fmt.Errorf("%w: salt length %d, want %d", ErrCorrupt, len(blob.KDF.Salt), saltLen)
 	case len(blob.AEAD.Nonce) != nonceLen:
 		return fmt.Errorf("%w: nonce length %d, want %d", ErrCorrupt, len(blob.AEAD.Nonce), nonceLen)
-	case blob.KDF.Iters < 1:
-		return fmt.Errorf("%w: iters %d < 1", ErrCorrupt, blob.KDF.Iters)
+	case !itersInRange(blob.KDF.Iters):
+		return fmt.Errorf("%w: iters %d not in [%d,%d]", ErrCorrupt, blob.KDF.Iters, pbkdf2ItersMin, pbkdf2ItersMax)
 	}
 	return nil
 }
 
-// encryptGCM returns ciphertext||tag from AES-256-GCM(dek, nonce) over pt.
+// itersInRange reports whether n is a PBKDF2 iteration count the loader
+// accepts. Split out of validateBlob so that function's cyclomatic
+// complexity stays at the project's ≤6 budget.
+func itersInRange(n int) bool {
+	return n >= pbkdf2ItersMin && n <= pbkdf2ItersMax
+}
+
+// encryptGCM returns ciphertext||tag from AES-256-GCM(dek, nonce) over pt,
+// binding aad into the tag so a later gcm.Open must present the same aad.
 // dek must be exactly 32 bytes (AES-256) and nonce exactly nonceLen; the
 // crypto/aes and crypto/cipher calls below enforce this.
-func encryptGCM(dek, nonce, pt []byte) ([]byte, error) {
+func encryptGCM(dek, nonce, pt, aad []byte) ([]byte, error) {
 	gcm, err := newGCM(dek)
 	if err != nil {
 		return nil, err
 	}
-	return gcm.Seal(nil, nonce, pt, nil), nil
+	return gcm.Seal(nil, nonce, pt, aad), nil
 }
 
 // decryptGCM returns the plaintext opened by AES-256-GCM(dek, nonce) over
-// ct. A failing tag check returns an error; the caller translates it into
-// ErrBadPassphrase so no caller ever learns whether it was wrong KEK or
-// tampered ciphertext.
-func decryptGCM(dek, nonce, ct []byte) ([]byte, error) {
+// ct with aad bound to the tag. A failing tag check returns an error; the
+// caller translates it into ErrBadPassphrase so no caller ever learns
+// whether it was wrong KEK, tampered ciphertext, or mismatched aad.
+func decryptGCM(dek, nonce, ct, aad []byte) ([]byte, error) {
 	gcm, err := newGCM(dek)
 	if err != nil {
 		return nil, err
 	}
-	return gcm.Open(nil, nonce, ct, nil)
+	return gcm.Open(nil, nonce, ct, aad)
 }
 
 // newGCM builds an AES-256-GCM AEAD for dek. Factored out so encryptGCM
