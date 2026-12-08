@@ -136,3 +136,14 @@ These are separate specifications. Never merge them or claim interoperability.
 
 Two wallets with the same signature algorithm but different derivation produce
 **different** keys. chainpq implements **PQHD** only.
+
+## NEAR (NEP-649) derivation — a separate parity path
+
+chainpq also ships a **second, independent** ML-DSA-65 derivation that
+reproduces the key a NEAR wallet derives from a BIP-39 mnemonic (SLIP-0010
+HMAC-SHA512, key string `"ML-DSA-65 seed"`, path `m/44'/397'/account'`). It is a
+distinct capability (`experimental/nearnep649`), parallel to PQHD and never
+altering it; the **same mnemonic yields different keys** on the two paths. It is
+derivation parity only, not on-chain activation, under the same hard gate. See
+**[NEAR-PARITY.md](NEAR-PARITY.md)** for the pinned sources, procedure, NEAR key
+representation, and the independently reproduced vectors.

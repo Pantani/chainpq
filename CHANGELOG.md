@@ -9,6 +9,31 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **NEAR mnemonic-level key-derivation parity (`experimental/nearnep649`).** A
+  new, version-named derivation capability that reproduces the ML-DSA-65 account
+  key a NEAR wallet derives from a BIP-39 mnemonic, per the draft **NEP-649**
+  (SLIP-0010 HMAC-SHA512, HMAC key string `"ML-DSA-65 seed"`, hardened-only path
+  `m/44'/397'/account'`; the 32-byte `I_L` is the FIPS 204 ML-DSA KeyGen seed).
+  It also renders NEAR's **NEP-645** key representation: `ml-dsa-65:` + base58
+  for the full 1952-byte key, and `ml-dsa-65-hash:` + base58(SHA3-256(
+  `"near:ml-dsa-65-pubkey-hash:v1"` ‖ pubkey)) for the on-chain handle. The
+  package is **standard-library only** (crypto/hmac, crypto/sha512, crypto/sha3,
+  a local non-cryptographic base58 encoder) and reuses chainpq's `mnemonic` and
+  `signature` packages; no new third-party dependency, and the root `go.mod` is
+  unchanged. It sits **beside** PQHD (`experimental/pqhdv010`) and never alters
+  it — the two are distinct schemes, so the **same mnemonic yields different
+  keys** on the two paths (`TestDiffersFromPQHD`). Golden vectors under
+  `experimental/nearnep649/testdata/nep-649/`: the official NEP-649 /
+  SLIP-0010 ML-DSA-65 vectors (from `near/near-slip10`, mirroring the NEP-649
+  vectors, keyGen-ACVP-checked) are reproduced exactly (`xi`, chain code, and
+  the 1952-byte public key for all 12 rows), plus an end-to-end
+  mnemonic → account vector for the standard `"abandon … about"` mnemonic with
+  independent cross-checks recorded in `PROVENANCE.json`. Fuzzing with a
+  persisted corpus (`FuzzDeriveSeed`, `FuzzParsePath`). New sentinel
+  `chainpq.ErrInvalidPublicKey`. This is **derivation parity only — not on-chain
+  activation and no real-funds readiness** — under the hard gate; keys are not
+  stable until NEP-649 is finalized. Documented in `docs/NEAR-PARITY.md`
+  (cross-linked from `docs/DERIVATION.md` and `docs/COMPATIBILITY.md`).
 - **NIST ACVP ML-DSA sigVer known-answer vectors (`signature`).** Pinned a
   subset of the official NIST `ACVP-Server` ML-DSA-sigVer-FIPS204 vectors
   (external/pure/externalMu=false groups; secret keys stripped) at

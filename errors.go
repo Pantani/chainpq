@@ -34,6 +34,12 @@ var (
 	// carries secret material or details that could aid forgery.
 	ErrVerification = errors.New("chainpq: signature verification failed")
 
+	// ErrInvalidPublicKey indicates a public key whose length does not match
+	// the scheme it is presented for; for example, a NEAR ML-DSA-65 account
+	// representation requires the FIPS 204 1952-byte public key. The public key
+	// is not secret, so callers may add it to the wrapping context if useful.
+	ErrInvalidPublicKey = errors.New("chainpq: invalid public key")
+
 	// ErrWalletDestroyed indicates an operation on a wallet whose secret
 	// material has been wiped by Destroy. Callers can branch on it with
 	// errors.Is to distinguish a destroyed wallet from other failures.

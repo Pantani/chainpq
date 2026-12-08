@@ -1,0 +1,41 @@
+{
+  "scheme": "SLIP-0010 HMAC-SHA512 ML-DSA-65 derivation (NEP-649 draft) + NEP-645 key representation",
+  "status": "DRAFT / EXPERIMENTAL - not finalized, not audited, not for real funds",
+  "confirmed": {
+    "kdf": "SLIP-0010, HMAC-SHA512",
+    "hmac_key_string": "ML-DSA-65 seed",
+    "hardened_only": true,
+    "near_default_path": "m/44'/397'/account'",
+    "xi": "I_L (left 32 bytes) used directly as the FIPS 204 ML-DSA KeyGen seed",
+    "public_key_bytes": 1952,
+    "near_public_key_prefix": "ml-dsa-65:",
+    "near_key_hash_prefix": "ml-dsa-65-hash:",
+    "near_key_hash": "base58(SHA3-256('near:ml-dsa-65-pubkey-hash:v1' || public_key))"
+  },
+  "primary_sources": [
+    "NEAR NEPs pull request #649 (wallet-standard: ML-DSA-65 key derivation from BIP-39 mnemonics; open PR, draft)",
+    "NEAR NEP-645 (on-chain ML-DSA-65 access-key representation; NEAR docs: supported signature schemes / access keys)",
+    "SLIP-0010 ML-DSA extension (open SLIP pull request adding ML-DSA to the SLIP-0010 standard; vectors checked against NIST ACVP ML-DSA keyGen FIPS 204 known-answer tests)",
+    "near/near-slip10 pull request #22 (branch feat/ml-dsa-derivation) tests/data/slip10_ml_dsa_65_vectors.json, whose header states it mirrors the NEP-649 json test vectors",
+    "NIST FIPS 204 (ML-DSA)"
+  ],
+  "files": {
+    "official_mldsa65_vectors.json": {
+      "origin": "near/near-slip10 PR #22 tests/data/slip10_ml_dsa_65_vectors.json (mirrors NEP-649 vectors), reshaped: kept seed/path/node_secret/chain_code/public_key (the raw 1952-byte FIPS 204 key, no prefix), dropped the expanded private_key (not exposed by chainpq's signature API). INDEPENDENT golden vectors.",
+      "independence": "Produced by NEAR's own Rust SLIP-0010 tool and cross-identical to the SLIP-0010 ML-DSA extension inline vectors; those are ACVP-checked. chainpq does not share code with either source.",
+      "assertions": "For each row: chainpq SLIP-0010 derivation reproduces node_secret (xi) and chain_code; signature.NewMLDSA65FromSeed(xi).PublicKey() reproduces public_key exactly (1952 bytes, no stripping)."
+    },
+    "account_mldsa65.json": {
+      "origin": "chainpq end-to-end regression vector for the full BIP-39 mnemonic -> NEAR account flow.",
+      "mnemonic": "standard BIP-39 'abandon abandon ... about' (the same mnemonic and NEAR default path m/44'/397'/0' used by near/near-slip10's own mnemonic test).",
+      "independent_cross_checks": [
+        "bip39_seed equals the well-known BIP-39 'abandon...about'/'' seed constant (anchored to the repo's existing BIP-39 Trezor vectors).",
+        "node_secret (xi) and chain_code were reproduced by an independent pure-Python SLIP-0010 implementation over that seed.",
+        "near_public_key and near_account_key_hash were reproduced by an independent pure-Python base58 + SHA3-256 implementation over the derived public key.",
+        "public_key correctness is inherited transitively: xi is independently fixed above, and the xi -> public_key map (ML-DSA KeyGen) is proven byte-exact by official_mldsa65_vectors.json."
+      ],
+      "note": "No published NEAR-wallet mnemonic->ML-DSA-65 vector exists yet (NEP-649 ships only raw-seed vectors); this vector proves the mnemonic->account composition from independently verifiable parts."
+    }
+  },
+  "captured": "2026-12-08"
+}
