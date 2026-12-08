@@ -2,6 +2,7 @@ package aptos_test
 
 import (
 	"bytes"
+	"crypto/sha3"
 	"errors"
 	"testing"
 
@@ -75,6 +76,29 @@ func TestAssembleMultisigDuplicateAndBadLength(t *testing.T) {
 			t.Fatalf("AssembleMultisig(bad len) = %v, want ErrInvalidSignature", err)
 		}
 	})
+}
+
+// TestMultisigAddressDomainSeparation pins the invariant that MultisigAddress
+// actually incorporates the chainpq-specific domain prefix. If the prefix were
+// ever dropped, the address would equal SHA3-256 of the raw descriptor; this
+// test fails in that case. The prefix exists so the prototype address can
+// never collide with a hash someone else happens to take over the same bytes.
+func TestMultisigAddressDomainSeparation(t *testing.T) {
+	xis := loadXis(t)
+	mpk, err := aptos.NewMultisig(2, memberPubKeys(t, xis, 3))
+	if err != nil {
+		t.Fatalf("NewMultisig: %v", err)
+	}
+	addr, err := aptos.MultisigAddress(mpk)
+	if err != nil {
+		t.Fatalf("MultisigAddress: %v", err)
+	}
+	// Bare SHA3-256 of the descriptor — what the address would degenerate into
+	// if the domain prefix were ever dropped.
+	bare := sha3.Sum256(mpk.Bytes())
+	if bytes.Equal(addr[:], bare[:]) {
+		t.Fatal("MultisigAddress equals bare SHA3-256(descriptor); domain prefix missing")
+	}
 }
 
 // TestMultisigDescriptorReencodeIdempotent pins the idempotency invariant: the
