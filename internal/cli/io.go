@@ -90,30 +90,33 @@ func openMnemonicSource(path string, stdin io.Reader) (io.Reader, io.Closer, err
 // truncated message would otherwise be signed or verified against a prefix
 // of what the operator intended.
 func readMessage(path string, stdin io.Reader) ([]byte, error) {
-	data, err := readLimitedMessage(path, stdin)
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > maxMessageLen {
-		return nil, fmt.Errorf("message exceeds %d bytes", maxMessageLen)
-	}
-	return data, nil
-}
-
-// readLimitedMessage reads up to maxMessageLen+1 bytes from path or stdin.
-// Returning one byte past the limit is what lets readMessage distinguish
-// an input of exactly maxMessageLen (valid) from one that overflows it
-// (rejected).
-func readLimitedMessage(path string, stdin io.Reader) ([]byte, error) {
 	if path == "" || path == "-" {
-		return io.ReadAll(io.LimitReader(stdin, maxMessageLen+1))
+		return readLimitedMessageFromReader(stdin)
 	}
 	f, err := os.Open(path) //nolint:gosec // path is operator-supplied by design.
 	if err != nil {
 		return nil, fmt.Errorf("open message file: %w", err)
 	}
 	defer f.Close() //nolint:errcheck // read-only file, best-effort.
-	return io.ReadAll(io.LimitReader(f, maxMessageLen+1))
+	return readLimitedMessageFromReader(f)
+}
+
+// readLimitedMessageFromReader reads up to maxMessageLen bytes from src,
+// rejecting any input that would exceed the cap rather than silently
+// truncating it. Reading one byte past the limit is what lets this function
+// distinguish an input of exactly maxMessageLen (valid) from one that
+// overflows it (rejected). It is shared by every CLI site that reads a
+// message from either a file or an already-open stdin reader, so the cap
+// cannot drift between callers.
+func readLimitedMessageFromReader(src io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(src, maxMessageLen+1))
+	if err != nil {
+		return nil, fmt.Errorf("read message: %w", err)
+	}
+	if len(data) > maxMessageLen {
+		return nil, fmt.Errorf("message exceeds %d bytes", maxMessageLen)
+	}
+	return data, nil
 }
 
 // maxMessageLen is the maximum message size the CLI accepts for signing or
