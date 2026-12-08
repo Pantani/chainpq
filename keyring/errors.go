@@ -33,4 +33,15 @@ var (
 	// <name>.json file, so the name must be safe on every supported
 	// filesystem and must not enable path traversal.
 	ErrNameInvalid = errors.New("keyring: invalid entry name")
+
+	// ErrPublishedNotDurable reports a narrow, post-rename failure in
+	// Store: the entry file is already visible under its final name
+	// (Load will find it) but the directory fsync that would make the
+	// rename durable did not succeed. A later Store of a different
+	// entry, or a filesystem-level fsync, may be enough to fix it; a
+	// power loss before either happens could still lose the entry.
+	// Callers who care about the distinction match this with
+	// errors.Is; the plain Store error already names the directory
+	// so operators can retry at their discretion.
+	ErrPublishedNotDurable = errors.New("keyring: entry published but durability not confirmed")
 )

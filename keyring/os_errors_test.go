@@ -8,16 +8,31 @@ import (
 	"github.com/Pantani/chainpq/keyring"
 )
 
-// skipIfRoot opts out of permission-trick tests when the test binary
-// runs as root (euid 0). On a privileged account, the file-mode bits
-// these tests flip (0o000 / 0o500) do not actually deny access, so the
-// expected error never materialises and the test would misreport a
-// successful call as a failure. CI runs unprivileged; local runs as
-// root (containers, CAP_DAC_OVERRIDE) would otherwise fail here.
-func skipIfRoot(t *testing.T) {
+// skipIfPermsIneffective opts out of a permission-trick test when the
+// current process can access `dir` despite mode `mask`. Euid 0 is the
+// usual culprit, but a non-root process with CAP_DAC_OVERRIDE (Linux
+// containers with elevated caps, some unit-test runners) also bypasses
+// the bits. Rather than guessing from the uid, the helper flips `dir`
+// to `mask`, attempts a probe operation that mode `mask` ordinarily
+// denies, restores the original mode, and skips the test if the probe
+// succeeded. CI runs unprivileged, so these tests still execute there.
+func skipIfPermsIneffective(t *testing.T, dir string, mask os.FileMode, probe func(dir string) error) {
 	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("running as root/privileged: permission bits do not deny access")
+	orig, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("Stat %s: %v", dir, err)
+	}
+	if err := os.Chmod(dir, mask); err != nil {
+		t.Fatalf("Chmod probe: %v", err)
+	}
+	probeErr := probe(dir)
+	// Restore before assertion so t.Skip does not leave an unreadable
+	// directory behind for t.TempDir's cleanup to trip over.
+	if err := os.Chmod(dir, orig.Mode().Perm()); err != nil {
+		t.Fatalf("Chmod restore: %v", err)
+	}
+	if probeErr == nil {
+		t.Skipf("permission bits ineffective here: %s at mode %#o still allowed the probe operation", dir, mask)
 	}
 }
 
@@ -39,15 +54,28 @@ func TestOpenMkdirFails(t *testing.T) {
 // TestStoreCreateTempFails proves writeTempFile reports an error when
 // os.CreateTemp cannot write into the keyring directory. Stripping the
 // write bit on the directory makes CreateTemp return EACCES. A root
-// run would bypass that denial, so the test skips there.
+// or CAP_DAC_OVERRIDE run would bypass that denial; the probe skip
+// catches both.
 func TestStoreCreateTempFails(t *testing.T) {
 	// Not parallel: the test flips directory permissions.
-	skipIfRoot(t)
 	k := newKeyring(t)
 	kek := []byte("pw")
 	if _, err := k.Store("one", defaultParams(), testMnemonic, "", kek); err != nil {
 		t.Fatalf("seed Store: %v", err)
 	}
+	// Runtime probe: if a 0500 directory still accepts a tempfile
+	// create, the permission bits are ineffective here (root or
+	// CAP_DAC_OVERRIDE) and the assertion below would misreport a
+	// successful call as a failure.
+	skipIfPermsIneffective(t, k.Dir, 0o500, func(dir string) error {
+		f, err := os.CreateTemp(dir, ".probe.*")
+		if err != nil {
+			return err
+		}
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+		return nil
+	})
 	if err := os.Chmod(k.Dir, 0o500); err != nil {
 		t.Fatalf("Chmod: %v", err)
 	}
@@ -90,12 +118,16 @@ func TestDeleteNonEmptyDir(t *testing.T) {
 }
 
 // TestListUnreadableDir proves List wraps the readdir error when the
-// keyring directory has been rendered unreadable. Running as root
-// would bypass the permission bit, so the test skips there.
+// keyring directory has been rendered unreadable. A privileged
+// runner would bypass the permission bit; the probe skip catches
+// root and CAP_DAC_OVERRIDE alike.
 func TestListUnreadableDir(t *testing.T) {
 	// Not parallel: mutates directory permissions.
-	skipIfRoot(t)
 	k := newKeyring(t)
+	skipIfPermsIneffective(t, k.Dir, 0o000, func(dir string) error {
+		_, err := os.ReadDir(dir)
+		return err
+	})
 	if err := os.Chmod(k.Dir, 0o000); err != nil {
 		t.Fatalf("Chmod: %v", err)
 	}

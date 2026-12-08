@@ -27,8 +27,10 @@ func TestWriteEntryRenameFails(t *testing.T) {
 
 // TestWriteEntrySyncDirFails exercises the fsync-dir branch of
 // writeEntry by rebinding osSyncDir to always return an error. A
-// successful rename followed by a failing dir sync must still surface
-// the failure instead of claiming durable storage.
+// successful rename followed by a failing dir sync must surface the
+// failure with ErrPublishedNotDurable and leave the entry visible on
+// disk — the file already exists under its final name by the time
+// the dir fsync runs.
 func TestWriteEntrySyncDirFails(t *testing.T) {
 	orig := osSyncDir
 	t.Cleanup(func() { osSyncDir = orig })
@@ -38,6 +40,15 @@ func TestWriteEntrySyncDirFails(t *testing.T) {
 		testMnemonicValid, "", []byte("pw"))
 	if err == nil {
 		t.Fatal("Store with syncDir seam failing: want error, got nil")
+	}
+	if !errors.Is(err, ErrPublishedNotDurable) {
+		t.Fatalf("Store err = %v, want ErrPublishedNotDurable in chain", err)
+	}
+	// The entry file itself must already exist under its final name:
+	// the dir-sync failure is a durability problem, not a publication
+	// one. A subsequent Get should find the metadata.
+	if _, err := k.Get("sd"); err != nil {
+		t.Fatalf("Get after published-but-not-durable Store: %v", err)
 	}
 }
 

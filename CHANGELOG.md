@@ -9,6 +9,39 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Security
 
+- **`keyring` hardening follow-up (PR #43 CodeRabbit, round 2).**
+  Addresses four follow-up findings on top of the main round-1 bundle
+  below.
+  - **TOCTOU race in `keyring.Open`.** Between `os.Stat` reporting a
+    missing directory and `os.MkdirAll` creating it, another process
+    could have pre-created the directory with permissive mode
+    (`MkdirAll` accepts an existing directory without re-chmoding
+    it). Open now always finishes by stat-ing `dir` and tightening
+    group/other bits — regardless of whether the directory was
+    pre-existing or just created — so the 0700 invariant holds even
+    through that window.
+  - **Published-but-not-durable signal.** When `Store`'s post-rename
+    `fsync` of the directory fails, the entry file is already visible
+    under its final name (Load will find it) but may not survive a
+    power loss. The error now wraps a new sentinel,
+    `keyring.ErrPublishedNotDurable`, so callers that care can tell
+    the state apart from a true publication failure with `errors.Is`.
+    `TestWriteEntrySyncDirFails` now asserts both the sentinel and
+    that `Get` finds the entry.
+  - **Permission-trick tests cover CAP_DAC_OVERRIDE.** The old
+    `skipIfRoot` only matched euid 0. Replaced with
+    `skipIfPermsIneffective`, which chmods a probe directory, runs
+    the forbidden operation itself, restores the mode, and skips if
+    the probe succeeded — so a non-root process with
+    `CAP_DAC_OVERRIDE` (common in some CI container configs) is
+    caught just like root.
+  - **Signature-line write error now has its own test.** The round-1
+    `TestWriteSignTextWriteError` tripped on the very first
+    `writeMetadata` row, so the second `Fprintf` (the signature line)
+    was still untested. Added `failAfterNWriter` plus
+    `TestWriteSignTextSignatureLineError` to exercise exactly that
+    branch.
+
 - **`keyring` hardening (PR #43 CodeRabbit).** Addresses seven major
   and ten minor findings from the first review pass of the on-disk
   keyring. These are breaking on-disk changes bundled into the same

@@ -48,34 +48,55 @@ type File struct {
 }
 
 // Open prepares a File rooted at dir, creating the directory at mode
-// 0700 if it does not already exist. An existing dir must be a
-// directory; if its mode leaks any group/other bits (anything beyond
-// 0700), Open tightens it in place so the on-disk invariant the docs
-// promise — a 0700 directory containing 0600 entry files — holds
-// before any Store or Load touches it. A tighten failure is reported
-// rather than silently ignored.
+// 0700 if it does not already exist. Open always finishes by Stat-ing
+// dir and tightening it if its mode leaks any group/other bits so the
+// on-disk invariant the docs promise — a 0700 directory containing
+// 0600 entry files — holds whether the directory was pre-existing, is
+// freshly created, or materialised through a TOCTOU race between
+// Open's own Stat and its own MkdirAll. A non-directory at dir is
+// rejected with a clear error.
 func Open(dir string) (*File, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("keyring: empty directory path")
 	}
+	if err := ensureDir(dir); err != nil {
+		return nil, err
+	}
+	return tightenDir(dir)
+}
+
+// ensureDir creates dir (and parents) at mode 0700 when nothing is
+// there. A pre-existing non-directory is caught here with a clear
+// error so Open does not attempt to tighten a regular file.
+func ensureDir(dir string) error {
 	info, err := os.Stat(dir)
 	switch {
 	case err == nil:
-		return openExisting(dir, info)
+		if !info.IsDir() {
+			return fmt.Errorf("keyring: %s is not a directory", dir)
+		}
+		return nil
 	case errors.Is(err, fs.ErrNotExist):
 		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return nil, fmt.Errorf("keyring: mkdir %s: %w", dir, err)
+			return fmt.Errorf("keyring: mkdir %s: %w", dir, err)
 		}
-		return &File{Dir: dir}, nil
+		return nil
 	default:
-		return nil, fmt.Errorf("keyring: stat %s: %w", dir, err)
+		return fmt.Errorf("keyring: stat %s: %w", dir, err)
 	}
 }
 
-// openExisting validates an already-present directory's type and mode,
-// tightening it to 0700 when it is too permissive. It is factored out
-// of Open to keep Open's cyclomatic complexity within budget.
-func openExisting(dir string, info fs.FileInfo) (*File, error) {
+// tightenDir re-stats dir after ensureDir and chmods it back to 0700
+// when any group/other bit is set. The re-stat is deliberate: another
+// process could have created dir with a permissive mode between
+// ensureDir's Stat and its MkdirAll, and os.MkdirAll accepts an
+// already-present directory without changing its mode. Enforcing
+// 0700 here closes that window.
+func tightenDir(dir string) (*File, error) {
+	info, err := os.Stat(dir)
+	if err != nil {
+		return nil, fmt.Errorf("keyring: stat %s: %w", dir, err)
+	}
 	if !info.IsDir() {
 		return nil, fmt.Errorf("keyring: %s is not a directory", dir)
 	}
@@ -96,9 +117,13 @@ func openExisting(dir string, info fs.FileInfo) (*File, error) {
 // do not produce a valid wallet (bad mnemonic, scheme unsupported by
 // this build). On success it returns the Metadata written.
 //
-// On failure no file is left behind: the temporary file is removed and
-// the keyring directory is unchanged. Neither kek, mnemonic nor bip39Pass
-// is embedded in any error.
+// Failure modes. Before the atomic rename, no file is left behind: the
+// temporary file is removed and the keyring directory is unchanged.
+// After the rename, the entry is visible on disk but may not yet be
+// durable; Store then fsyncs the directory and, if that fsync fails,
+// returns an error wrapping ErrPublishedNotDurable so the caller can
+// distinguish a half-landed write from a never-published one. Neither
+// kek, mnemonic nor bip39Pass is embedded in any error.
 func (k *File) Store(name string, params derivation.Params, mnemonic, bip39Pass string, kek []byte) (Metadata, error) {
 	if err := validateName(name); err != nil {
 		return Metadata{}, err
@@ -194,8 +219,14 @@ func (k *File) writeEntry(name string, e entryFile) error {
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("keyring: rename: %w", err)
 	}
+	// After the rename, the entry is already visible under its final
+	// name. A directory-sync failure from here on is a durability
+	// problem, not a publication one — the file is on disk and Load
+	// will find it; it may just not survive a power loss until the
+	// next successful fsync of the directory. Mark the error so a
+	// caller can tell the two states apart with errors.Is.
 	if err := osSyncDir(k.Dir); err != nil {
-		return fmt.Errorf("keyring: sync dir: %w", err)
+		return fmt.Errorf("%w: keyring: sync dir: %w", ErrPublishedNotDurable, err)
 	}
 	return nil
 }

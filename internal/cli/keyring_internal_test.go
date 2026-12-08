@@ -263,6 +263,44 @@ func TestWriteSignTextWriteError(t *testing.T) {
 	}
 }
 
+// failAfterNWriter buffers the first `budget` Write calls and fails
+// on the one after that. It lets tests isolate the signature-line
+// write failure in writeSignText (the second Fprintf) from the
+// metadata-line write failure (the earlier Fprintfs).
+type failAfterNWriter struct {
+	budget int
+	called int
+}
+
+func (w *failAfterNWriter) Write(p []byte) (int, error) {
+	if w.called >= w.budget {
+		return 0, errors.New("forced write failure after budget")
+	}
+	w.called++
+	return len(p), nil
+}
+
+// TestWriteSignTextSignatureLineError exercises the second Fprintf
+// branch of writeSignText specifically: the metadata lines succeed
+// (writeMetadata emits five rows), and only the subsequent signature
+// line fails. Before this test, a dropped signature-line write would
+// have been invisible because TestWriteSignTextWriteError short-
+// circuits on the first metadata row.
+func TestWriteSignTextSignatureLineError(t *testing.T) {
+	t.Parallel()
+	var stderr bytes.Buffer
+	v := metadataView{Name: "x", Scheme: "ML-DSA-65"}
+	// writeMetadata emits 5 rows; allow all five to succeed, fail the
+	// 6th call (the signature Fprintf).
+	w := &failAfterNWriter{budget: 5}
+	if code := writeSignText(w, &stderr, "deadbeef", "hex", v); code != ExitFail {
+		t.Fatalf("code = %d, want ExitFail", code)
+	}
+	if !contains(stderr.String(), "chainpq keyring sign: write:") {
+		t.Fatalf("stderr missing write-error label: %q", stderr.String())
+	}
+}
+
 // TestEmitMetadataListTableWriteError proves emitMetadataList's
 // text branch reports ExitFail when the table renderer cannot write.
 func TestEmitMetadataListTableWriteError(t *testing.T) {
