@@ -25,7 +25,7 @@ outside this repository add their own `replace`.
 |------------|---------|---------|----------------|
 | `golang.org/x/text` | v0.44.0 | BSD-3-Clause | NFKD normalization of the BIP-39 mnemonic and passphrase (`unicode/norm`), required for spec-correct seed derivation. |
 | `github.com/decred/dcrd/dcrec/secp256k1/v4` | v4.4.1 | ISC | Constant-time secp256k1 scalar arithmetic (`ModNScalar`) for the hardened BIP-32 leaf derivation. The PQHD path is hardened at every level, so chainpq derives it in-tree over the standard-library `crypto/hmac` + `crypto/sha512` (`experimental/pqhdv010/bip32.go`) and delegates only the scalar addition modulo the group order to this reviewed, dependency-light library; **no curve/field point math is performed and none is hand-rolled**. This replaced `btcsuite/btcd` + `btcutil/hdkeychain` (see the govulncheck note below). |
-| `golang.org/x/crypto` | v0.60.0 | BSD-3-Clause | **Added in keyring v2 (phase 2).** Two subpackages: `golang.org/x/crypto/argon2` supplies the memory-hard Argon2id KDF that stretches the keyring KEK into a 32-byte DEK (replaces PBKDF2-HMAC-SHA512), and `golang.org/x/crypto/chacha20poly1305` supplies the XChaCha20-Poly1305 AEAD that seals the stored mnemonic + BIP-39 passphrase (replaces AES-256-GCM). Both are reviewed by the Go team and widely deployed; neither introduces a transitive module requirement in root `go.sum` beyond `x/sys` (indirect, for syscall glue the argon2 backend uses via `x/crypto`). |
+| `golang.org/x/crypto` | v0.60.0 | BSD-3-Clause | Two subpackages used by the keyring: `golang.org/x/crypto/argon2` supplies the memory-hard Argon2id KDF that stretches the keyring KEK into a 32-byte DEK, and `golang.org/x/crypto/chacha20poly1305` supplies the XChaCha20-Poly1305 AEAD that seals the stored mnemonic + BIP-39 passphrase. Both are reviewed by the Go team and widely deployed; neither introduces a transitive module requirement in root `go.sum` beyond `x/sys` (indirect, for syscall glue the argon2 backend uses via `x/crypto`). |
 
 The root module adds **one** indirect requirement of its own beyond the three
 direct modules above: `golang.org/x/sys` (BSD-3-Clause, transitive of
@@ -39,11 +39,11 @@ it is built and it carries no entry in root `go.sum`.
 
 **Standard library (no dependency added):** ML-DSA-44/65/87 come from
 `crypto/mldsa` (Go 1.27+); PBKDF2/SHA/SHAKE/HMAC/entropy come from
-`crypto/pbkdf2`, `crypto/sha256`, `crypto/sha512`, `crypto/sha3`, `crypto/hmac`,
-and `crypto/rand`; AES-256-GCM (kept on the keyring v1 read path only) comes
-from `crypto/aes` + `crypto/cipher`. chainpq deliberately does **not** add
-CIRCL: the standard library backend is sufficient for ML-DSA and the plan
-forbids carrying both without a concrete need for an alternative backend.
+`crypto/pbkdf2`, `crypto/sha256`, `crypto/sha512`, `crypto/sha3`,
+`crypto/hmac`, and `crypto/rand`. chainpq deliberately does **not** add
+CIRCL: the standard library backend is sufficient for ML-DSA and the
+plan forbids carrying both without a concrete need for an alternative
+backend.
 
 ## Cosmos adapters (`adapters/cosmos` and `adapters/cosmos-next`, submodules)
 

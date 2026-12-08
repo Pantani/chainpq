@@ -51,10 +51,10 @@ func readAuditLog(t *testing.T, dir string) []auditEntry {
 	return out
 }
 
-// TestAuditLogRecordsStoreLoadDeleteRekey proves the four write-side
-// operations each append one line to audit.log with the right op code
-// and no error class on a happy path.
-func TestAuditLogRecordsStoreLoadDeleteRekey(t *testing.T) {
+// TestAuditLogRecordsStoreLoadDelete proves the three operations each
+// append one line to audit.log with the right op code and no error
+// class on a happy path.
+func TestAuditLogRecordsStoreLoadDelete(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	k, err := keyring.Open(dir)
@@ -70,14 +70,11 @@ func TestAuditLogRecordsStoreLoadDeleteRekey(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	w.Destroy()
-	if _, err := k.Rekey("a", kek, []byte("new")); err != nil {
-		t.Fatalf("Rekey: %v", err)
-	}
 	if err := k.Delete("a"); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	entries := readAuditLog(t, dir)
-	wantOps := []string{"store", "load", "rekey", "delete"}
+	wantOps := []string{"store", "load", "delete"}
 	if len(entries) != len(wantOps) {
 		t.Fatalf("audit lines = %d, want %d: %+v", len(entries), len(wantOps), entries)
 	}
@@ -123,8 +120,8 @@ func TestAuditLogRecordsLoadFailedOnBadKEK(t *testing.T) {
 }
 
 // TestAuditLogRecordsSentinelErrClasses walks every error branch
-// Store/Load/Delete/Rekey can hit, proving each maps to a coarse
-// grep-able class.
+// Store/Load/Delete can hit, proving each maps to a coarse grep-able
+// class.
 func TestAuditLogRecordsSentinelErrClasses(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -260,30 +257,6 @@ func TestAuditLogAppendsAcrossOpens(t *testing.T) {
 	}
 	if entries[0].Op != "store" || entries[1].Op != "delete" {
 		t.Fatalf("audit order %+v, want [store, delete]", entries)
-	}
-}
-
-// TestAuditLogRecordsRekeyWrongKEK proves a Rekey that fails on the
-// old KEK still records a line, with the "bad_passphrase" class.
-func TestAuditLogRecordsRekeyWrongKEK(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	k, err := keyring.Open(dir)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	if _, err := k.Store("a", defaultParams(), testMnemonic, "", []byte("right")); err != nil {
-		t.Fatalf("Store: %v", err)
-	}
-	if _, err := k.Rekey("a", []byte("wrong"), []byte("new")); !errors.Is(err, keyring.ErrBadPassphrase) {
-		t.Fatalf("Rekey wrong KEK err = %v", err)
-	}
-	entries := readAuditLog(t, dir)
-	if len(entries) != 2 {
-		t.Fatalf("audit lines = %d, want 2", len(entries))
-	}
-	if entries[1].Op != "rekey" || entries[1].Err != "bad_passphrase" {
-		t.Fatalf("audit[1] = %+v, want rekey/bad_passphrase", entries[1])
 	}
 }
 

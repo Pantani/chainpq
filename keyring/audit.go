@@ -21,7 +21,6 @@ const (
 	auditOpStore  = "store"
 	auditOpLoad   = "load"
 	auditOpDelete = "delete"
-	auditOpRekey  = "rekey"
 )
 
 // Audit error classes. Each sentinel error maps to one coarse,

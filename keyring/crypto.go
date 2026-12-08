@@ -1,11 +1,8 @@
 package keyring
 
 import (
-	"crypto/aes"
 	"crypto/cipher"
-	"crypto/pbkdf2"
 	"crypto/rand"
-	"crypto/sha512"
 	"fmt"
 
 	"github.com/Pantani/chainpq/internal/wipe"
@@ -13,127 +10,82 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 )
 
-// Cryptographic constants shared by both entry versions. Any change to
-// these must come with a Version bump and a loader branch in open.
+// Cryptographic constants. Argon2id defaults land the per-unlock cost in
+// the neighborhood of one second on current laptops and are written
+// per-entry, so a later Store can raise them without breaking existing
+// files. Any change to the structural constants (salt length, nonce
+// length, algorithm names) must come with a Version bump and a loader
+// branch in open.
 const (
-	// dekLen is the derived data-encryption key length used by every
-	// version: 32 bytes for AES-256 or XChaCha20-Poly1305.
+	// dekLen is the derived data-encryption key length (32 bytes, the
+	// XChaCha20-Poly1305 key size).
 	dekLen = 32
-)
 
-// Version 1 constants: PBKDF2-HMAC-SHA512 + AES-256-GCM. The v1 format
-// is read-only in this build (Load accepts it; Store never writes it) so
-// operators can keep decrypting entries sealed before the migration.
-const (
-	// pbkdf2SaltLen is the PBKDF2 salt size written by v1 (32 bytes).
-	// Kept here only so validateBlobV1 can enforce the length on disk.
-	pbkdf2SaltLen = 32
-
-	// gcmNonceLen is the AES-GCM nonce size used by v1 (12 bytes, the
-	// GCM standard).
-	gcmNonceLen = 12
-
-	// pbkdf2ItersMin / pbkdf2ItersMax bound the iteration count the v1
-	// loader accepts from disk. The floor keeps a tampered file from
-	// trivially bypassing the KDF; the ceiling keeps a tampered file
-	// from forcing an unbounded derivation before the AEAD can reject
-	// the wrong KEK.
-	pbkdf2ItersMin = 100_000
-	pbkdf2ItersMax = 10_000_000
-
-	// kdfAlgPBKDF2SHA512 is the v1 KDF name on disk.
-	kdfAlgPBKDF2SHA512 = "pbkdf2-sha512"
-
-	// aeadAlgAES256GCM is the v1 AEAD name on disk.
-	aeadAlgAES256GCM = "aes-256-gcm"
-)
-
-// Version 2 constants: Argon2id + XChaCha20-Poly1305. The defaults below
-// land the per-unlock cost in the same neighborhood as v1's PBKDF2 at
-// 600k iterations on current hardware, with a memory-hard KDF the
-// attacker cannot trivially parallelize on GPUs. The on-disk fields
-// carry the exact parameters each entry was sealed under, so a later
-// hardware generation can raise the defaults without breaking existing
-// files.
-const (
-	// argon2SaltLen is the Argon2id salt size written by v2 (16 bytes).
-	// Argon2id's own recommendation. Each entry draws its own salt from
-	// crypto/rand.
+	// argon2SaltLen is the Argon2id salt size on disk (16 bytes,
+	// Argon2id's own recommendation). Each entry draws its own salt
+	// from crypto/rand.
 	argon2SaltLen = 16
 
 	// xchachaNonceLen is the XChaCha20-Poly1305 nonce size (24 bytes).
 	// 192 bits of random nonce makes the (key, nonce) collision
 	// probability negligible over any realistic number of seals, so
-	// every v2 seal picks a fresh nonce from crypto/rand without a
+	// every seal picks a fresh nonce from crypto/rand without a
 	// counter.
 	xchachaNonceLen = 24
 
 	// argon2Time is the default Argon2id time (pass) parameter. OWASP
 	// 2023 recommends time>=3, memory>=64 MiB, parallelism=4 for
-	// password-based key derivation; those values land the per-unlock
-	// cost near one second on current laptops and the parameters are
-	// written per-entry so a later Store can raise them.
+	// password-based key derivation.
 	argon2Time = 3
 
-	// argon2MemKiB is the default Argon2id memory parameter in KiB.
-	// 64 MiB (64 * 1024 KiB) is the OWASP 2023 recommendation.
+	// argon2MemKiB is the default Argon2id memory parameter in KiB
+	// (64 MiB, the OWASP 2023 recommendation).
 	argon2MemKiB = 64 * 1024
 
-	// argon2Threads is the default Argon2id parallelism parameter. Four
-	// lanes work well on current laptop and CI hardware; the on-disk
-	// field carries the value used to seal so a later Store can raise
-	// or lower it independently.
+	// argon2Threads is the default Argon2id parallelism parameter.
+	// Four lanes work well on current laptop and CI hardware.
 	argon2Threads = 4
 
-	// argon2TimeMin / argon2TimeMax bound the time parameter the loader
-	// accepts from disk. The floor is one pass (anything lower is not
-	// memory-hard in practice); the ceiling is 10 (an unlock still
-	// completes in seconds on current hardware). A tampered file cannot
-	// push argon2.IDKey past the ceiling.
+	// argon2TimeMin / argon2TimeMax bound the time parameter the
+	// loader accepts from disk. The floor is one pass (anything lower
+	// is not memory-hard in practice); the ceiling is 10 (an unlock
+	// still completes in seconds on current hardware). A tampered
+	// file cannot push argon2.IDKey past the ceiling.
 	argon2TimeMin = 1
 	argon2TimeMax = 10
 
 	// argon2MemMinKiB / argon2MemMaxKiB bound the memory parameter in
-	// KiB. The floor is 8 MiB (anything lower is weaker than PBKDF2
-	// already is); the ceiling is 1 GiB (large enough to leave room for
-	// future defaults, small enough that argon2.IDKey will not swap a
-	// host into oblivion on a tampered file). Both bounds are per-entry
-	// hints: the loader also fails safely if the host cannot allocate.
+	// KiB. The floor is 8 MiB; the ceiling is 1 GiB (large enough to
+	// leave room for future defaults, small enough that argon2.IDKey
+	// will not swap a host into oblivion on a tampered file).
 	argon2MemMinKiB = 8 * 1024
 	argon2MemMaxKiB = 1024 * 1024
 
 	// argon2ThreadsMin / argon2ThreadsMax bound the parallelism
-	// parameter. One lane is the Argon2id minimum; 32 lanes cover every
-	// realistic CPU this decade without risking a tampered file setting
-	// an absurd value.
+	// parameter. One lane is the Argon2id minimum; 32 lanes cover
+	// every realistic CPU this decade.
 	argon2ThreadsMin = 1
 	argon2ThreadsMax = 32
 
-	// kdfAlgArgon2id is the v2 KDF name on disk.
+	// kdfAlgArgon2id is the KDF name on disk.
 	kdfAlgArgon2id = "argon2id"
 
-	// aeadAlgXChaCha20Poly1305 is the v2 AEAD name on disk.
+	// aeadAlgXChaCha20Poly1305 is the AEAD name on disk.
 	aeadAlgXChaCha20Poly1305 = "xchacha20-poly1305"
 )
 
-// kdfParams is the on-disk KDF description. The shape is a superset of
-// both algorithms: v1 populates Iters, v2 populates Time/Memory/Threads.
-// The loader dispatches on Algorithm before reading any of them.
+// kdfParams is the on-disk KDF description.
 type kdfParams struct {
 	Algorithm string `json:"algorithm"`
 	Salt      []byte `json:"salt"`
-	// v1 (pbkdf2-sha512) fields.
-	Iters int `json:"iters,omitempty"`
-	// v2 (argon2id) fields.
-	Time    uint32 `json:"time,omitempty"`
-	Memory  uint32 `json:"memory_kib,omitempty"`
-	Threads uint8  `json:"threads,omitempty"`
+	Time      uint32 `json:"time"`
+	Memory    uint32 `json:"memory_kib"`
+	Threads   uint8  `json:"threads"`
 }
 
 // aeadParams is the on-disk AEAD description. Algorithm + nonce +
-// ciphertext is the whole seal; AES-256-GCM and XChaCha20-Poly1305 both
-// authenticate the ciphertext in place (the tag is appended to
-// Ciphertext).
+// ciphertext is the whole seal; XChaCha20-Poly1305 authenticates the
+// ciphertext in place (the tag is appended to Ciphertext).
 type aeadParams struct {
 	Algorithm  string `json:"algorithm"`
 	Nonce      []byte `json:"nonce"`
@@ -192,30 +144,13 @@ func seal(plaintext, kek, aad []byte) (sealedBlob, error) {
 }
 
 // open reverses seal: it validates the stored KDF/AEAD parameters,
-// re-derives the DEK from kek + stored salt, and decrypts the ciphertext
-// with the same aad the sealer bound in. A failing tag check (wrong
-// KEK, tampered ciphertext, or mismatched aad) returns
+// re-derives the DEK from kek + stored salt, and decrypts the
+// ciphertext with the same aad the sealer bound in. A failing tag check
+// (wrong KEK, tampered ciphertext, or mismatched aad) returns
 // ErrBadPassphrase; a structurally malformed blob returns ErrCorrupt.
-// Neither error carries plaintext or key material. open accepts both v1
-// (pbkdf2-sha512 + aes-256-gcm) and v2 (argon2id + xchacha20-poly1305)
-// blobs, dispatching on blob.KDF.Algorithm.
+// Neither error carries plaintext or key material.
 func open(blob sealedBlob, kek, aad []byte) ([]byte, error) {
-	switch blob.KDF.Algorithm {
-	case kdfAlgArgon2id:
-		return openV2(blob, kek, aad)
-	case kdfAlgPBKDF2SHA512:
-		return openV1(blob, kek, aad)
-	default:
-		return nil, fmt.Errorf("%w: unknown KDF %q", ErrCorrupt, blob.KDF.Algorithm)
-	}
-}
-
-// openV2 decrypts a v2 (Argon2id + XChaCha20-Poly1305) blob. It bounds
-// the stored KDF parameters so a tampered file cannot force argon2.IDKey
-// to allocate gigabytes or spin for minutes before the AEAD can reject
-// the wrong KEK.
-func openV2(blob sealedBlob, kek, aad []byte) ([]byte, error) {
-	if err := validateBlobV2(blob); err != nil {
+	if err := validateBlob(blob); err != nil {
 		return nil, err
 	}
 	dek := argon2.IDKey(kek, blob.KDF.Salt, blob.KDF.Time, blob.KDF.Memory, blob.KDF.Threads, dekLen)
@@ -227,32 +162,15 @@ func openV2(blob sealedBlob, kek, aad []byte) ([]byte, error) {
 	return pt, nil
 }
 
-// openV1 decrypts a v1 (PBKDF2-HMAC-SHA512 + AES-256-GCM) blob. Kept so
-// entries sealed before the Argon2id/XChaCha20 migration remain
-// readable; v1 blobs are never written by this build.
-func openV1(blob sealedBlob, kek, aad []byte) ([]byte, error) {
-	if err := validateBlobV1(blob); err != nil {
-		return nil, err
-	}
-	dek, err := pbkdf2.Key(sha512.New, string(kek), blob.KDF.Salt, blob.KDF.Iters, dekLen)
-	if err != nil {
-		return nil, fmt.Errorf("keyring: derive key: %w", err)
-	}
-	defer wipe.Bytes(dek)
-	pt, err := decryptGCM(dek, blob.AEAD.Nonce, blob.AEAD.Ciphertext, aad)
-	if err != nil {
-		return nil, ErrBadPassphrase
-	}
-	return pt, nil
-}
-
-// validateBlobV2 enforces every structural invariant of a v2 sealedBlob
-// the loader cares about (algorithm names, salt and nonce lengths, KDF
-// parameter bounds). It is factored out of openV2 so that function's
+// validateBlob enforces every structural invariant of a sealedBlob the
+// loader cares about (algorithm names, salt and nonce lengths, KDF
+// parameter bounds). It is factored out of open so that function's
 // cyclomatic complexity stays within budget and so tampered KDF fields
 // are caught before argon2.IDKey can spend arbitrary CPU or RAM on them.
-func validateBlobV2(blob sealedBlob) error {
+func validateBlob(blob sealedBlob) error {
 	switch {
+	case blob.KDF.Algorithm != kdfAlgArgon2id:
+		return fmt.Errorf("%w: unknown KDF %q", ErrCorrupt, blob.KDF.Algorithm)
 	case blob.AEAD.Algorithm != aeadAlgXChaCha20Poly1305:
 		return fmt.Errorf("%w: unknown AEAD %q", ErrCorrupt, blob.AEAD.Algorithm)
 	case len(blob.KDF.Salt) != argon2SaltLen:
@@ -267,7 +185,7 @@ func validateBlobV2(blob sealedBlob) error {
 }
 
 // argon2ParamsInRange reports whether (time, memKiB, threads) is a
-// (t, m, p) triple the loader accepts. Split out of validateBlobV2 so
+// (t, m, p) triple the loader accepts. Split out of validateBlob so
 // that function stays at the project's ≤6 cyclomatic budget; each
 // individual-field check is further split out so this function stays
 // flat as well.
@@ -291,29 +209,6 @@ func argon2MemInRange(m uint32) bool {
 // (lanes) count the loader accepts.
 func argon2ThreadsInRange(p uint8) bool {
 	return p >= argon2ThreadsMin && p <= argon2ThreadsMax
-}
-
-// validateBlobV1 enforces the v1 structural invariants: algorithm
-// names, salt and nonce lengths, iteration count range. Mirrors the
-// phase-1 recipe so a v1 file remains readable.
-func validateBlobV1(blob sealedBlob) error {
-	switch {
-	case blob.AEAD.Algorithm != aeadAlgAES256GCM:
-		return fmt.Errorf("%w: unknown AEAD %q", ErrCorrupt, blob.AEAD.Algorithm)
-	case len(blob.KDF.Salt) != pbkdf2SaltLen:
-		return fmt.Errorf("%w: salt length %d, want %d", ErrCorrupt, len(blob.KDF.Salt), pbkdf2SaltLen)
-	case len(blob.AEAD.Nonce) != gcmNonceLen:
-		return fmt.Errorf("%w: nonce length %d, want %d", ErrCorrupt, len(blob.AEAD.Nonce), gcmNonceLen)
-	case !pbkdf2ItersInRange(blob.KDF.Iters):
-		return fmt.Errorf("%w: iters %d not in [%d,%d]", ErrCorrupt, blob.KDF.Iters, pbkdf2ItersMin, pbkdf2ItersMax)
-	}
-	return nil
-}
-
-// pbkdf2ItersInRange reports whether n is a PBKDF2 iteration count the
-// v1 loader accepts.
-func pbkdf2ItersInRange(n int) bool {
-	return n >= pbkdf2ItersMin && n <= pbkdf2ItersMax
 }
 
 // encryptXChaCha returns ciphertext||tag from
@@ -349,31 +244,4 @@ func newXChaCha(dek []byte) (cipher.AEAD, error) {
 		return nil, fmt.Errorf("keyring: xchacha20poly1305: %w", err)
 	}
 	return aead, nil
-}
-
-// decryptGCM returns the plaintext opened by AES-256-GCM(dek, nonce)
-// over ct with aad bound to the tag. A failing tag check returns an
-// error; the caller translates it into ErrBadPassphrase so no caller
-// ever learns whether it was wrong KEK, tampered ciphertext, or
-// mismatched aad. Kept for the v1 read path only.
-func decryptGCM(dek, nonce, ct, aad []byte) ([]byte, error) {
-	gcm, err := newGCM(dek)
-	if err != nil {
-		return nil, err
-	}
-	return gcm.Open(nil, nonce, ct, aad)
-}
-
-// newGCM builds an AES-256-GCM AEAD for dek. Kept for the v1 read path
-// only.
-func newGCM(dek []byte) (cipher.AEAD, error) {
-	block, err := aes.NewCipher(dek)
-	if err != nil {
-		return nil, fmt.Errorf("keyring: AES: %w", err)
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, fmt.Errorf("keyring: GCM: %w", err)
-	}
-	return gcm, nil
 }

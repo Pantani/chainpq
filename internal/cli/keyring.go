@@ -9,12 +9,11 @@ import (
 // <subcommand>`. Every subcommand takes the same (args, stdin, stdout,
 // stderr) signature so the dispatcher is uniform.
 var keyringSubcommands = map[string]func([]string, io.Reader, io.Writer, io.Writer) int{
-	"add":     runKeyringAdd,
-	"list":    runKeyringList,
-	"show":    runKeyringShow,
-	"sign":    runKeyringSign,
-	"delete":  runKeyringDelete,
-	"upgrade": runKeyringUpgrade,
+	"add":    runKeyringAdd,
+	"list":   runKeyringList,
+	"show":   runKeyringShow,
+	"sign":   runKeyringSign,
+	"delete": runKeyringDelete,
 }
 
 // runKeyring dispatches `chainpq keyring <subcommand>`.
@@ -47,9 +46,6 @@ Subcommands:
   list      List every entry (name, scheme, fingerprint, created_at)
   show      Print the public metadata of a single entry (no decryption)
   sign      Sign a message with a stored entry (prompts for KEK)
-  upgrade   Re-seal an entry under the current cryptographic recipe
-            (phase-1 PBKDF2+AES-GCM -> phase-2 Argon2id+XChaCha20),
-            optionally rotating the KEK in the same step
   delete    Remove an entry from the keyring
 
 Entries live at $XDG_DATA_HOME/chainpq/keyring/ by default (fallback
@@ -59,12 +55,11 @@ chainpq/keyring/). Override with --keyring-dir DIR.
 Keyring passphrase (KEK):
   The KEK is read from stdin (one line) by default. Use --kek-env VAR to read
   it from an environment variable instead. The KEK is never accepted as a
-  command-line argument. 'upgrade' additionally reads a second (new) KEK from
-  stdin or --new-kek-env VAR.
+  command-line argument.
 
 Audit log:
-  Every write-side operation (add / sign / delete / upgrade) appends one JSON
-  line to <keyring-dir>/audit.log. Disable it per-invocation with --no-audit.
+  Every operation (add / sign / delete) appends one JSON line to
+  <keyring-dir>/audit.log. Disable it per-invocation with --no-audit.
   The log records only the operation, the entry name, and a coarse error
   class; it never contains the KEK, mnemonic, passphrase, or ciphertext.
 

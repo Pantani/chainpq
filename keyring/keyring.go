@@ -47,15 +47,15 @@ type tempFile interface {
 type File struct {
 	Dir string
 
-	// audit says whether Store, Load, Delete, and Rekey append a line
-	// to <Dir>/audit.log. Set by Options.NoAudit in OpenWithOptions;
+	// audit says whether Store, Load, and Delete append a line to
+	// <Dir>/audit.log. Set by Options.NoAudit in OpenWithOptions;
 	// defaults to true in Open.
 	audit bool
 }
 
 // Options configures a File at Open time. The zero value enables every
 // default: the audit log is written to <Dir>/audit.log alongside every
-// Store, Load, Delete, and Rekey.
+// Store, Load, and Delete.
 type Options struct {
 	// NoAudit disables the audit log for this File. A disabled audit
 	// writes nothing; existing audit.log content, if any, is left in
@@ -179,7 +179,7 @@ func (k *File) storeInner(name string, params derivation.Params, mnemonic, bip39
 	if err != nil {
 		return Metadata{}, err
 	}
-	if err := k.writeEntry(name, entryFile{Version: Version, Metadata: md, Sealed: blob}, false); err != nil {
+	if err := k.writeEntry(name, entryFile{Version: Version, Metadata: md, Sealed: blob}); err != nil {
 		return Metadata{}, err
 	}
 	return md, nil
@@ -239,18 +239,17 @@ func sealPayload(mnemonic, bip39Pass string, kek, aad []byte) (sealedBlob, error
 // directory entry are durable storage only after they have both been
 // synced to disk, and a power loss between rename and fsync-dir can
 // otherwise leave the backup missing or incomplete. On any failure the
-// tempfile is best-effort removed so the directory is left clean. When
-// overwrite is false (the Store path), an existing entry under the
-// same name is rejected with ErrExists; when overwrite is true (the
-// Rekey path), the rename atomically replaces the old file.
-func (k *File) writeEntry(name string, e entryFile, overwrite bool) error {
+// tempfile is best-effort removed so the directory is left clean. An
+// existing entry under the same name is rejected with ErrExists; Store
+// never overwrites silently.
+func (k *File) writeEntry(name string, e entryFile) error {
 	data, err := marshalEntry(e)
 	if err != nil {
 		return err
 	}
 	path := k.pathOf(name)
-	if err := k.guardOverwrite(name, path, overwrite); err != nil {
-		return err
+	if _, err := os.Stat(path); err == nil {
+		return fmt.Errorf("%w: %q", ErrExists, name)
 	}
 	tmpName, err := writeTempFile(k.Dir, name, data)
 	if err != nil {
@@ -268,21 +267,6 @@ func (k *File) writeEntry(name string, e entryFile, overwrite bool) error {
 	// caller can tell the two states apart with errors.Is.
 	if err := osSyncDir(k.Dir); err != nil {
 		return fmt.Errorf("%w: keyring: sync dir: %w", ErrPublishedNotDurable, err)
-	}
-	return nil
-}
-
-// guardOverwrite refuses the Store path's silent overwrite: when
-// overwrite is false and an entry already exists under name, it
-// returns ErrExists; when overwrite is true (the Rekey path), it
-// returns nil whether or not the file is there. Factored out of
-// writeEntry so that function stays at the ≤6 cyclomatic budget.
-func (k *File) guardOverwrite(name, path string, overwrite bool) error {
-	if overwrite {
-		return nil
-	}
-	if _, err := os.Stat(path); err == nil {
-		return fmt.Errorf("%w: %q", ErrExists, name)
 	}
 	return nil
 }
@@ -486,67 +470,6 @@ func (k *File) deleteInner(name string) error {
 		return fmt.Errorf("keyring: delete %q: %w", name, err)
 	}
 	return nil
-}
-
-// Rekey decrypts the named entry with kekOld, re-seals it with kekNew
-// under the current (v2) cryptographic recipe, and atomically replaces
-// the entry file. It is the one path in the public API that overwrites
-// an existing entry; Store always refuses to. The Metadata never
-// changes (same name, same derivation parameters, same fingerprint,
-// same CreatedAt), so links from other systems keyed on the
-// fingerprint continue to resolve. Rekey is the migration path for
-// entries sealed by phase-1 chainpq (PBKDF2-HMAC-SHA512 + AES-256-GCM,
-// Version 1): calling Rekey with kekOld == kekNew re-seals the stored
-// plaintext under Argon2id + XChaCha20-Poly1305 without changing the
-// passphrase.
-//
-// On success it returns the (unchanged) Metadata. On a wrong kekOld it
-// returns ErrBadPassphrase; on a missing entry, ErrNotFound; on a
-// corrupt file, ErrCorrupt; on an invalid name, ErrNameInvalid. The
-// audit log records the attempt (rekey) with the resulting error class.
-func (k *File) Rekey(name string, kekOld, kekNew []byte) (Metadata, error) {
-	md, err := k.rekeyInner(name, kekOld, kekNew)
-	k.appendAudit(auditOpRekey, name, err)
-	return md, err
-}
-
-// rekeyInner is the implementation of Rekey; Rekey itself is a thin
-// wrapper that audits the outcome.
-func (k *File) rekeyInner(name string, kekOld, kekNew []byte) (Metadata, error) {
-	if err := validateName(name); err != nil {
-		return Metadata{}, err
-	}
-	e, err := k.readEntry(name)
-	if err != nil {
-		return Metadata{}, err
-	}
-	blob, err := reseal(e, kekOld, kekNew)
-	if err != nil {
-		return Metadata{}, err
-	}
-	if err := k.writeEntry(name, entryFile{Version: Version, Metadata: e.Metadata, Sealed: blob}, true); err != nil {
-		return Metadata{}, err
-	}
-	return e.Metadata, nil
-}
-
-// reseal decrypts an existing entry's sealed payload with kekOld and
-// re-seals it under kekNew, with the same canonical metadata AAD, so
-// the resulting blob is tied to the same visible Metadata and the same
-// derivation parameters. The decrypted plaintext is wiped on return;
-// no secret material outlives this function. Factored out of
-// rekeyInner so that function stays at the ≤6 cyclomatic budget.
-func reseal(e entryFile, kekOld, kekNew []byte) (sealedBlob, error) {
-	aad, err := canonicalMetadata(e.Metadata)
-	if err != nil {
-		return sealedBlob{}, err
-	}
-	pt, err := open(e.Sealed, kekOld, aad)
-	if err != nil {
-		return sealedBlob{}, err
-	}
-	defer wipe.Bytes(pt)
-	return seal(pt, kekNew, aad)
 }
 
 // pathOf returns the entry file path for a name. Callers must have

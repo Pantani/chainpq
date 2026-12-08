@@ -23,8 +23,9 @@ submodules.
   `MLDSA65`, `MLDSA87` — via the Go 1.27 standard library `crypto/mldsa`.
 - **High-level wallet.** `Create` / `Restore` / `Sign` / `Verify` /
   `Fingerprint` / `Destroy`, with best-effort secret wiping.
-- **Encrypted on-disk keyring.** PBKDF2-HMAC-SHA512 (600,000 iters) +
-  AES-256-GCM, with AEAD-bound metadata, atomic+fsynced writes, and per-OS
+- **Encrypted on-disk keyring.** Argon2id (OWASP 2023 defaults: `time=3`,
+  `memory=64 MiB`, `threads=4`) + XChaCha20-Poly1305, with AEAD-bound
+  metadata, atomic+fsynced writes, per-operation audit log, and per-OS
   default paths.
 - **Reference CLI (`chainpq`).** Two groups: `keys` (stateless) and `keyring`
   (encrypted store). Mnemonics, BIP-39 passphrases, and KEKs never come from
@@ -204,13 +205,14 @@ and `~/Library/Application Support/chainpq/keyring/` on macOS; override with
 | `keyring sign NAME`   | Unlock + sign a message with the entry's ML-DSA key. |
 | `keyring delete NAME` | Remove an entry file. Requires `--yes`. |
 
-Cryptographic recipe per entry: `dek = PBKDF2-HMAC-SHA512(KEK, salt=32B,
-iters=600_000, dkLen=32)`; `ct = AES-256-GCM(dek, nonce=12B).Seal({mnemonic,
-bip39_passphrase}, aad = canonical(metadata))`. The visible metadata (name,
-scheme, coin type, account, index, fingerprint, created_at) is bound as AEAD
-additional data at seal time, so tampering fails the tag check at `Load`
-rather than decrypting under a swapped derivation path. Writes are atomic and
-fsynced.
+Cryptographic recipe per entry: `dek = Argon2id(KEK, salt=16B, time=3,
+memory=64 MiB, threads=4, dkLen=32)`; `ct = XChaCha20-Poly1305(dek,
+nonce=24B).Seal({mnemonic, bip39_passphrase}, aad = canonical(metadata))`.
+The visible metadata (name, scheme, coin type, account, index, fingerprint,
+created_at) is bound as AEAD additional data at seal time, so tampering
+fails the tag check at `Load` rather than decrypting under a swapped
+derivation path. Writes are atomic and fsynced; every operation also
+appends one coarse JSON line to `<keyring-dir>/audit.log`.
 
 ```bash
 # Seal an existing mnemonic.
@@ -247,7 +249,7 @@ Exit codes: `0` success, `1` runtime error, `2` usage error, `3` only
 | `.../experimental/pqhdv010` | The **draft** PQHD v0.1.0 derivation (`DeriveSeed`; `DeriveMLDSA65Seed` is a retained wrapper). All derivation math lives here, behind the `experimental/` path, to signal its draft status. |
 | `.../signature` | ML-DSA wrapper for all three schemes: `NewFromSeed(scheme, xi)`, `(*Key).Sign`, `(*Key).Scheme`, `Verify(scheme, …)`, `Options` (the ML-DSA-65 `NewMLDSA65FromSeed`/`VerifyMLDSA65`/`MLDSA65Key` helpers are retained). The only place the `crypto/mldsa` backend is used. |
 | `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Verify`, `Scheme`, `Fingerprint`, `Destroy`, `String`. |
-| `.../keyring` | Password-encrypted on-disk store: `Open`, `Store`, `Load`, `Get`, `List`, `Delete`. Seals the mnemonic + optional BIP-39 passphrase under a user-chosen KEK with PBKDF2-HMAC-SHA512 (600,000 iters) + AES-256-GCM. See [`docs/KEYRING.md`](docs/KEYRING.md). |
+| `.../keyring` | Password-encrypted on-disk store: `Open`, `OpenWithOptions`, `Store`, `Load`, `Get`, `List`, `Delete`. Seals the mnemonic + optional BIP-39 passphrase under a user-chosen KEK with Argon2id (`golang.org/x/crypto/argon2`) + XChaCha20-Poly1305 (`golang.org/x/crypto/chacha20poly1305`); every operation appends one audit line. See [`docs/KEYRING.md`](docs/KEYRING.md). |
 | `.../multisig` | Chain-agnostic k-of-n ML-DSA multisig primitive. ML-DSA has no native aggregation, so a multisig is a *collection* of independent signatures; each adapter's multisig helper documents the byte budget relative to the chain's native signature. |
 | `.../cmd/chainpq` | Reference CLI. Two groups: `chainpq keys {new,show,sign,verify}` (stateless) and `chainpq keyring {add,list,show,sign,delete}` (on-disk, encrypted). See [`docs/CLI.md`](docs/CLI.md) and [`docs/KEYRING.md`](docs/KEYRING.md). |
 | `.../adapters/<chain>` | Nine chain-isolated submodules (each its own `go.mod`): two Cosmos bridges (`cosmos`, `cosmos-next`) plus seven verify-in-Go prototypes. Pick one, read its README for status + PQ convergence. See [`adapters/README.md`](adapters/README.md). |
@@ -325,7 +327,8 @@ code — never the code alone.
   guaranteed.
 - **Keyring is not a hardware wallet.** A keylogger, swap file, or core dump on
   a host compromised right now can read the secrets the keyring touches on the
-  next unlock. PBKDF2 is memory-weak; use a long, high-entropy KEK.
+  next unlock. Argon2id raises the per-guess cost for an offline attacker, but
+  a long, high-entropy KEK is still essential.
 
 ## Further reading
 
