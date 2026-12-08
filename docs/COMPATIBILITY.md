@@ -75,6 +75,36 @@ public BIP-39 test vector, sign a demo message, `VerifyMLDSA65`) succeeds on thi
 environment; the example prints `verify: true`. Byte-for-byte vector parity is
 asserted in the test suite (owned by the test-engineer), not in the examples.
 
+## Cross-library ML-DSA parity (noble-post-quantum)
+
+An **out-of-tree manual cross-check** (2026-12-08) compared chainpq's Go stdlib
+`crypto/mldsa` backend against the independent `@noble/post-quantum` **0.8.0**
+(`ml_dsa65`, JS/TS) on the same 32-byte `xi`, message, and context. This is a
+manual check, **not** a committed CI test (chainpq pulls in no Node toolchain);
+the committed, CI-asserted NIST oracle is the ACVP **sigVer** suite in the table
+above (`signature/testdata/acvp/`).
+
+- **Keygen = IDENTICAL.** The same 32-byte `xi` (noble's ML-DSA `keygen` seed is
+  the FIPS 204 ξ) yields a byte-identical 1952-byte ML-DSA-65 public key under
+  both libraries (`SHA-256 = 5081…710e`, matching the pinned PQHD case-0 oracle).
+- **Cross-verify = HOLDS both directions.** A chainpq signature verifies under
+  noble and a noble signature verifies under `signature.Verify`; both also verify
+  the official NIST ACVP sigGen **deterministic** KAT.
+- **Signatures are NOT byte-identical for the same input — by design.** ML-DSA
+  signing is hedged (randomized) by default in both libraries, so the same
+  (key, message, context) produces a different signature on every call. Signature
+  validity is verifier-defined and does not require reproducible bytes.
+- **Deterministic byte-identity is NOT achievable from chainpq.** noble's
+  `extraEntropy: false` sets `rnd = 0^32` and **reproduces the NIST deterministic
+  KAT byte-for-byte** (the FIPS 204 canonical deterministic signature). The Go
+  `crypto/mldsa` backend exposes **no** deterministic path: `PrivateKey.Sign`
+  returns a fresh randomized signature on every call even when handed a constant
+  all-zero randomness reader (three constant-input runs → three different
+  signatures). So chainpq cannot emit the canonical deterministic signature, and
+  **sigGen** KAT coverage (and any reproducible-signature feature) is blocked on
+  the backend until the stdlib exposes a deterministic / external-µ interface.
+  See [SECURITY.md](SECURITY.md).
+
 ## Blockchain adapters
 
 Cosmos SDK is **Fase 7** (implemented — signature/key-format parity **and**

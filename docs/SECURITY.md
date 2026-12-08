@@ -96,6 +96,40 @@ Adding statistical timing tests for the derivation path is on the pre-audit
 hardening list, and no claim of resistance to a physical side-channel (power,
 electromagnetic, or cache-timing) attacker is made.
 
+## Signing randomness (hedged, non-deterministic)
+
+chainpq always signs with fresh randomness drawn from `crypto/rand` (the FIPS 204
+**hedged** default). The same key, message, and context therefore produce a
+**different** signature on every call. This is expected and does not weaken the
+signature: ML-DSA signature validity is defined by the verifier, not by
+reproducibility of the signer's output.
+
+The Go `crypto/mldsa` backend exposes **no deterministic signing path**:
+`PrivateKey.Sign` stays randomized even when handed a fixed (all-zero) randomness
+reader, so chainpq cannot produce the FIPS 204 canonical deterministic signature
+(`rnd = 0^32`). A manual cross-check against an independent implementation
+(noble-post-quantum), which *can* produce that canonical deterministic signature
+and matches the NIST KAT, confirmed this; it is recorded in
+[COMPATIBILITY.md](COMPATIBILITY.md).
+
+Implications:
+
+- **Interoperability is unaffected.** A signature from any conformant ML-DSA
+  implementation verifies under chainpq and vice versa; byte-identical output was
+  never required for interop (keys are identical and signatures cross-verify).
+- **Dependence on the OS CSPRNG.** The per-signature hedge is only as good as
+  `crypto/rand`. A degraded RNG weakens the hedge but does **not** expose the
+  private key — ML-DSA stays secure even under the deterministic `rnd = 0^32`
+  variant — so this is a defense-in-depth property, not a key-recovery risk.
+- **Hedged is the conservative default.** Hedged signing is generally preferred
+  over deterministic for resistance to fault and side-channel correlation, so the
+  backend's randomized-only behavior fits chainpq's threat model. It only
+  precludes reproducible-signature features and sigGen known-answer coverage (the
+  committed NIST oracle is therefore sigVer-only; see
+  [COMPATIBILITY.md](COMPATIBILITY.md)).
+- **No secret leakage.** Signing emits no secret material on any path (see the
+  threat-model notes above).
+
 ## Best-effort memory wiping caveat
 
 chainpq zeroes intermediate secret buffers where it can. All packages (wallet,

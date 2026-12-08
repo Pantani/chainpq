@@ -20,6 +20,12 @@ All notable changes to chainpq are recorded here. The format follows
   round-trips chainpq's own sign/verify would be caught here. Idea from a review
   of noble-post-quantum. Provenance (source commit + full-file SHA-256) is
   recorded in the vector file's `_source` block and `docs/COMPATIBILITY.md`.
+  The finding behind the sigVer-only scope — the Go `crypto/mldsa` backend
+  exposes no deterministic signing path, so signatures are hedged (randomized)
+  and byte-identical output across implementations is not achievable from
+  chainpq, while keygen and cross-verify interop hold (validated against
+  noble-post-quantum, which matches the NIST deterministic KAT) — is documented
+  in `docs/SECURITY.md` and `docs/COMPATIBILITY.md`.
 
 ### Fixed
 
