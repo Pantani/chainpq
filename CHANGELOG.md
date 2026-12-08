@@ -60,12 +60,25 @@ All notable changes to chainpq are recorded here. The format follows
   (the old "Keys are unaudited and not FIPS-certified" sentence was removed
   in the PR 1 banner uplift, so CI was red on the stale substring). No
   behavior change.
-- **`adapters/cosmos` multisig test asserts the wrapped SDK cause stays
-  reachable.** `TestVerifyMultisigPartsSurfacesAssemblyError` now also calls
-  `errors.Unwrap` on the returned assembly error to pin that the second `%w`
-  verb in `fmt.Errorf("%w: part %d: %w", ErrUnknownMember, i, err)` keeps the
-  SDK's own cause in the chain — a guard against a future accidental
-  regression to `%v`. No wire-format or API change.
+- **`adapters/cosmos` multisig test now actually exercises the two-`%w`
+  wrapper in `VerifyMultisig`.** A first attempt added an `errors.Unwrap`
+  assertion to `TestVerifyMultisigPartsSurfacesAssemblyError`, but that test's
+  non-member input is rejected one step earlier (at the `memberIndex` check,
+  wrapped with a single `%w`), so the assertion passed trivially on the
+  sentinel itself and never reached the two-`%w` branch at all. Replaced with
+  `TestVerifyMultisigWrapsSDKCause`, which assembles valid member signatures
+  over one message and verifies against a different message: that drives the
+  SDK's `LegacyAminoPubKey.VerifyMultisignature` to reject the parts, which
+  is the branch that hits `fmt.Errorf("%w: %w", ErrMultisigVerification,
+  sdkErr)`. The test uses the `Unwrap() []error` form (Go 1.20+ multi-wrap)
+  to confirm BOTH the sentinel and the SDK cause are in the wrapped slice —
+  a real guard against a future accidental regression to `%v`.
+  `TestVerifyMultisigPartsSurfacesAssemblyError` was restored to its focused
+  "assembly error passthrough" claim. No wire-format or API change.
+- **`docs/COMPATIBILITY.md` toolchain-table Required floor matches `go.mod`.**
+  The Required column previously read "1.27.4+", which did not match
+  `go.mod`'s `go 1.27`. Required is now "1.27 (per `go.mod`)"; `go1.27.4`
+  remains the Phase 6 verified environment column.
 - **`docs/COMPATIBILITY.md` caveats corrected for upstream native ML-DSA (Sui,
   NEAR) and BIP-360 (Bitcoin).** The Sui and NEAR sections asserted ML-DSA was
   "not a native key type" and verifiable only inside a Move module / WASM

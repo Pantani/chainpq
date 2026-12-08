@@ -12,7 +12,7 @@ columns with real pass/fail evidence.
 
 | Item | Required | This environment (verified Phase 6) | Notes |
 |------|----------|-------------------------------------|-------|
-| Go | 1.27.4+ | ✅ **go1.27.4** | `crypto/mldsa` was added to the Go stdlib in **Go 1.27** (listed as a New package in the Go 1.27 release notes); chainpq's 1.27.4 floor picks up the first patch after the addition and brings the Go 1.27.4 toolchain's FIPS 140-3 module (v1.26.0) |
+| Go | 1.27 (per `go.mod`) | ✅ **go1.27.4** | `crypto/mldsa` was added to the Go stdlib in **Go 1.27** (listed as a New package in the Go 1.27 release notes). `go.mod` pins the floor at `go 1.27`; the verified environment is `go1.27.4`, which brings the Go 1.27.4 toolchain's FIPS 140-3 module (v1.26.0). The *certified* toolchain floor is higher than the build floor — see the FIPS section below |
 | OS / arch (dev) | — | ✅ **darwin/arm64** | macOS Apple Silicon |
 | CI targets | macOS arm64, Linux amd64/arm64 | _pending_ | per plan Fase 9 |
 | `crypto/mldsa` compiles & runs | yes | ✅ confirmed on go1.27.4 darwin/arm64 | both `examples/` build (`go build ./...`), vet clean, and run end to end (create + sign + verify). If unavailable under a FIPS 140-3 module build, chainpq returns `ErrMLDSAUnavailable`; **no** silent CIRCL fallback |

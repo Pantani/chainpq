@@ -324,8 +324,6 @@ func TestVerifyMultisigNilData(t *testing.T) {
 // TestVerifyMultisigPartsSurfacesAssemblyError proves the one-shot form returns
 // the assembly error unchanged (not a verification error) when a part is
 // malformed, so callers can distinguish a bad input from a failed threshold.
-// It also asserts the underlying SDK cause stays reachable through the error
-// tree (second %w verb in the wrapper), not only the sentinel.
 func TestVerifyMultisigPartsSurfacesAssemblyError(t *testing.T) {
 	cases := loadXiCases(t)
 	msg := []byte("assembly error passthrough")
@@ -343,11 +341,64 @@ func TestVerifyMultisigPartsSurfacesAssemblyError(t *testing.T) {
 	if errors.Is(err, ErrMultisigVerification) {
 		t.Fatal("assembly error must not be reported as a verification failure")
 	}
-	// The wrapper uses two %w verbs; the SDK's own error must remain in the
-	// chain so callers can inspect the cause with errors.Unwrap/As beyond the
-	// sentinel.
-	unwrapped := errors.Unwrap(err)
-	if unwrapped == nil {
-		t.Fatal("assembly error must wrap an underlying cause, got nil from errors.Unwrap")
+}
+
+// TestVerifyMultisigWrapsSDKCause proves the two-%w wrapper in VerifyMultisig
+// preserves BOTH the ErrMultisigVerification sentinel AND the SDK's own cause
+// in the error chain, so callers can inspect either side with errors.Is and
+// multi-wrap traversal. Signing msg1 and verifying against msg2 drives the
+// SDK's LegacyAminoPubKey.VerifyMultisignature to reject every member sig,
+// which is the branch that hits the fmt.Errorf("%w: %w", ...) wrapper.
+func TestVerifyMultisigWrapsSDKCause(t *testing.T) {
+	cases := loadXiCases(t)
+	signedMsg := []byte("chainpq multisig — the signed message")
+	verifyMsg := []byte("chainpq multisig — a DIFFERENT message")
+	pubs := memberPubs(t, cases, 3)
+	mpk, err := NewMultisigPubKey(2, pubs)
+	if err != nil {
+		t.Fatalf("NewMultisigPubKey: %v", err)
+	}
+	parts := []MultisigSignature{
+		signPart(t, cases[0].xi, signedMsg),
+		signPart(t, cases[1].xi, signedMsg),
+	}
+	md, err := AssembleMultisig(mpk, parts)
+	if err != nil {
+		t.Fatalf("AssembleMultisig over valid signers must succeed, got %v", err)
+	}
+	err = VerifyMultisig(mpk, verifyMsg, md)
+	if err == nil {
+		t.Fatal("want VerifyMultisig to fail on message mismatch, got nil")
+	}
+	if !errors.Is(err, ErrMultisigVerification) {
+		t.Fatalf("want ErrMultisigVerification in chain, got %v", err)
+	}
+	// The wrapper uses two %w verbs, so the returned error implements
+	// Unwrap() []error. Confirm both the sentinel and the SDK cause are
+	// present — the SDK cause is a distinct error, not just the sentinel.
+	type multiWrap interface{ Unwrap() []error }
+	mw, ok := err.(multiWrap)
+	if !ok {
+		t.Fatalf("want multi-wrap error from two %%w verbs, got %T", err)
+	}
+	causes := mw.Unwrap()
+	if len(causes) < 2 {
+		t.Fatalf("want at least 2 wrapped causes, got %d: %v", len(causes), causes)
+	}
+	var sawSentinel, sawSDKCause bool
+	for _, c := range causes {
+		if errors.Is(c, ErrMultisigVerification) {
+			sawSentinel = true
+			continue
+		}
+		if c != nil {
+			sawSDKCause = true
+		}
+	}
+	if !sawSentinel {
+		t.Error("sentinel ErrMultisigVerification missing from wrapped causes")
+	}
+	if !sawSDKCause {
+		t.Error("SDK cause missing from wrapped causes (second %w verb is not carrying anything)")
 	}
 }
