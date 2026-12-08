@@ -89,15 +89,18 @@ func stdinSource(path string) bool {
 }
 
 // loadMnemonicAndMessageFromStdin reads both the mnemonic and the message
-// from one stdin stream: first line as mnemonic, remainder as message.
+// from one stdin stream: first line as mnemonic, remainder as message. The
+// message read goes through readLimitedMessageFromReader, which enforces the
+// same cap readMessage enforces — a stdin message over the cap is rejected,
+// never silently truncated into a prefix.
 func loadMnemonicAndMessageFromStdin(stdin io.Reader) (string, []byte, error) {
 	phrase, err := readMnemonic(stdin)
 	if err != nil {
 		return "", nil, err
 	}
-	msg, err := io.ReadAll(io.LimitReader(stdin, maxMessageLen+1))
+	msg, err := readLimitedMessageFromReader(stdin)
 	if err != nil {
-		return "", nil, fmt.Errorf("read message: %w", err)
+		return "", nil, err
 	}
 	return phrase, msg, nil
 }

@@ -57,8 +57,11 @@ type Options struct {
 // schemes. It holds the backend key in an unexported field, is safe for
 // concurrent use, and must be created with NewFromSeed. Its zero value is not
 // usable. The key is secret: it never serializes and never appears in logs,
-// errors, or String.
+// errors, or String. It is always used through a pointer and must not be
+// copied — the _ noCopy field makes `go vet -copylocks` enforce this at build
+// time.
 type Key struct {
+	_      noCopy
 	scheme derivation.Scheme
 	sk     *mldsa.PrivateKey
 }

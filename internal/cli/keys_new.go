@@ -49,15 +49,15 @@ func emitNew(a *newKeysArgs, phrase string, v publicView, stdout, stderr io.Writ
 			_, _ = fmt.Fprintf(stderr, "chainpq keys new: %v\n", err)
 			return ExitFail
 		}
-		return emitNewFileMode(a, v, stdout)
+		return emitNewFileMode(a, v, stdout, stderr)
 	}
-	return emitNewStdoutMode(a, phrase, v, stdout)
+	return emitNewStdoutMode(a, phrase, v, stdout, stderr)
 }
 
 // emitNewFileMode announces the mnemonic file and prints the public view.
-func emitNewFileMode(a *newKeysArgs, v publicView, stdout io.Writer) int {
+func emitNewFileMode(a *newKeysArgs, v publicView, stdout, stderr io.Writer) int {
 	if a.asJSON {
-		return writeJSONOrFail(stdout, newKeysFileJSON{
+		return writeJSONOrFail(stdout, stderr, newKeysFileJSON{
 			MnemonicFile: a.mnemonicOut,
 			publicView:   v,
 		})
@@ -71,9 +71,9 @@ func emitNewFileMode(a *newKeysArgs, v publicView, stdout io.Writer) int {
 
 // emitNewStdoutMode prints the mnemonic to stdout, bracketed by the warning
 // banner, and then the public view.
-func emitNewStdoutMode(a *newKeysArgs, phrase string, v publicView, stdout io.Writer) int {
+func emitNewStdoutMode(a *newKeysArgs, phrase string, v publicView, stdout, stderr io.Writer) int {
 	if a.asJSON {
-		return writeJSONOrFail(stdout, newKeysStdoutJSON{
+		return writeJSONOrFail(stdout, stderr, newKeysStdoutJSON{
 			Mnemonic:   phrase,
 			publicView: v,
 		})
@@ -84,10 +84,12 @@ func emitNewStdoutMode(a *newKeysArgs, phrase string, v publicView, stdout io.Wr
 	return ExitOK
 }
 
-// writeJSONOrFail encodes v on stdout and reports any encode failure.
-func writeJSONOrFail(stdout io.Writer, v any) int {
+// writeJSONOrFail encodes v on stdout and reports any encode failure on
+// stderr — never on stdout, since callers may be piping stdout and a
+// diagnostic there would corrupt the consumer's JSON stream.
+func writeJSONOrFail(stdout, stderr io.Writer, v any) int {
 	if err := json.NewEncoder(stdout).Encode(v); err != nil {
-		_, _ = fmt.Fprintf(stdout, "chainpq keys new: encode: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "chainpq keys new: encode: %v\n", err)
 		return ExitFail
 	}
 	return ExitOK

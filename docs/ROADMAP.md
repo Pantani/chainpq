@@ -89,17 +89,23 @@ key:
 
 | Upstream scheme | Chains moving toward it | Relationship to chainpq |
 |-----------------|-------------------------|-------------------------|
-| **ML-DSA-65** (chainpq's) | Cosmos SDK (`mldsa65` key types) · NEAR (native access keys, **live on mainnet**, NEP-645) · Sui (native, **devnet/testnet**; mainnet targeted Q1 2027) | **convergent** — the targets where a chainpq ML-DSA-65 key is or will be natively verifiable |
-| **ML-DSA-44** | Ethereum (EIP-8051 / EIP-8164), Solana recovery keys | adapter emits 65, not 44 |
-| **Hash-based / SLH-DSA / FN-DSA (Falcon)** | Aptos (AIP-137 = SLH-DSA), Polkadot, Sui vault track (SLH-DSA), Bitcoin PQ candidates | chainpq does not implement these (blocked on a Go stdlib backend) |
+| **ML-DSA-65** (chainpq's) | Cosmos SDK (`mldsa65` key types) · NEAR (native access keys, **live on mainnet**, NEP-645) · Sui (native, **devnet/testnet**; a late-2026 Sui release ships mainnet enablement — on-chain activation is a separate step gated on validator adoption of the enabling protocol version) | **convergent** — the targets where a chainpq ML-DSA-65 key is or will be natively verifiable |
+| **ML-DSA-44 / 65 / 87 (Ethereum precompiles)** | Ethereum (EIP-8051 / EIP-8164 target ML-DSA-44; **EIP-8355** Draft 2026-07-30 proposes precompiles for all three parameter sets) | all three EIPs are Draft; EIP-8355's test vectors have been merged and reverted upstream (key encoding not yet stable) |
+| **Hash-based / SLH-DSA / FN-DSA (Falcon)** | Aptos (AIP-136 = SLH-DSA-SHA2-128s), Polkadot, Sui vault track (SLH-DSA), Bitcoin PQ candidates | chainpq does not implement these (blocked on a Go stdlib backend) |
 
 Consequence: the Bitcoin/Solana/Substrate/Aptos adapters stay **illustrative**,
 because their chains target a different parameter set (or no PQ signature path at
 all). The **Cosmos, NEAR, and Sui** tracks are the genuine convergence bets —
 NEAR and Sui now verify native ML-DSA-65 (NEAR on mainnet; Sui on devnet/testnet,
-mainnet Q1 2027) — though real adapters there still depend on the hard gate
-below. None of this implies real-funds readiness. _(Native-PQ status verified
-against public reporting 2026-12-07; schemes/merge facts are primary-sourced,
+with a late-2026 Sui release shipping mainnet enablement — on-chain activation
+gated on validator adoption of the enabling protocol version) — though real
+adapters there still depend on the hard gate below. **Mnemonic-level parity
+caveat**: NEP-649 chose SLIP-10 HMAC-SHA512 for NEAR's ML-DSA-65 mnemonic →
+account-key derivation (key string `"ML-DSA-65 seed"`), not PQHD's BIP-85 /
+SHAKE256 path, so the same BIP-39 mnemonic yields DIFFERENT keys in chainpq
+vs. a NEAR wallet (bytes still cross-verify at the shared `xi` level). None
+of this implies real-funds readiness. _(Native-PQ status verified against
+public reporting 2026-12-08; schemes/merge facts are primary-sourced,
 protocol-version/date specifics secondary — confirm against primary release
 notes before building.)_
 

@@ -204,6 +204,46 @@ func TestReadMessageAtExactLimit(t *testing.T) {
 	}
 }
 
+// TestLoadMnemonicAndMessageFromStdinOversized is the sibling of
+// TestReadMessageOversized for the keys-sign stdin path: when both the
+// mnemonic and the message come from stdin, an over-cap message must be
+// rejected the same way, not silently truncated into a prefix. This path
+// used to call io.ReadAll(io.LimitReader(..., maxMessageLen+1)) without
+// then checking len — so a >10 MiB stdin payload would be signed as its
+// prefix. The shared readLimitedMessageFromReader helper closes that
+// drift; this test is its negative control.
+func TestLoadMnemonicAndMessageFromStdinOversized(t *testing.T) {
+	t.Parallel()
+	// A dummy mnemonic line is enough — loadMnemonicAndMessageFromStdin
+	// reads it unvalidated; message-length rejection happens before any
+	// mnemonic validation downstream, so the exact phrase does not matter.
+	stdin := bytes.NewReader(append([]byte("abandon abandon abandon\n"),
+		bytes.Repeat([]byte{'a'}, maxMessageLen+1)...))
+	_, _, err := loadMnemonicAndMessageFromStdin(stdin)
+	if err == nil {
+		t.Fatal("loadMnemonicAndMessageFromStdin oversized: want error, got nil")
+	}
+}
+
+// TestLoadMnemonicAndMessageFromStdinAtExactLimit mirrors
+// TestReadMessageAtExactLimit for the combined-stdin path: exactly
+// maxMessageLen message bytes after the mnemonic line are accepted.
+func TestLoadMnemonicAndMessageFromStdinAtExactLimit(t *testing.T) {
+	t.Parallel()
+	stdin := bytes.NewReader(append([]byte("abandon abandon abandon\n"),
+		bytes.Repeat([]byte{'a'}, maxMessageLen)...))
+	phrase, msg, err := loadMnemonicAndMessageFromStdin(stdin)
+	if err != nil {
+		t.Fatalf("loadMnemonicAndMessageFromStdin at-limit: %v", err)
+	}
+	if phrase != "abandon abandon abandon" {
+		t.Fatalf("phrase = %q, want %q", phrase, "abandon abandon abandon")
+	}
+	if len(msg) != maxMessageLen {
+		t.Fatalf("len = %d, want %d", len(msg), maxMessageLen)
+	}
+}
+
 // TestKeyring_SignOversizedMessage end-to-ends the CLI oversize guard:
 // a message file bigger than maxMessageLen must fail with ExitFail and
 // no signature leaking to stdout.

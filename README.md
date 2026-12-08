@@ -2,7 +2,9 @@
 
 Post-quantum hierarchical-deterministic wallet primitives for Go: a BIP-39
 mnemonic layer, PQHD v0.1.0 key derivation, and ML-DSA-65 (FIPS 204) signatures,
-tied together by a small high-level `wallet` API.
+tied together by a small high-level `wallet` API, a password-encrypted on-disk
+`keyring`, a stateless reference CLI, and nine chain-isolated adapter
+submodules.
 
 > ## EXPERIMENTAL — DO NOT USE FOR REAL FUNDS
 >
@@ -11,17 +13,55 @@ tied together by a small high-level `wallet` API.
 > **unaudited** and **not FIPS-validated**. Keys produced here must not protect
 > real assets. See [Limits](#limits).
 
+## Features at a glance
+
+- **BIP-39 mnemonics.** 24-word generation and validation (`mnemonic.NewMnemonic24`,
+  `Validate`, `ToSeed`).
+- **PQHD v0.1.0 derivation.** Draft post-quantum HD path, pinned byte-for-byte
+  against upstream test vectors (`experimental/pqhdv010`).
+- **ML-DSA signatures.** All three FIPS 204 parameter sets — `MLDSA44`,
+  `MLDSA65`, `MLDSA87` — via the Go 1.27 standard library `crypto/mldsa`.
+- **High-level wallet.** `Create` / `Restore` / `Sign` / `Verify` /
+  `Fingerprint` / `Destroy`, with best-effort secret wiping.
+- **Encrypted on-disk keyring.** PBKDF2-HMAC-SHA512 (600,000 iters) +
+  AES-256-GCM, with AEAD-bound metadata, atomic+fsynced writes, and per-OS
+  default paths.
+- **Reference CLI (`chainpq`).** Two groups: `keys` (stateless) and `keyring`
+  (encrypted store). Mnemonics, BIP-39 passphrases, and KEKs never come from
+  command-line arguments.
+- **Nine chain-isolated adapter submodules.** Two Cosmos ML-DSA-65 signature +
+  key-format + address bridges (`cosmos` and its version-pinned sibling
+  `cosmos-next`) plus seven verify-in-Go prototypes (NEAR, Sui, Aptos, Solana,
+  Ethereum, Substrate, Bitcoin).
+- **No hand-rolled crypto.** Every primitive comes from `crypto/*`,
+  `golang.org/x/crypto` under its reviewed interface, or the reviewed
+  `decred/dcrd/dcrec/secp256k1/v4` (used only for scalar arithmetic, no point
+  math).
+- **Hard quality gates.** ≥90% per-package coverage, cyclomatic ≤6, cognitive
+  ≤8, race-clean tests, persistent fuzz corpus, `govulncheck` across every
+  module.
+
 ## Installation
+
+Library:
 
 ```bash
 go get github.com/Pantani/chainpq
+```
+
+CLI:
+
+```bash
+go install github.com/Pantani/chainpq/cmd/chainpq@latest
+# or from a checkout:
+go build ./cmd/chainpq
 ```
 
 ## Requirements
 
 | Requirement | Detail |
 |-------------|--------|
-| Go | **1.27+** — ML-DSA lives in the standard library `crypto/mldsa` (in the stdlib since Go 1.26; chainpq's 1.27+ floor is a conservative minimum) |
+| Go | **1.27+** — ML-DSA lives in the standard library `crypto/mldsa`, **new in Go 1.27** (listed as a new package in the Go 1.27 release notes). Go 1.26 and earlier cannot build chainpq |
 | Backend | `crypto/mldsa` must ship with the toolchain; if it is absent at compile time the build fails. Where the package is present but unavailable at runtime (for example a FIPS 140-3 build that disables it), chainpq returns `chainpq.ErrMLDSAUnavailable` rather than falling back to another implementation. Callers can branch on that only with `errors.Is` at runtime |
 | Tested on | Go 1.27.4, darwin/arm64 — see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
 
@@ -33,21 +73,7 @@ the secp256k1 scalar arithmetic to the reviewed
 `github.com/decred/dcrd/dcrec/secp256k1/v4` — no curve point math is performed
 and none is hand-rolled.
 
-## API overview
-
-| Package | Purpose |
-|---------|---------|
-| `github.com/Pantani/chainpq` | Root package: stable sentinel errors (`ErrInvalidMnemonic`, `ErrUnsupportedScheme`, `ErrInvalidIndex`, `ErrInvalidSeedLength`, `ErrMLDSAUnavailable`, `ErrVerification`, `ErrWalletDestroyed`) for `errors.Is`. |
-| `.../mnemonic` | BIP-39: `NewMnemonic24`, `Validate`, `ToSeed`. |
-| `.../derivation` | Non-secret derivation scope: `Params{CoinType, Scheme, Account, Index}`, the `Scheme` registry, and the active ML-DSA schemes `MLDSA44` (200), `MLDSA65` (201), `MLDSA87` (202). Contains no cryptography. |
-| `.../experimental/pqhdv010` | The **draft** PQHD v0.1.0 derivation (`DeriveSeed`; `DeriveMLDSA65Seed` is a retained wrapper). All derivation math lives here, behind the `experimental/` path, to signal its draft status. |
-| `.../signature` | ML-DSA wrapper for all three schemes: `NewFromSeed(scheme, xi)`, `(*Key).Sign`, `(*Key).Scheme`, `Verify(scheme, …)`, `Options` (the ML-DSA-65 `NewMLDSA65FromSeed`/`VerifyMLDSA65`/`MLDSA65Key` helpers are retained). The only place the `crypto/mldsa` backend is used. |
-| `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Verify`, `Scheme`, `Fingerprint`, `Destroy`, `String`. |
-| `.../keyring` | Password-encrypted on-disk store: `Open`, `OpenWithOptions`, `Store`, `Load`, `Get`, `List`, `Delete`, `Rekey`. Seals the mnemonic + optional BIP-39 passphrase under a user-chosen KEK with Argon2id (memory-hard; `golang.org/x/crypto/argon2`) + XChaCha20-Poly1305 (`golang.org/x/crypto/chacha20poly1305`). Every write-side operation appends one audit line to `audit.log`. Phase-1 entries (PBKDF2+AES-GCM) remain readable and migrate in-place via `Rekey` / `chainpq keyring upgrade`. See [`docs/KEYRING.md`](docs/KEYRING.md). |
-| `.../cmd/chainpq` | Reference CLI. Two groups: `chainpq keys {new,show,sign,verify}` (stateless) and `chainpq keyring {add,list,show,sign,upgrade,delete}` (on-disk, encrypted). Mnemonics, BIP-39 passphrases, and keyring KEKs never come from command-line arguments. See [`docs/CLI.md`](docs/CLI.md) and [`docs/KEYRING.md`](docs/KEYRING.md). |
-| `.../adapters/<chain>` | Nine chain-isolated submodules (each its own `go.mod`): a real Cosmos bridge plus eight verify-in-Go prototypes. Pick one, read its README for status + PQ convergence. See [`adapters/README.md`](adapters/README.md). |
-
-### Usage
+## Quick start (library)
 
 ```go
 package main
@@ -96,6 +122,158 @@ Runnable versions live in [`examples/create-wallet`](examples/create-wallet) and
 seed, or private key; `sign-message` restores from a clearly labeled **public**
 BIP-39 test vector.
 
+## CLI (`chainpq`)
+
+The reference CLI has two groups. Full flag reference in
+[`docs/CLI.md`](docs/CLI.md); encrypted-store details in
+[`docs/KEYRING.md`](docs/KEYRING.md).
+
+### Secret-handling model (both groups)
+
+- **Mnemonics** come from **stdin** or `--mnemonic-file PATH`. They are
+  **never** accepted on the command line (process arguments are visible to
+  other local users via `/proc` or `ps`).
+- **BIP-39 passphrases** come from the environment variable named by
+  `--passphrase-env VAR`. Empty or unset = no passphrase.
+- **Keyring KEKs** come from stdin or `--kek-env VAR`. Unset / empty is
+  rejected (no silent fall-back to an empty-password KEK). KEKs read from
+  stdin are trimmed of surrounding whitespace; a KEK read from `--kek-env`
+  keeps every byte in the variable's value, so a KEK stored via env with
+  leading or trailing whitespace cannot be re-entered from stdin.
+- No command embeds a mnemonic, BIP-39 passphrase, seed, KEK, or private key
+  read from stdin, `--mnemonic-file`, `--kek-env`, or `--passphrase-env` in an
+  error message or log. Operator-supplied **command-line arguments** are a
+  separate matter: they are already visible in `/proc` / `ps`, and a
+  usage-error diagnostic can echo extra positionals back to stderr — keep
+  secrets off the command line.
+
+### `chainpq keys` — stateless
+
+Derives on demand from a BIP-39 mnemonic. Nothing is persisted (except the one
+explicit backup path `keys new --mnemonic-out`).
+
+| Command | What it does |
+|---------|--------------|
+| `keys new`    | Generate a fresh 24-word mnemonic and derive its wallet. Default prints the mnemonic on stdout with a warning banner; `--mnemonic-out PATH` writes it to a `0600` file (refuses overwrite) and stdout then only carries the public view. |
+| `keys show`   | Restore from an existing mnemonic and print the public view (scheme, PQHD path, fingerprint, hex public key). Never echoes the mnemonic. |
+| `keys sign`   | Sign a message with a wallet derived from an existing mnemonic. `--format hex` or `base64`, `--context` for the FIPS 204 signing context. |
+| `keys verify` | Verify a signature against a public key. Exits `0` on OK, `3` on cryptographic mismatch. |
+
+Shared derivation flags across `new`, `show`, and `sign`:
+`--scheme {mldsa44|mldsa65|mldsa87}`, `--coin-type`, `--account`, `--index`,
+`--passphrase-env VAR`. Those three commands also take `--json` for
+scripting. `keys verify` is independent — it reads only `--scheme`,
+`--pubkey-file` (required), `--signature-file` (required),
+`--signature-format {hex|base64}`, `--message-file`, and `--context`.
+
+End-to-end round-trip:
+
+```bash
+# One-time: generate a wallet, keep its mnemonic in a 0600 file.
+chainpq keys new --mnemonic-out mnemonic.txt --json > wallet.json
+
+# Pull its public key out.
+jq -r .public_key_hex wallet.json > pub.hex
+
+# Sign a message.
+jq -r '.signature' \
+  <(chainpq keys sign --json --message-file tx.bin < mnemonic.txt) \
+  > sig.hex
+
+# Verify it.
+chainpq keys verify \
+  --pubkey-file pub.hex \
+  --signature-file sig.hex \
+  --message-file tx.bin
+# → OK
+```
+
+### `chainpq keyring` — password-encrypted store
+
+Seals the 24-word mnemonic plus the optional BIP-39 passphrase into a file on
+disk under a user-chosen KEK. One file per entry at mode `0600`, inside a
+`0700` directory. Default path is `$XDG_DATA_HOME/chainpq/keyring/` on Linux/BSD
+and `~/Library/Application Support/chainpq/keyring/` on macOS; override with
+`--keyring-dir DIR`.
+
+| Command | What it does |
+|---------|--------------|
+| `keyring add NAME`    | Seal an existing mnemonic (from stdin or `--mnemonic-file`) into a new entry. KEK from stdin or `--kek-env`. |
+| `keyring list`        | Metadata-only listing (name, scheme, fingerprint, created_at). No decryption. |
+| `keyring show NAME`   | Metadata for one entry. No decryption, no KEK required. |
+| `keyring sign NAME`   | Unlock + sign a message with the entry's ML-DSA key. |
+| `keyring delete NAME` | Remove an entry file. Requires `--yes`. |
+
+Cryptographic recipe per entry: `dek = PBKDF2-HMAC-SHA512(KEK, salt=32B,
+iters=600_000, dkLen=32)`; `ct = AES-256-GCM(dek, nonce=12B).Seal({mnemonic,
+bip39_passphrase}, aad = canonical(metadata))`. The visible metadata (name,
+scheme, coin type, account, index, fingerprint, created_at) is bound as AEAD
+additional data at seal time, so tampering fails the tag check at `Load`
+rather than decrypting under a swapped derivation path. Writes are atomic and
+fsynced.
+
+```bash
+# Seal an existing mnemonic.
+printf '%s\n%s\n' "$KEK" "$MNEMONIC" | chainpq keyring add primary
+
+# Sign a message with it.
+printf '%s\n%s' "$KEK" "$MESSAGE" | chainpq keyring sign primary
+```
+
+Exit codes: `0` success, `1` runtime error, `2` usage error, `3` only
+`keys verify` for a signature mismatch.
+
+### What the CLI deliberately does **not** do
+
+- No key export / import formats (PEM, JSON, Cosmos keyring exports). The
+  mnemonic, the optional BIP-39 passphrase, and the four
+  `--scheme/--coin-type/--account/--index` flags **are** the export format:
+  all five inputs are required to reproduce the same wallet, and a
+  non-empty passphrase that is lost cannot be recovered from the mnemonic
+  alone.
+- No transaction-signing helpers for specific chains. `keys sign` returns raw
+  ML-DSA signatures; chain-specific framing lives in `adapters/*`.
+- No TTY prompts for passwords or passphrases. Secrets stay out of the
+  terminal history and out of command-line arguments; a password manager or
+  an environment variable is the caller's job.
+
+## API overview
+
+| Package | Purpose |
+|---------|---------|
+| `github.com/Pantani/chainpq` | Root package: stable sentinel errors (`ErrInvalidMnemonic`, `ErrUnsupportedScheme`, `ErrInvalidIndex`, `ErrInvalidSeedLength`, `ErrMLDSAUnavailable`, `ErrVerification`, `ErrWalletDestroyed`) for `errors.Is`. |
+| `.../mnemonic` | BIP-39: `NewMnemonic24`, `Validate`, `ToSeed`. |
+| `.../derivation` | Non-secret derivation scope: `Params{CoinType, Scheme, Account, Index}`, the `Scheme` registry, and the active ML-DSA schemes `MLDSA44` (200), `MLDSA65` (201), `MLDSA87` (202). Contains no cryptography. |
+| `.../experimental/pqhdv010` | The **draft** PQHD v0.1.0 derivation (`DeriveSeed`; `DeriveMLDSA65Seed` is a retained wrapper). All derivation math lives here, behind the `experimental/` path, to signal its draft status. |
+| `.../signature` | ML-DSA wrapper for all three schemes: `NewFromSeed(scheme, xi)`, `(*Key).Sign`, `(*Key).Scheme`, `Verify(scheme, …)`, `Options` (the ML-DSA-65 `NewMLDSA65FromSeed`/`VerifyMLDSA65`/`MLDSA65Key` helpers are retained). The only place the `crypto/mldsa` backend is used. |
+| `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Verify`, `Scheme`, `Fingerprint`, `Destroy`, `String`. |
+| `.../keyring` | Password-encrypted on-disk store: `Open`, `Store`, `Load`, `Get`, `List`, `Delete`. Seals the mnemonic + optional BIP-39 passphrase under a user-chosen KEK with PBKDF2-HMAC-SHA512 (600,000 iters) + AES-256-GCM. See [`docs/KEYRING.md`](docs/KEYRING.md). |
+| `.../multisig` | Chain-agnostic k-of-n ML-DSA multisig primitive. ML-DSA has no native aggregation, so a multisig is a *collection* of independent signatures; each adapter's multisig helper documents the byte budget relative to the chain's native signature. |
+| `.../cmd/chainpq` | Reference CLI. Two groups: `chainpq keys {new,show,sign,verify}` (stateless) and `chainpq keyring {add,list,show,sign,delete}` (on-disk, encrypted). See [`docs/CLI.md`](docs/CLI.md) and [`docs/KEYRING.md`](docs/KEYRING.md). |
+| `.../adapters/<chain>` | Nine chain-isolated submodules (each its own `go.mod`): two Cosmos bridges (`cosmos`, `cosmos-next`) plus seven verify-in-Go prototypes. Pick one, read its README for status + PQ convergence. See [`adapters/README.md`](adapters/README.md). |
+
+## Adapters at a glance
+
+Each adapter is a **separate Go module** so a chain's heavy SDK never leaks
+into callers of the library. A root `go build ./...` does not walk into them;
+`make gates-all` sweeps the root plus every adapter in one command.
+
+| Adapter | Kind | Chain's PQ direction | On-chain today |
+|---------|------|----------------------|----------------|
+| [`cosmos/`](adapters/cosmos/README.md)           | **Real signature + key-format + address bridge** (uses the SDK's own `crypto/keys/mldsa65`) | **ML-DSA-65** (convergent) | **No** — bridge, not activation |
+| [`cosmos-next/`](adapters/cosmos-next/README.md) | Version-pinned sibling of `cosmos/` for CI matrix across SDK releases | ML-DSA-65 | — |
+| [`near/`](adapters/near/README.md)               | Verifier-contract **prototype** (verify-in-Go) | **ML-DSA-65** mainnet (NEP-645 Final, nearcore v2.13) | Native on mainnet, but **not via this adapter** |
+| [`sui/`](adapters/sui/README.md)                 | Verifier-module **prototype** (verify-in-Go)   | **ML-DSA-65** devnet/testnet (flag `0x07`, mainnet Q1 2027) | Native on devnet/testnet, but **not via this adapter** |
+| [`aptos/`](adapters/aptos/README.md)             | Verifier-module **prototype** (verify-in-Go)   | AIP-137 → **SLH-DSA** (hash-based, not ML-DSA) | No |
+| [`solana/`](adapters/solana/README.md)           | Verifier-program **prototype** (verify-in-Go)  | Solana recovery keys → **ML-DSA-44** (different param set) | No |
+| [`ethereum/`](adapters/ethereum/README.md)       | Smart-account **prototype** (verify-in-Go)     | EIP-8051 / EIP-8164 → **ML-DSA-44** (different param set) | No |
+| [`substrate/`](adapters/substrate/README.md)     | Signed-extrinsic **prototype** (verify-in-Go)  | Falcon / FN-DSA track (not ML-DSA) | No |
+| [`bitcoin/`](adapters/bitcoin/README.md)         | **Purely illustrative** — Bitcoin Script has no ML-DSA path | BIP-360 / BIP-361 are Draft; no PQ scheme chosen | No |
+
+For the fully-sourced parity details per adapter (byte sizes, digest encoding,
+limits, vulnerability status) see
+[`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
+
 ## Experimental status
 
 chainpq implements **PQHD v0.1.0**, which has no release tags; it is pinned to a
@@ -111,8 +289,8 @@ code — never the code alone.
   unaudited. The ML-DSA primitive it calls runs inside the CMVP-validated Go
   Cryptographic Module (FIPS 140-3 certificate #5581) when built with
   `GOFIPS140=v1.26.0` on a toolchain that carries the validated module, but
-  chainpq's own derivation, wallet, and secret handling are themselves neither
-  FIPS-validated nor independently audited.
+  chainpq's own derivation, wallet, keyring, and secret handling are themselves
+  neither FIPS-validated nor independently audited.
 - **No native blockchain interop.** chainpq does **not** make Bitcoin, Ethereum,
   Solana, Cosmos, CometBFT, Substrate/Polkadot, NEAR, Aptos, or Sui natively
   accept the ML-DSA-65 keys it generates. A standard Ethereum EOA (secp256k1/ECDSA)
@@ -127,8 +305,11 @@ code — never the code alone.
   nothing is verified on-chain, and each digest is a prototype encoding, not
   the chain's real signing payload. **NEAR** has shipped native ML-DSA-65
   access keys on mainnet (NEP-645 Final, nearcore v2.13), and **Sui** accepts
-  native ML-DSA-65 accounts on devnet/testnet (signature flag `0x07`; mainnet
-  targeted Q1 2027) — but these adapters still verify entirely in Go, not
+  native ML-DSA-65 accounts on devnet/testnet (signature flag `0x07`); a
+  late-2026 Sui release ships mainnet enablement, with on-chain activation
+  gated on validator adoption of the enabling protocol version (confirm the
+  live release and protocol version against Sui's own release notes before
+  relying on it) — but these adapters still verify entirely in Go, not
   on-chain. Ethereum, Solana, Substrate/Polkadot, and Aptos do not yet accept
   ML-DSA as a native key type. The Bitcoin adapter is **purely illustrative**: Bitcoin Script has no
   ML-DSA opcode and no way to verify ML-DSA on any network (it would need a new
@@ -142,16 +323,22 @@ code — never the code alone.
 - **Best-effort secret wiping.** `Destroy` zeroes retained buffers, but Go's
   garbage collector may have already copied them, so wiping is best-effort, not
   guaranteed.
+- **Keyring is not a hardware wallet.** A keylogger, swap file, or core dump on
+  a host compromised right now can read the secrets the keyring touches on the
+  next unlock. PBKDF2 is memory-weak; use a long, high-entropy KEK.
 
 ## Further reading
 
+- [`docs/CLI.md`](docs/CLI.md) — the stateless `chainpq keys` CLI reference.
+- [`docs/KEYRING.md`](docs/KEYRING.md) — the encrypted on-disk keyring: threat
+  model, on-disk format, and `chainpq keyring` subcommand reference.
 - [`docs/DERIVATION.md`](docs/DERIVATION.md) — pinned specs, the derivation
   procedure, and ML-DSA / ML-KEM / SLH-DSA distinctions.
 - [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) — what has actually been
   tested.
 - [`docs/SECURITY.md`](docs/SECURITY.md) — secret handling and threat notes.
-- [`docs/CLI.md`](docs/CLI.md) — the stateless `chainpq` CLI: `keys new`,
-  `keys show`, `keys sign`, `keys verify`.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — the hard gate (stable PQHD v1.0 +
+  independent audit + dropping EXPERIMENTAL) and the plan to it.
 - [`adapters/README.md`](adapters/README.md) — the nine chain-isolated
   adapter submodules, at-a-glance status, and PQ-convergence picture.
 
