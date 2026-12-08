@@ -9,6 +9,36 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **NEAR mnemonic-level key derivation (`experimental/nearnep649`).** A
+  new, version-named derivation capability that implements **NEP-649** (now
+  Final) — the wallet standard NEAR adopted for ML-DSA-65 key derivation from a
+  BIP-39 mnemonic (SLIP-0010 HMAC-SHA512, HMAC key string `"ML-DSA-65 seed"`, hardened-only path
+  `m/44'/397'/account'`; the 32-byte `I_L` is the FIPS 204 ML-DSA KeyGen seed).
+  It also renders NEAR's **NEP-645** key representation: `ml-dsa-65:` + base58
+  for the full 1952-byte key, and `ml-dsa-65-hash:` + base58(SHA3-256(
+  `"near:ml-dsa-65-pubkey-hash:v1"` ‖ pubkey)) for the on-chain handle. The
+  package is **standard-library only** (crypto/hmac, crypto/sha512, crypto/sha3,
+  a local non-cryptographic base58 encoder) and reuses chainpq's `mnemonic` and
+  `signature` packages; no new third-party dependency, and the root `go.mod` is
+  unchanged. It sits **beside** PQHD (`experimental/pqhdv010`) and never alters
+  it — the two are distinct schemes, so the **same mnemonic yields different
+  keys** on the two paths (`TestDiffersFromPQHD`). Golden vectors under
+  `experimental/nearnep649/testdata/nep-649/`: the official NEP-649 /
+  SLIP-0010 ML-DSA-65 vectors (from `near/near-slip10`, mirroring the NEP-649
+  vectors, keyGen-ACVP-checked) are reproduced exactly (`xi`, chain code, and
+  the 1952-byte public key for all 12 rows), plus an end-to-end
+  mnemonic → account vector for the standard `"abandon … about"` mnemonic. The
+  official vectors are raw-seed; no published NEAR-*wallet* mnemonic →
+  ML-DSA-65 vector exists yet, so the end-to-end case is a chainpq regression
+  vector built from independently verifiable parts (cross-checks recorded in
+  `PROVENANCE.json`), not a wallet cross-check. A mnemonic's whitespace is
+  canonicalized before the seed is derived, so non-canonical spacing does not
+  silently diverge. Fuzzing with a persisted corpus (`FuzzDeriveSeed`,
+  `FuzzParsePath`). New sentinel `chainpq.ErrInvalidPublicKey`. This is
+  **derivation parity only — not on-chain activation and no real-funds
+  readiness** — and stays **EXPERIMENTAL** under chainpq's hard gate even though
+  the upstream NEP-649/NEP-645 are Final. Documented in `docs/NEAR-PARITY.md`
+  (cross-linked from `docs/DERIVATION.md` and `docs/COMPATIBILITY.md`).
 - **NIST ACVP ML-DSA sigVer known-answer vectors (`signature`).** Pinned a
   subset of the official NIST `ACVP-Server` ML-DSA-sigVer-FIPS204 vectors
   (external/pure/externalMu=false groups; secret keys stripped) at

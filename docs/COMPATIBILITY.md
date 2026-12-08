@@ -990,6 +990,24 @@ chainpq `go.mod` is **unchanged** by this adapter.
 repository must add its own `replace` directive pointing at a checkout of
 chainpq, or wait for a published version.
 
+### Mnemonic-level key-derivation parity (separate capability)
+
+Distinct from this verifier-contract adapter, chainpq now implements **NEP-649**'s
+ML-DSA-65 key derivation from a BIP-39 mnemonic — the wallet standard NEAR
+adopted (now Final) — in the root-module package `experimental/nearnep649`
+(SLIP-0010 HMAC-SHA512, key string `"ML-DSA-65 seed"`, path `m/44'/397'/account'`).
+The **derivation** is tested against the official NEP-649 raw-seed vectors
+(`near/near-slip10`, ACVP-checked keyGen), and it renders NEAR's `ml-dsa-65:`
+and `ml-dsa-65-hash:` string forms (NEP-645). This is **NEP-649 vector
+agreement, not a verified NEAR-wallet cross-check**: those vectors start from
+raw seeds, no published NEAR-*wallet* mnemonic → ML-DSA-65 vector exists yet,
+and the end-to-end mnemonic case is a chainpq regression vector built from
+independently verifiable parts. It is a **separate scheme from PQHD**: the same
+mnemonic yields different keys on the two paths. It remains **derivation only,
+no on-chain activation**, under the hard gate, and does **not** change this
+adapter (which stays an opaque-id Go-only
+prototype). See **[NEAR-PARITY.md](NEAR-PARITY.md)**.
+
 ### What it does
 
 It signs and verifies an ML-DSA-65 (FIPS 204) signature over a SHA-256,
