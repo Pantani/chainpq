@@ -3,16 +3,16 @@
 // parity with NEAR. It is a separate capability that sits BESIDE the PQHD path
 // (experimental/pqhdv010) and never alters it.
 //
-// # Experimental and draft
+// # Experimental
 //
-// The derivation this package implements is a DRAFT. It tracks NEAR's
-// wallet-standard NEP-649 ("ML-DSA-65 key derivation from BIP-39 mnemonics",
-// an open NEPs pull request), which adopts the SLIP-0010 extension to ML-DSA
-// (an open SLIP pull request) and NEP-645's on-chain key representation. The
-// package name carries the NEP number so callers see which draft is pinned;
-// keys are not guaranteed stable until the NEP is finalized. Everything here
-// stays under chainpq's hard gate (a stable PQHD v1.0, an independent audit,
-// and dropping EXPERIMENTAL) and must not protect real assets.
+// This package tracks NEAR's wallet standard NEP-649 ("ML-DSA-65 key derivation
+// from BIP-39 mnemonics", now Final), which adopts the SLIP-0010 extension to
+// ML-DSA and NEP-645's on-chain key representation (also Final). The package
+// name carries the NEP number so callers see which standard is pinned. The
+// upstream NEP being Final does not lift chainpq's own status: everything here
+// stays EXPERIMENTAL and under chainpq's hard gate (a stable PQHD v1.0, an
+// independent audit, and dropping EXPERIMENTAL) and must not protect real
+// assets.
 //
 // This is derivation parity only — reproducing the key a NEAR wallet derives —
 // NOT on-chain activation and NOT a claim of real-funds readiness.

@@ -4,14 +4,13 @@ This document pins the derivation chainpq reproduces to match the ML-DSA-65
 account key a NEAR wallet derives from a BIP-39 mnemonic. The implementation is
 `experimental/nearnep649` (root module, standard-library only).
 
-> **Experimental and draft.** This tracks NEAR's wallet-standard **NEP-649**
-> (an open pull request), which adopts the SLIP-0010 extension to ML-DSA (also
-> an open pull request) and **NEP-645**'s on-chain key representation. It is
-> **derivation parity only** — reproducing the key — **not on-chain
-> activation**, and it implies **no real-funds readiness**. Keys are not
-> guaranteed stable until NEP-649 is finalized. Everything stays under
-> chainpq's hard gate (stable PQHD v1.0 + independent audit + dropping
-> EXPERIMENTAL).
+> **Experimental.** This tracks NEAR's wallet standard **NEP-649** (Final),
+> which adopts the SLIP-0010 extension to ML-DSA and **NEP-645**'s on-chain key
+> representation (also Final). It is **derivation parity only** — reproducing
+> the key — **not on-chain activation**, and it implies **no real-funds
+> readiness**. The upstream NEP being Final does not change chainpq's status:
+> everything here stays **EXPERIMENTAL** and under chainpq's hard gate (stable
+> PQHD v1.0 + independent audit + dropping EXPERIMENTAL).
 
 ## A separate capability from PQHD
 
@@ -35,19 +34,21 @@ inequality for a random 24-word mnemonic.
 
 | Spec | What it fixes | Where |
 |------|---------------|-------|
-| NEAR NEPs PR **#649** (Wallet Standard; Requires NEP-645) | the mnemonic → ML-DSA-65 derivation (SLIP-0010, key string `"ML-DSA-65 seed"`, path `m/44'/397'/index'`) — **open PR, draft** | `near/NEPs` PR #649 |
-| SLIP-0010 ML-DSA extension | the generic SLIP-0010 rules for ML-DSA (hardened-only, `I_L` → FIPS 204 seed) and the keyGen-ACVP-checked vectors | `satoshilabs/slips` PR #1968 |
-| `near/near-slip10` PR **#22** | NEAR's own reference tool; `tests/data/slip10_ml_dsa_65_vectors.json` mirrors the NEP-649 vectors | branch `feat/ml-dsa-derivation` |
+| NEAR **NEP-649** (Wallet Standard; Requires NEP-645) | the mnemonic → ML-DSA-65 derivation (SLIP-0010, key string `"ML-DSA-65 seed"`, path `m/44'/397'/index'`) — **Final** | `near/NEPs` (`nep-0649.md`) |
+| SLIP-0010 ML-DSA extension | the generic SLIP-0010 rules for ML-DSA (hardened-only, `I_L` → FIPS 204 seed) and the keyGen-ACVP-checked vectors | `satoshilabs/slips` |
+| `near/near-slip10` | NEAR's own reference tool; `tests/data/slip10_ml_dsa_65_vectors.json` mirrors the NEP-649 vectors | pinned commit in `PROVENANCE.json` |
 | NEP-645 (on-chain representation) | the `ml-dsa-65:` / `ml-dsa-65-hash:` string forms and the SHA3-256 domain tag | NEAR protocol docs (access keys) |
 | ML-DSA primitive | FIPS 204 key generation from the 32-byte seed | Go stdlib `crypto/mldsa`, not hand-rolled |
 
-> **Status caveat.** NEP-649 is not finalized, and a competing wallet rule
-> (hashing the ed25519 seed with a vendor tag) produces *different* keys; chainpq
-> implements the NEP-649 / SLIP-0010 scheme and names it explicitly. No published
-> NEAR-*wallet* mnemonic → ML-DSA-65 vector exists yet; the official NEP-649
-> vectors are raw-seed (see below).
+> **Status caveat.** A competing wallet rule (hashing the ed25519 seed with a
+> vendor tag) produces *different* keys; chainpq implements the NEP-649 /
+> SLIP-0010 scheme and names it explicitly. No published NEAR-*wallet*
+> mnemonic → ML-DSA-65 vector exists yet; the official NEP-649 vectors are
+> raw-seed (see below), so the end-to-end mnemonic vector is a chainpq
+> regression vector built from independently verifiable parts, not a wallet
+> cross-check.
 
-## Procedure (normative, per the draft)
+## Procedure (normative)
 
 1. Require a valid BIP-39 mnemonic (12, 15, 18, 21, or 24 words).
 2. Derive the 64-byte BIP-39 seed `S` (PBKDF2-HMAC-SHA512, 2048 iterations),

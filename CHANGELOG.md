@@ -11,7 +11,7 @@ All notable changes to chainpq are recorded here. The format follows
 
 - **NEAR mnemonic-level key-derivation parity (`experimental/nearnep649`).** A
   new, version-named derivation capability that reproduces the ML-DSA-65 account
-  key a NEAR wallet derives from a BIP-39 mnemonic, per the draft **NEP-649**
+  key a NEAR wallet derives from a BIP-39 mnemonic, per **NEP-649** (now Final)
   (SLIP-0010 HMAC-SHA512, HMAC key string `"ML-DSA-65 seed"`, hardened-only path
   `m/44'/397'/account'`; the 32-byte `I_L` is the FIPS 204 ML-DSA KeyGen seed).
   It also renders NEAR's **NEP-645** key representation: `ml-dsa-65:` + base58
@@ -27,12 +27,17 @@ All notable changes to chainpq are recorded here. The format follows
   SLIP-0010 ML-DSA-65 vectors (from `near/near-slip10`, mirroring the NEP-649
   vectors, keyGen-ACVP-checked) are reproduced exactly (`xi`, chain code, and
   the 1952-byte public key for all 12 rows), plus an end-to-end
-  mnemonic → account vector for the standard `"abandon … about"` mnemonic with
-  independent cross-checks recorded in `PROVENANCE.json`. Fuzzing with a
-  persisted corpus (`FuzzDeriveSeed`, `FuzzParsePath`). New sentinel
-  `chainpq.ErrInvalidPublicKey`. This is **derivation parity only — not on-chain
-  activation and no real-funds readiness** — under the hard gate; keys are not
-  stable until NEP-649 is finalized. Documented in `docs/NEAR-PARITY.md`
+  mnemonic → account vector for the standard `"abandon … about"` mnemonic. The
+  official vectors are raw-seed; no published NEAR-*wallet* mnemonic →
+  ML-DSA-65 vector exists yet, so the end-to-end case is a chainpq regression
+  vector built from independently verifiable parts (cross-checks recorded in
+  `PROVENANCE.json`), not a wallet cross-check. A mnemonic's whitespace is
+  canonicalized before the seed is derived, so non-canonical spacing does not
+  silently diverge. Fuzzing with a persisted corpus (`FuzzDeriveSeed`,
+  `FuzzParsePath`). New sentinel `chainpq.ErrInvalidPublicKey`. This is
+  **derivation parity only — not on-chain activation and no real-funds
+  readiness** — and stays **EXPERIMENTAL** under chainpq's hard gate even though
+  the upstream NEP-649/NEP-645 are Final. Documented in `docs/NEAR-PARITY.md`
   (cross-linked from `docs/DERIVATION.md` and `docs/COMPATIBILITY.md`).
 - **NIST ACVP ML-DSA sigVer known-answer vectors (`signature`).** Pinned a
   subset of the official NIST `ACVP-Server` ML-DSA-sigVer-FIPS204 vectors

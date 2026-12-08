@@ -2,6 +2,7 @@ package nearnep649
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/internal/wipe"
@@ -58,16 +59,31 @@ func derivePath(seed []byte, path Path) (node, error) {
 // phrase must be a valid BIP-39 mnemonic (12, 15, 18, 21, or 24 words) or it
 // returns chainpq.ErrInvalidMnemonic; passphrase may be empty. The BIP-39 seed
 // is wiped; the returned xi is the caller's to protect and wipe.
+//
+// The phrase is canonicalized to single-space-separated words before the
+// BIP-39 seed is derived (see canonicalPhrase), so non-canonical whitespace —
+// leading, trailing, repeated, tab, or newline separators — yields the same key
+// a wallet derives from the canonical form, rather than silently diverging.
 func DeriveMLDSA65Seed(phrase, passphrase string, account uint32) ([]byte, error) {
-	if !mnemonic.Validate(phrase) {
+	canonical := canonicalPhrase(phrase)
+	if !mnemonic.Validate(canonical) {
 		return nil, chainpq.ErrInvalidMnemonic
 	}
-	seed, err := mnemonic.ToSeed(phrase, passphrase)
+	seed, err := mnemonic.ToSeed(canonical, passphrase)
 	if err != nil {
 		return nil, fmt.Errorf("chainpq: bip39 seed: %w", err)
 	}
 	defer wipe.Bytes(seed)
 	return DeriveSeed(seed, NEARAccountPath(account))
+}
+
+// canonicalPhrase collapses the mnemonic's whitespace to single spaces by
+// splitting on any run of Unicode whitespace and rejoining with one space. The
+// BIP-39 seed is derived from the mnemonic as text, so two phrases that differ
+// only in spacing would otherwise derive different keys; mnemonic.ToSeed also
+// applies NFKD normalization. The passphrase is not touched.
+func canonicalPhrase(phrase string) string {
+	return strings.Join(strings.Fields(phrase), " ")
 }
 
 // DeriveKey derives the ML-DSA-65 signing key that a NEAR wallet produces from

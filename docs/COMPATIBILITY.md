@@ -965,14 +965,17 @@ chainpq, or wait for a published version.
 Distinct from this verifier-contract adapter, chainpq now reproduces the
 ML-DSA-65 **account key** a NEAR wallet derives from a BIP-39 mnemonic, in the
 root-module package `experimental/nearnep649` (SLIP-0010 HMAC-SHA512, key string
-`"ML-DSA-65 seed"`, path `m/44'/397'/account'`, per the draft NEP-649). This is
-real **derivation parity** — proven against the official NEP-649 vectors
-(`near/near-slip10`, ACVP-checked keyGen) — and it renders NEAR's `ml-dsa-65:`
-and `ml-dsa-65-hash:` string forms (NEP-645). It is a **separate scheme from
-PQHD**: the same mnemonic yields different keys on the two paths. It remains
-**derivation parity only, no on-chain activation**, under the hard gate, and
-does **not** change this adapter (which stays an opaque-id Go-only prototype).
-See **[NEAR-PARITY.md](NEAR-PARITY.md)**.
+`"ML-DSA-65 seed"`, path `m/44'/397'/account'`, per NEP-649, now Final). The
+**derivation** is proven against the official NEP-649 vectors
+(`near/near-slip10`, ACVP-checked keyGen), and it renders NEAR's `ml-dsa-65:`
+and `ml-dsa-65-hash:` string forms (NEP-645). The official vectors are
+raw-seed; no published NEAR-*wallet* mnemonic → ML-DSA-65 vector exists yet, so
+the end-to-end mnemonic case is a chainpq regression vector built from
+independently verifiable parts, not a wallet cross-check. It is a **separate
+scheme from PQHD**: the same mnemonic yields different keys on the two paths. It
+remains **derivation parity only, no on-chain activation**, under the hard gate,
+and does **not** change this adapter (which stays an opaque-id Go-only
+prototype). See **[NEAR-PARITY.md](NEAR-PARITY.md)**.
 
 ### What it does
 

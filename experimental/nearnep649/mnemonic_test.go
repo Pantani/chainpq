@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Pantani/chainpq"
@@ -148,6 +149,36 @@ func TestDiffersFromPQHD(t *testing.T) {
 	}
 	if hex.EncodeToString(nearXi) == hex.EncodeToString(pqhdXi) {
 		t.Error("NEAR and PQHD paths produced the same xi; they must differ")
+	}
+}
+
+// TestWhitespaceCanonicalized proves a mnemonic with non-canonical whitespace —
+// leading, trailing, doubled spaces, tabs, or newlines between words — derives
+// the SAME xi as the canonical single-space form, rather than silently
+// diverging. mnemonic.Validate accepts the padded form (it splits on fields),
+// but the raw BIP-39 seed is text-sensitive, so without canonicalization the
+// two forms would derive different keys.
+func TestWhitespaceCanonicalized(t *testing.T) {
+	v := loadAccountVector(t)
+	want, err := nearnep649.DeriveMLDSA65Seed(v.Mnemonic, v.Passphrase, 0)
+	if err != nil {
+		t.Fatalf("canonical derive: %v", err)
+	}
+	fields := strings.Fields(v.Mnemonic)
+	noisy := []string{
+		"  " + v.Mnemonic + "  ",            // leading/trailing spaces
+		strings.Join(fields, "  "),          // doubled spaces
+		strings.Join(fields, "\t"),          // tab separators
+		"\n" + strings.Join(fields, " \n "), // newline separators
+	}
+	for _, phrase := range noisy {
+		got, err := nearnep649.DeriveMLDSA65Seed(phrase, v.Passphrase, 0)
+		if err != nil {
+			t.Fatalf("DeriveMLDSA65Seed(%q): %v", phrase, err)
+		}
+		if hex.EncodeToString(got) != hex.EncodeToString(want) {
+			t.Errorf("non-canonical whitespace derived a different xi for %q", phrase)
+		}
 	}
 }
 

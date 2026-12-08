@@ -1,6 +1,6 @@
 {
-  "scheme": "SLIP-0010 HMAC-SHA512 ML-DSA-65 derivation (NEP-649 draft) + NEP-645 key representation",
-  "status": "DRAFT / EXPERIMENTAL - not finalized, not audited, not for real funds",
+  "scheme": "SLIP-0010 HMAC-SHA512 ML-DSA-65 derivation (NEP-649, Final) + NEP-645 key representation (Final)",
+  "status": "chainpq EXPERIMENTAL - upstream NEP-649/NEP-645 are Final, but this package is not audited and not for real funds",
   "confirmed": {
     "kdf": "SLIP-0010, HMAC-SHA512",
     "hmac_key_string": "ML-DSA-65 seed",
@@ -13,12 +13,19 @@
     "near_key_hash": "base58(SHA3-256('near:ml-dsa-65-pubkey-hash:v1' || public_key))"
   },
   "primary_sources": [
-    "NEAR NEPs pull request #649 (wallet-standard: ML-DSA-65 key derivation from BIP-39 mnemonics; open PR, draft)",
-    "NEAR NEP-645 (on-chain ML-DSA-65 access-key representation; NEAR docs: supported signature schemes / access keys)",
-    "SLIP-0010 ML-DSA extension (open SLIP pull request adding ML-DSA to the SLIP-0010 standard; vectors checked against NIST ACVP ML-DSA keyGen FIPS 204 known-answer tests)",
-    "near/near-slip10 pull request #22 (branch feat/ml-dsa-derivation) tests/data/slip10_ml_dsa_65_vectors.json, whose header states it mirrors the NEP-649 json test vectors",
+    "NEAR NEP-649 (wallet standard: ML-DSA-65 key derivation from BIP-39 mnemonics; Final). Snapshot: nep-0649.md at near/NEPs merge commit 82c7bf5e1e21e7afc318e4e5796c5c25e6efe12f.",
+    "NEAR NEP-645 (on-chain ML-DSA-65 access-key representation; Final).",
+    "SLIP-0010 ML-DSA extension (adds ML-DSA to the SLIP-0010 standard; vectors checked against NIST ACVP ML-DSA keyGen FIPS 204 known-answer tests).",
+    "near/near-slip10 tests/data/slip10_ml_dsa_65_vectors.json, whose header states it mirrors the NEP-649 json test vectors.",
     "NIST FIPS 204 (ML-DSA)"
   ],
+  "vector_source": {
+    "repo": "near/near-slip10",
+    "commit": "152d72686270a3cfafe77d5ce8e16fcfb6ff0ce7",
+    "path": "tests/data/slip10_ml_dsa_65_vectors.json",
+    "sha256": "e9f4d9edfa1ff4ea1c8635ca52d5422bd9b5563d88544c15e1bcaccdf9d61f7d",
+    "note": "sha256 is of the upstream source file at that commit; official_mldsa65_vectors.json below is a reshaped subset of it, so its own digest differs."
+  },
   "files": {
     "official_mldsa65_vectors.json": {
       "origin": "near/near-slip10 PR #22 tests/data/slip10_ml_dsa_65_vectors.json (mirrors NEP-649 vectors), reshaped: kept seed/path/node_secret/chain_code/public_key (the raw 1952-byte FIPS 204 key, no prefix), dropped the expanded private_key (not exposed by chainpq's signature API). INDEPENDENT golden vectors.",
