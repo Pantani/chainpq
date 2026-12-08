@@ -44,6 +44,7 @@ and none is hand-rolled.
 | `.../signature` | ML-DSA wrapper for all three schemes: `NewFromSeed(scheme, xi)`, `(*Key).Sign`, `(*Key).Scheme`, `Verify(scheme, …)`, `Options` (the ML-DSA-65 `NewMLDSA65FromSeed`/`VerifyMLDSA65`/`MLDSA65Key` helpers are retained). The only place the `crypto/mldsa` backend is used. |
 | `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Verify`, `Scheme`, `Fingerprint`, `Destroy`, `String`. |
 | `.../cmd/chainpq` | Stateless reference CLI (`chainpq keys new / show / sign / verify`). Derives from a BIP-39 mnemonic on demand, keeps no keyring, never accepts mnemonics or passphrases as command-line arguments. See [`docs/CLI.md`](docs/CLI.md). |
+| `.../adapters/<chain>` | Nine chain-isolated submodules (each its own `go.mod`): a real Cosmos bridge plus eight verify-in-Go prototypes. Pick one, read its README for status + PQ convergence. See [`adapters/README.md`](adapters/README.md). |
 
 ### Usage
 
@@ -150,6 +151,8 @@ code — never the code alone.
 - [`docs/SECURITY.md`](docs/SECURITY.md) — secret handling and threat notes.
 - [`docs/CLI.md`](docs/CLI.md) — the stateless `chainpq` CLI: `keys new`,
   `keys show`, `keys sign`, `keys verify`.
+- [`adapters/README.md`](adapters/README.md) — the nine chain-isolated
+  adapter submodules, at-a-glance status, and PQ-convergence picture.
 
 ## Contributing
 

@@ -7,6 +7,25 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- **Per-adapter READMEs + index (`adapters/README.md` and
+  `adapters/<chain>/README.md`).** Before this change, a browser clicking
+  into `adapters/cosmos/` (or any other adapter) saw only `go.mod` — every
+  adapter's package-level godoc was thorough but only visible to a reader
+  who opened a `.go` file. Each adapter now ships a short, consistent
+  README with four sections: a one-line *status badge* (real bridge,
+  verify-in-Go prototype, or illustrative), a *PQ-convergence* row vs
+  chainpq's ML-DSA-65, the exported API surface by name, and a *does NOT*
+  list of hard limits. The index `adapters/README.md` carries an
+  at-a-glance status table across all nine adapters plus the shared
+  non-negotiables and cross-references to `docs/COMPATIBILITY.md`,
+  `docs/ROADMAP.md`, and `docs/SECURITY.md`. The root `README.md` *API
+  overview* gains a row linking to the adapters index; *Further reading*
+  gains a matching bullet. No code change; function names in each
+  README verified against the live source to catch any invented or
+  renamed symbols.
+
 ### Added
 
 - **Aptos multisig test hardening (`adapters/aptos/`).** Mirrors the
