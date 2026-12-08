@@ -23,6 +23,17 @@ the vectors together, never the code alone.
 Vectors and provenance (source URLs, commits, SHA-256) live in
 `testdata/bip39/PROVENANCE.json` and `testdata/pqhd-v0.1.0/PROVENANCE.json`.
 
+### Independent reproduction of the pinned vectors
+
+As of 2026-12-04, a **from-spec, independent implementation** of PQHD v0.1.0
+has reported reproducing all 162 cases across the 18 vector files at the same
+pinned commit `c98c938` byte-exact (see PQHD issue #7 at
+<https://github.com/pqdh/pqhd/issues/7>). This is external evidence that the
+pinned vectors are faithfully derivable from the spec by a second code path;
+it is **not** a substitute for the independent third-party security audit the
+hard gate still requires before any real-funds use (see
+[`SECURITY.md`](SECURITY.md)).
+
 ## Scheme index — ML-DSA-65 is `201`, status `active`
 
 Confirmed in three places at the pinned snapshot:

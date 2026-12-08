@@ -21,7 +21,7 @@ go get github.com/Pantani/chainpq
 
 | Requirement | Detail |
 |-------------|--------|
-| Go | **1.27+** — ML-DSA lives in the standard library `crypto/mldsa` (in the stdlib since Go 1.26; chainpq's 1.27+ floor is a conservative minimum) |
+| Go | **1.27+** — ML-DSA lives in the standard library `crypto/mldsa`, **new in Go 1.27** (listed as a new package in the Go 1.27 release notes). Go 1.26 and earlier cannot build chainpq |
 | Backend | `crypto/mldsa` must ship with the toolchain; if it is absent at compile time the build fails. Where the package is present but unavailable at runtime (for example a FIPS 140-3 build that disables it), chainpq returns `chainpq.ErrMLDSAUnavailable` rather than falling back to another implementation. Callers can branch on that only with `errors.Is` at runtime |
 | Tested on | Go 1.27.4, darwin/arm64 — see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
 
@@ -127,8 +127,11 @@ code — never the code alone.
   nothing is verified on-chain, and each digest is a prototype encoding, not
   the chain's real signing payload. **NEAR** has shipped native ML-DSA-65
   access keys on mainnet (NEP-645 Final, nearcore v2.13), and **Sui** accepts
-  native ML-DSA-65 accounts on devnet/testnet (signature flag `0x07`; mainnet
-  targeted Q1 2027) — but these adapters still verify entirely in Go, not
+  native ML-DSA-65 accounts on devnet/testnet (signature flag `0x07`); a
+  late-2026 Sui release ships mainnet enablement, with on-chain activation
+  gated on validator adoption of the enabling protocol version (confirm the
+  live release and protocol version against Sui's own release notes before
+  relying on it) — but these adapters still verify entirely in Go, not
   on-chain. Ethereum, Solana, Substrate/Polkadot, and Aptos do not yet accept
   ML-DSA as a native key type. The Bitcoin adapter is **purely illustrative**: Bitcoin Script has no
   ML-DSA opcode and no way to verify ML-DSA on any network (it would need a new
