@@ -30,10 +30,12 @@ GOFIPS140=v1.26.0 go test ./signature ./experimental/pqhdv010 ./wallet ./mnemoni
 ```
 
 The core module builds and passes under this selector on go1.27.4. The validated
-module ships in the officially certified toolchains (Go 1.26.12 / 1.27.5 / 1.28
-and later); on an earlier 1.27.x it is selectable but listed as *in-process*
-rather than certified, so scope any inheritance claim to the certified-toolchain
-floor. This covers **only** the ML-DSA primitive — chainpq's own derivation,
+module ships in the officially certified toolchains **Go 1.27.5 / 1.28 and
+later** (chainpq requires Go 1.27+ because `crypto/mldsa` was added in
+Go 1.27; Go 1.26.x cannot build chainpq even though the 1.26.12 toolchain
+carries the v1.26.0 validated module); on an earlier 1.27.x the module is
+selectable but listed as *in-process* rather than certified, so scope any
+inheritance claim to the certified-toolchain floor. This covers **only** the ML-DSA primitive — chainpq's own derivation,
 wallet, and secret handling are neither FIPS-validated nor audited (see
 [`SECURITY.md`](SECURITY.md)). The adapter submodules (`adapters/*`) are **not**
 built in FIPS mode here.

@@ -121,9 +121,13 @@ code — never the code alone.
   byte-level parity for a shared seed, **not** mnemonic-level derivation parity
   and **not** on-chain account activation. The Ethereum, Solana,
   Substrate/Polkadot, NEAR, Aptos, and Sui adapters are Go-only prototypes:
-  nothing is verified on-chain, none of these chains accepts ML-DSA as a native
-  key type, and each digest is a prototype encoding, not the chain's real signing
-  payload. The Bitcoin adapter is **purely illustrative**: Bitcoin Script has no
+  nothing is verified on-chain, and each digest is a prototype encoding, not
+  the chain's real signing payload. **NEAR** has shipped native ML-DSA-65
+  access keys on mainnet (NEP-645 Final, nearcore v2.13), and **Sui** accepts
+  native ML-DSA-65 accounts on devnet/testnet (signature flag `0x07`; mainnet
+  targeted Q1 2027) — but these adapters still verify entirely in Go, not
+  on-chain. Ethereum, Solana, Substrate/Polkadot, and Aptos do not yet accept
+  ML-DSA as a native key type. The Bitcoin adapter is **purely illustrative**: Bitcoin Script has no
   ML-DSA opcode and no way to verify ML-DSA on any network (it would need a new
   soft-fork opcode or a nonexistent covenant), so nothing it produces is
   spendable. See [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).

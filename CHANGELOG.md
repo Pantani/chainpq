@@ -42,6 +42,30 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Changed
 
+- **PR #36 review response — FIPS toolchain floor, banner `GOFIPS140` value,
+  and README native-key status corrected.** CodeRabbit flagged that `doc.go`,
+  `docs/ROADMAP.md`, and `docs/COMPATIBILITY.md` listed Go 1.26.12 among the
+  officially certified toolchains, but chainpq requires Go 1.27+ (`go.mod` is
+  pinned to `go 1.27` and `crypto/mldsa` is new in Go 1.27), so Go 1.26.12
+  cannot build chainpq even though its 1.26.0 FIPS module is validated — the
+  three docs now floor the certified toolchain list at **Go 1.27.5 / 1.28+**
+  and spell out the `crypto/mldsa` reason. The `examples/create-wallet` and
+  `examples/sign-message` banners now specify `GOFIPS140=v1.26.0` rather than
+  a bare `GOFIPS140`, matching the validated-module selector. The README
+  "Limits" bullet no longer claims that none of the Go-only prototype chains
+  accepts ML-DSA natively: it now notes NEAR's mainnet NEP-645 and Sui's
+  devnet/testnet flag-`0x07` native ML-DSA-65 while keeping the "each
+  adapter still verifies in Go, not on-chain" caveat intact. The e2e banner
+  assertion in `e2e/e2e_test.go` was updated to the new FIPS-primitive text
+  (the old "Keys are unaudited and not FIPS-certified" sentence was removed
+  in the PR 1 banner uplift, so CI was red on the stale substring). No
+  behavior change.
+- **`adapters/cosmos` multisig test asserts the wrapped SDK cause stays
+  reachable.** `TestVerifyMultisigPartsSurfacesAssemblyError` now also calls
+  `errors.Unwrap` on the returned assembly error to pin that the second `%w`
+  verb in `fmt.Errorf("%w: part %d: %w", ErrUnknownMember, i, err)` keeps the
+  SDK's own cause in the chain — a guard against a future accidental
+  regression to `%v`. No wire-format or API change.
 - **`docs/COMPATIBILITY.md` caveats corrected for upstream native ML-DSA (Sui,
   NEAR) and BIP-360 (Bitcoin).** The Sui and NEAR sections asserted ML-DSA was
   "not a native key type" and verifiable only inside a Move module / WASM

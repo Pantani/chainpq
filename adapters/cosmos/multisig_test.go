@@ -324,6 +324,8 @@ func TestVerifyMultisigNilData(t *testing.T) {
 // TestVerifyMultisigPartsSurfacesAssemblyError proves the one-shot form returns
 // the assembly error unchanged (not a verification error) when a part is
 // malformed, so callers can distinguish a bad input from a failed threshold.
+// It also asserts the underlying SDK cause stays reachable through the error
+// tree (second %w verb in the wrapper), not only the sentinel.
 func TestVerifyMultisigPartsSurfacesAssemblyError(t *testing.T) {
 	cases := loadXiCases(t)
 	msg := []byte("assembly error passthrough")
@@ -340,5 +342,12 @@ func TestVerifyMultisigPartsSurfacesAssemblyError(t *testing.T) {
 	}
 	if errors.Is(err, ErrMultisigVerification) {
 		t.Fatal("assembly error must not be reported as a verification failure")
+	}
+	// The wrapper uses two %w verbs; the SDK's own error must remain in the
+	// chain so callers can inspect the cause with errors.Unwrap/As beyond the
+	// sentinel.
+	unwrapped := errors.Unwrap(err)
+	if unwrapped == nil {
+		t.Fatal("assembly error must wrap an underlying cause, got nil from errors.Unwrap")
 	}
 }

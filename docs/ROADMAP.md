@@ -4,9 +4,10 @@
 interoperability laboratory built on the **PQHD v0.1.0 draft** derivation. It
 has **not** been independently audited and must **not** protect real funds. Its
 ML-DSA primitive runs inside the CMVP-validated Go Cryptographic Module (FIPS
-140-3 certificate #5581) when built with `GOFIPS140` on an officially certified
-toolchain (Go 1.26.12 / 1.27.5 / 1.28+; an earlier 1.27.x selects the module as
-*in-process*, not certified), but chainpq's own derivation, wallet, and secret
+140-3 certificate #5581) when built with `GOFIPS140=v1.26.0` on an officially
+certified toolchain (Go 1.27.5 / 1.28+; chainpq requires Go 1.27+ because
+`crypto/mldsa` was added in Go 1.27, and an earlier 1.27.x selects the module
+as *in-process*, not certified), but chainpq's own derivation, wallet, and secret
 handling are neither FIPS-validated nor audited. See
 [SECURITY.md](SECURITY.md) for the full status and threat model.
 

@@ -210,7 +210,8 @@ func TestExampleCreateWallet(t *testing.T) {
 
 	wantContains := []string{
 		"chainpq create-wallet example — EXPERIMENTAL (PQHD v0.1.0 draft)",
-		"DO NOT USE FOR REAL FUNDS. Keys are unaudited and not FIPS-certified.",
+		"DO NOT USE FOR REAL FUNDS. The ML-DSA primitive comes from the Go",
+		"chainpq's own derivation/wallet is NOT FIPS-validated and unaudited.",
 		"public key length:      1952 bytes",
 	}
 	for _, want := range wantContains {
