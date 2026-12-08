@@ -63,7 +63,7 @@ func derivePath(seed []byte, path Path) (node, error) {
 // The phrase is canonicalized to single-space-separated words before the
 // BIP-39 seed is derived (see canonicalPhrase), so non-canonical whitespace —
 // leading, trailing, repeated, tab, or newline separators — yields the same key
-// a wallet derives from the canonical form, rather than silently diverging.
+// as the canonical form, rather than silently diverging.
 func DeriveMLDSA65Seed(phrase, passphrase string, account uint32) ([]byte, error) {
 	canonical := canonicalPhrase(phrase)
 	if !mnemonic.Validate(canonical) {
@@ -86,10 +86,10 @@ func canonicalPhrase(phrase string) string {
 	return strings.Join(strings.Fields(phrase), " ")
 }
 
-// DeriveKey derives the ML-DSA-65 signing key that a NEAR wallet produces from
-// the same BIP-39 mnemonic at m/44'/397'/account'. It is the parity entry
-// point: the returned key's PublicKey matches the account key a NEAR wallet
-// derives from that mnemonic, and PublicKeyString / AccountKeyHash render it in
+// DeriveKey derives the ML-DSA-65 signing key that NEP-649 specifies for the
+// given BIP-39 mnemonic at m/44'/397'/account'. The returned key's PublicKey
+// matches the account key NEP-649 derives for that mnemonic (verified against
+// the official vectors), and PublicKeyString / AccountKeyHash render it in
 // NEAR's string forms. phrase must be a valid BIP-39 mnemonic; passphrase may
 // be empty. The xi is wiped once the key is built; the returned key is the
 // caller's to protect.

@@ -9,10 +9,10 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
-- **NEAR mnemonic-level key-derivation parity (`experimental/nearnep649`).** A
-  new, version-named derivation capability that reproduces the ML-DSA-65 account
-  key a NEAR wallet derives from a BIP-39 mnemonic, per **NEP-649** (now Final)
-  (SLIP-0010 HMAC-SHA512, HMAC key string `"ML-DSA-65 seed"`, hardened-only path
+- **NEAR mnemonic-level key derivation (`experimental/nearnep649`).** A
+  new, version-named derivation capability that implements **NEP-649** (now
+  Final) — the wallet standard NEAR adopted for ML-DSA-65 key derivation from a
+  BIP-39 mnemonic (SLIP-0010 HMAC-SHA512, HMAC key string `"ML-DSA-65 seed"`, hardened-only path
   `m/44'/397'/account'`; the 32-byte `I_L` is the FIPS 204 ML-DSA KeyGen seed).
   It also renders NEAR's **NEP-645** key representation: `ml-dsa-65:` + base58
   for the full 1952-byte key, and `ml-dsa-65-hash:` + base58(SHA3-256(

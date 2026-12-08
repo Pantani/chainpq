@@ -1,6 +1,6 @@
 // Package nearnep649 derives ML-DSA-65 (FIPS 204) keys from a BIP-39 mnemonic
-// the way a NEAR wallet does, giving chainpq mnemonic-level key-derivation
-// parity with NEAR. It is a separate capability that sits BESIDE the PQHD path
+// following NEP-649, the wallet standard NEAR adopted for ML-DSA-65 key
+// derivation. It is a separate capability that sits BESIDE the PQHD path
 // (experimental/pqhdv010) and never alters it.
 //
 // # Experimental
@@ -14,8 +14,11 @@
 // independent audit, and dropping EXPERIMENTAL) and must not protect real
 // assets.
 //
-// This is derivation parity only — reproducing the key a NEAR wallet derives —
-// NOT on-chain activation and NOT a claim of real-funds readiness.
+// This is derivation only — implementing the NEP-649 scheme and checking it
+// against the official vectors — NOT on-chain activation and NOT a claim of
+// real-funds readiness. The evidence is NEP-649 vector agreement, not a
+// cross-check against a live NEAR wallet: the official vectors start from raw
+// seeds and no published NEAR-wallet mnemonic -> ML-DSA-65 vector exists yet.
 //
 // # Different from PQHD
 //

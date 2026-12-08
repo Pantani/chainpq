@@ -1,16 +1,20 @@
 # NEAR mnemonic-level derivation parity
 
-This document pins the derivation chainpq reproduces to match the ML-DSA-65
-account key a NEAR wallet derives from a BIP-39 mnemonic. The implementation is
-`experimental/nearnep649` (root module, standard-library only).
+This document pins the ML-DSA-65 key derivation chainpq implements from a BIP-39
+mnemonic per NEP-649 — the wallet standard NEAR adopted — and the official
+vectors it is tested against. The implementation is `experimental/nearnep649`
+(root module, standard-library only).
 
 > **Experimental.** This tracks NEAR's wallet standard **NEP-649** (Final),
 > which adopts the SLIP-0010 extension to ML-DSA and **NEP-645**'s on-chain key
-> representation (also Final). It is **derivation parity only** — reproducing
-> the key — **not on-chain activation**, and it implies **no real-funds
-> readiness**. The upstream NEP being Final does not change chainpq's status:
-> everything here stays **EXPERIMENTAL** and under chainpq's hard gate (stable
-> PQHD v1.0 + independent audit + dropping EXPERIMENTAL).
+> representation (also Final). It is **derivation only** — implementing the
+> NEP-649 scheme and checking it against the official vectors — **not on-chain
+> activation**, and it implies **no real-funds readiness**. The evidence is
+> NEP-649 vector agreement, **not a verified cross-check against a live NEAR
+> wallet** (no published wallet mnemonic vector exists yet). The upstream NEP
+> being Final does not change chainpq's status: everything here stays
+> **EXPERIMENTAL** and under chainpq's hard gate (stable PQHD v1.0 + independent
+> audit + dropping EXPERIMENTAL).
 
 ## A separate capability from PQHD
 
