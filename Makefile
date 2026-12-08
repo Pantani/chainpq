@@ -6,7 +6,7 @@ GO ?= go
 COV_MIN ?= 90.0
 GATES := scripts/gates.sh
 
-.PHONY: all fmt vet lint cyclo cognit test test-race cover vuln gates tools
+.PHONY: all fmt vet lint cyclo cognit test test-race cover vuln gates gates-all tools
 
 all: fmt vet lint cyclo cognit test
 
@@ -57,6 +57,19 @@ vuln:
 
 gates:
 	bash $(GATES) $(COV_MIN)
+
+# gates-all runs the same suite from the root and from every adapter submodule,
+# mirroring what CI does (each adapter has its own go.mod, so `./...` from the
+# root never walks into them). Each step must pass or the target fails fast.
+gates-all:
+	@set -e; \
+	echo "==== ROOT ===="; \
+	bash $(GATES) $(COV_MIN); \
+	for mod in adapters/*/go.mod; do \
+		dir=$$(dirname "$$mod"); \
+		echo "==== $$dir ===="; \
+		(cd "$$dir" && bash "$(CURDIR)/$(GATES)" $(COV_MIN)); \
+	done
 
 # tools installs the complexity and vulnerability binaries into $(go env GOPATH)/bin.
 # golangci-lint is installed separately (brew install golangci-lint on macOS).
