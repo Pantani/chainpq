@@ -53,6 +53,21 @@ against the pinned official vectors:
   Every prototype is Go-only with no chain SDK dependency. The Cosmos work is
   derivation parity, not on-chain activation; the rest are integration
   experiments, not protocol activation.
+- **Threshold multisig (k-of-n, ML-DSA-65)**: a chain-agnostic primitive
+  (`multisig/`, canonical byte descriptor + parse round-trip) plus five adapter
+  bridges — Cosmos natively over the SDK's `LegacyAminoPubKey`
+  (`adapters/cosmos/multisig.go`, pure wiring over code the pinned v0.55.2
+  already registers in its codecs and ante-handler gas consumer), and
+  verify-in-Go prototypes on Sui, Aptos, NEAR, and Solana
+  (`adapters/{sui,aptos,near,solana}/multisig.go`) that run the k-of-n check
+  entirely in Go against each adapter's own digest and derive clearly-labeled
+  **prototype** multisig identifiers with each chain's native hash (SHA3-256
+  for Aptos, SHA-256 for Sui/NEAR/Solana). ML-DSA (FIPS 204) has **no native
+  signature aggregation**, so every bridge carries a k-of-n *collection* of
+  independent signatures — the assembled blob grows linearly with the number
+  of signers. The four verify-in-Go bridges are integration prototypes, not
+  on-chain activation: no non-Cosmos chain verifies ML-DSA multisig natively
+  today.
 - **Hardening**: benchmarks, extended fuzzing with persisted corpus,
   `govulncheck` across all ten modules, dependency/license review, CI matrix
   (Linux + macOS), and this release's documentation.
@@ -115,17 +130,15 @@ on the PQHD draft stabilizing.
 - **ML-KEM (key establishment).** Signatures are not a KEM. If chainpq ever
   needs encryption/key-agreement, ML-KEM (FIPS 203) would be a separate
   capability, not a change to the signing path.
-- **Multisig / aggregation.** Cosmos native threshold multisig (k-of-n) is now
-  wired in `adapters/cosmos` (`multisig.go`): chainpq ML-DSA-65 members compose
-  into the SDK's `LegacyAminoPubKey`, with multisig address derivation, signature
-  assembly, and M-of-N verification run over the SDK's own code (the pinned
-  v0.55.2 already registers `*mldsa65.PubKey` and accounts for it in the
-  ante-handler gas consumer, so no SDK change is needed). ML-DSA (FIPS 204) has
-  **no native signature aggregation**, so this is a collection of independent
-  signatures — the blob grows linearly with the number of signers — not a single
-  aggregate; true aggregation stays out of scope. Multisig on other chains is
-  bounded by each chain's own support: Ethereum and the remaining prototypes have
-  none at the protocol level, so it would be contract-level there.
+- **Signature aggregation (out of scope).** ML-DSA (FIPS 204) has no native
+  signature aggregation, so every chainpq multisig — Cosmos native or
+  verify-in-Go on Sui/Aptos/NEAR/Solana — is a k-of-n *collection* of
+  independent signatures whose blob grows linearly with the signer count.
+  True aggregation would require a different primitive and is not a near-term
+  target. On-chain (non-Cosmos) multisig activation is likewise bounded by
+  each chain's own PQ plans and the hard gate below; real deployment on
+  Ethereum/Solana/Substrate would be a contract-level affair, not a chainpq
+  change.
 - **Ethereum post-quantum (tracking only).** The Ethereum account-abstraction
   proposals — EIP-8051 (ML-DSA precompile) and EIP-8164 (ML-DSA-44 via
   EIP-7702) — are both Draft and target ML-DSA-44 with their own key encoding
