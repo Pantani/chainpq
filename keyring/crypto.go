@@ -57,11 +57,14 @@ const (
 	// argon2MemMinKiB / argon2MemMaxKiB bound the memory parameter in
 	// KiB. The floor is 8 MiB; the ceiling is 256 MiB (4x the shipped
 	// 64 MiB default, enough headroom for a future Store to raise the
-	// cost, but small enough that a tampered file cannot push a
-	// 512-MiB container into an OOM kill before the AEAD gets a
-	// chance to reject the wrong KEK). The ceiling bounds EACH
-	// derivation; it does not protect against RAM exhaustion on a
-	// host that runs several concurrent Loads against tampered files.
+	// cost, but much smaller than the 1 GiB a tampered file could
+	// otherwise force per unlock). The ceiling bounds EACH derivation:
+	// it does not guarantee RAM safety on a host whose free memory is
+	// smaller than the ceiling, on a host that already has other
+	// non-reclaimable memory pressure, or across multiple concurrent
+	// Loads against tampered files — any of those can still OOM-kill
+	// the process before the AEAD gets a chance to reject the wrong
+	// KEK. docs/KEYRING.md documents that caveat for operators.
 	argon2MemMinKiB = 8 * 1024
 	argon2MemMaxKiB = 256 * 1024
 
