@@ -68,6 +68,22 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **COMPATIBILITY.md — threshold multisig subsections for Sui, Aptos, NEAR,
+  Solana.** The Cosmos section already documented its native-SDK multisig
+  wiring; the four verify-in-Go prototype adapters (Sui, Aptos, NEAR, Solana)
+  had shipped their multisig over the core `multisig/` primitive but
+  `docs/COMPATIBILITY.md` only mentioned the single-key path for each.
+  Added a `### Threshold multisig prototype` subsection to each of those four
+  sections, spelling out: the chain-agnostic core primitive it uses, the API
+  surface (`NewMultisig` / `SignOperationMember` / `AssembleMultisig` /
+  `VerifyOperationMultisig[Parts]` plus the per-chain address helper), the
+  no-aggregation consequence (k full signatures + n public keys; 2-of-3 =
+  12474 bytes; Solana's 1-of-1 already overflows the ~1232-byte packet and
+  `MinTransactionsForMultisig(3, 2) = 11`), each chain's address-hash
+  derivation (`SHA-256` for Solana/NEAR, `BLAKE2b-256` for Sui, `SHA3-256`
+  for Aptos), the chainpq-specific domain tag that keeps the prototype id
+  from colliding with a real chain address, and the explicit verify-in-Go /
+  no-on-chain-activation caveat. No code change.
 - **Nightly fuzz workflow with corpus caching
   (`.github/workflows/fuzz.yml`).** A new scheduled GitHub Actions workflow
   runs each of chainpq's 46 Go native fuzz targets for a bounded `FUZZTIME`
