@@ -7,6 +7,20 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **NIST ACVP ML-DSA sigVer known-answer vectors (`signature`).** Pinned a
+  subset of the official NIST `ACVP-Server` ML-DSA-sigVer-FIPS204 vectors
+  (external/pure/externalMu=false groups; secret keys stripped) at
+  `signature/testdata/acvp/ml-dsa-sigver.json`, plus a test
+  (`signature/acvp_sigver_test.go`) that runs `signature.Verify` against all 45
+  cases (15 × ML-DSA-44/65/87, contexts up to 255 B) and asserts the NIST
+  expected result for each. This is a FIPS 204 oracle independent of the Go
+  stdlib's own `crypto/mldsa` suite — a backend regression that still
+  round-trips chainpq's own sign/verify would be caught here. Idea from a review
+  of noble-post-quantum. Provenance (source commit + full-file SHA-256) is
+  recorded in the vector file's `_source` block and `docs/COMPATIBILITY.md`.
+
 ### Fixed
 
 - **Docs factual-correction pass (2026-12-08 next-steps harness).** A single
