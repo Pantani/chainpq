@@ -7,6 +7,39 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- **`chainpq keys sign` no longer silently truncates an over-cap stdin
+  message.** When both the mnemonic and the message come from stdin,
+  `loadMnemonicAndMessageFromStdin` used `io.ReadAll(io.LimitReader(stdin,
+  maxMessageLen+1))` but — unlike the sibling `readMessage`, whose fix is
+  already recorded above — never checked `len(msg) > maxMessageLen`. A
+  >10 MiB message piped on stdin would be silently signed as its prefix.
+  Fixed by factoring a shared helper `readLimitedMessageFromReader(src)`
+  in `internal/cli/io.go` that does both the bounded read *and* the
+  length check in one place, so the cap cannot drift between callers.
+  Both `readMessage` (file/stdin path) and `loadMnemonicAndMessageFromStdin`
+  now go through it. Negative controls
+  `TestLoadMnemonicAndMessageFromStdinOversized` and
+  `TestLoadMnemonicAndMessageFromStdinAtExactLimit` lock in the
+  rejection boundary alongside the existing `TestReadMessageOversized` /
+  `TestReadMessageAtExactLimit`.
+
+### Hardening
+
+- **`go vet -copylocks` now catches a `Wallet` or `Key` being copied by
+  value.** Both types already carry pointer-receiver `Format` and
+  `String` methods that redact their secret fields, but a bare
+  `fmt.Printf("%+v", *w)` dereference bypasses `Format` and
+  reflection-dumps the retained `xi` (Wallet) or the `*mldsa.PrivateKey`
+  handle (Key). Added an unexported `noCopy` marker to each package
+  (`wallet/nocopy.go`, `signature/nocopy.go`) and `_ noCopy` fields on
+  `Wallet` and `Key`; the type satisfies `sync.Locker` via no-op
+  `Lock`/`Unlock`, which is what `-copylocks` looks for. This is
+  defense-in-depth: it does not change any existing API surface, and
+  nothing in-tree previously copied either type by value (verified: all
+  nine adapter submodules + the root + e2e still build and pass).
+
 ### Fixed
 
 - **Docs factual-correction pass (2026-12-08 next-steps harness).** A single
@@ -79,6 +112,17 @@ All notable changes to chainpq are recorded here. The format follows
   this pass, so the stronger characterization has been replaced with the
   weaker "an adjacent ERC-8517 is also out of scope here" — a future PR can
   restore the precise relationship once the primary spec has been read.
+
+- **`chainpq keys new --json` encode-failure diagnostic now goes to stderr,
+  not stdout.** `writeJSONOrFail` printed its own error to stdout, which
+  (a) is the single CLI call site that violated the stderr-for-diagnostics
+  convention and (b) corrupted the stdout stream for anyone piping the
+  JSON output into a consumer (for example `chainpq keys new --json | jq`).
+  The function now takes an explicit `stderr io.Writer`, and the two
+  callers (`emitNewFileMode`, `emitNewStdoutMode`) pass it through from
+  `runKeysNew`. Behaviour is unchanged on the happy path; the fix matters
+  only in the otherwise-unreachable encode-failure branch the existing
+  tests already exercise via a `failWriter`-style seam.
 
 ### Security
 

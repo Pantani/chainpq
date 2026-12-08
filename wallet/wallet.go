@@ -55,8 +55,10 @@ var (
 // fields and must be created with Create or Restore; its zero value is not
 // usable. It is safe for concurrent signing (the underlying crypto/mldsa key
 // is), but Destroy must not race with other methods. The Wallet holds secret
-// material, so it is always used through a pointer and must not be copied.
+// material, so it is always used through a pointer and must not be copied —
+// the _ noCopy field makes `go vet -copylocks` enforce this at build time.
 type Wallet struct {
+	_      noCopy
 	params derivation.Params
 	key    *signature.Key
 	xi     []byte
