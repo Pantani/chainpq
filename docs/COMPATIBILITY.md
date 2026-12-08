@@ -58,6 +58,7 @@ built in FIPS mode here.
 | PQHD registry | 0.1.0 | same commit; live registry agrees | `registry-200.json` / `registry-201.json` / `registry-202.json` | 200/201/202 ML-DSA-44/65/87 = `active` (pinned in a regression test) |
 | BIP-39 | — | wordlist SHA-256 `2f5eed53…b24dbda` | `testdata/bip39/` (Trezor `b57a5ad…`) | pinned; parity _pending impl_ |
 | ML-DSA | FIPS 204 | Go stdlib `crypto/mldsa` | ML-DSA-44: pk 1312 B, sig 2420 B · ML-DSA-65: pk 1952 B, sig 3309 B · ML-DSA-87: pk 2592 B, sig 4627 B | sizes asserted in `signature`/`wallet` tests |
+| ML-DSA ACVP (sigVer) | FIPS 204 | NIST `ACVP-Server` commit `c719d09b`, full-file SHA-256 `4854f792…9173a` | `signature/testdata/acvp/ml-dsa-sigver.json` (external/pure/externalMu=false subset, secret keys stripped) | pinned; `signature.Verify` matches **45/45** NIST expected results (9 valid + 36 invalid), 15 × ML-DSA-44/65/87, contexts up to 255 B — an independent FIPS 204 oracle beyond the Go stdlib's own suite |
 
 ## ML-DSA-65 constants (FIPS 204)
 
