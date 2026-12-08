@@ -87,10 +87,13 @@ func canonicalPhrase(phrase string) string {
 }
 
 // DeriveKey derives the ML-DSA-65 signing key that NEP-649 specifies for the
-// given BIP-39 mnemonic at m/44'/397'/account'. The returned key's PublicKey
-// matches the account key NEP-649 derives for that mnemonic (verified against
-// the official vectors), and PublicKeyString / AccountKeyHash render it in
-// NEAR's string forms. phrase must be a valid BIP-39 mnemonic; passphrase may
+// given BIP-39 mnemonic at m/44'/397'/account', and PublicKeyString /
+// AccountKeyHash render it in NEAR's string forms. The raw-seed -> key step is
+// verified against the official NEP-649 vectors (which start from raw seeds);
+// the full mnemonic -> account composition is covered by a chainpq regression
+// vector built from independently verifiable parts (see
+// testdata/nep-649/PROVENANCE.json), not by a NEAR-wallet cross-check. phrase
+// must be a valid BIP-39 mnemonic; passphrase may
 // be empty. The xi is wiped once the key is built; the returned key is the
 // caller's to protect.
 func DeriveKey(phrase, passphrase string, account uint32) (*signature.Key, error) {
