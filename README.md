@@ -29,9 +29,10 @@ submodules.
 - **Reference CLI (`chainpq`).** Two groups: `keys` (stateless) and `keyring`
   (encrypted store). Mnemonics, BIP-39 passphrases, and KEKs never come from
   command-line arguments.
-- **Nine chain-isolated adapter submodules.** One real Cosmos ML-DSA-65
-  signature + key-format + address bridge, plus eight verify-in-Go prototypes
-  (NEAR, Sui, Aptos, Solana, Ethereum, Substrate, Bitcoin, cosmos-next).
+- **Nine chain-isolated adapter submodules.** Two Cosmos ML-DSA-65 signature +
+  key-format + address bridges (`cosmos` and its version-pinned sibling
+  `cosmos-next`) plus seven verify-in-Go prototypes (NEAR, Sui, Aptos, Solana,
+  Ethereum, Substrate, Bitcoin).
 - **No hand-rolled crypto.** Every primitive comes from `crypto/*`,
   `golang.org/x/crypto` under its reviewed interface, or the reviewed
   `decred/dcrd/dcrec/secp256k1/v4` (used only for scalar arithmetic, no point
@@ -135,9 +136,16 @@ The reference CLI has two groups. Full flag reference in
 - **BIP-39 passphrases** come from the environment variable named by
   `--passphrase-env VAR`. Empty or unset = no passphrase.
 - **Keyring KEKs** come from stdin or `--kek-env VAR`. Unset / empty is
-  rejected (no silent fall-back to an empty-password KEK).
-- No command ever embeds a mnemonic, passphrase, seed, or private key in an
-  error message or log.
+  rejected (no silent fall-back to an empty-password KEK). KEKs read from
+  stdin are trimmed of surrounding whitespace; a KEK read from `--kek-env`
+  keeps every byte in the variable's value, so a KEK stored via env with
+  leading or trailing whitespace cannot be re-entered from stdin.
+- No command embeds a mnemonic, BIP-39 passphrase, seed, KEK, or private key
+  read from stdin, `--mnemonic-file`, `--kek-env`, or `--passphrase-env` in an
+  error message or log. Operator-supplied **command-line arguments** are a
+  separate matter: they are already visible in `/proc` / `ps`, and a
+  usage-error diagnostic can echo extra positionals back to stderr — keep
+  secrets off the command line.
 
 ### `chainpq keys` — stateless
 
@@ -148,12 +156,15 @@ explicit backup path `keys new --mnemonic-out`).
 |---------|--------------|
 | `keys new`    | Generate a fresh 24-word mnemonic and derive its wallet. Default prints the mnemonic on stdout with a warning banner; `--mnemonic-out PATH` writes it to a `0600` file (refuses overwrite) and stdout then only carries the public view. |
 | `keys show`   | Restore from an existing mnemonic and print the public view (scheme, PQHD path, fingerprint, hex public key). Never echoes the mnemonic. |
-| `keys sign`   | Sign a message with a wallet derived from an existing mnemonic. `--format hex|base64`, `--context` for the FIPS 204 signing context. |
+| `keys sign`   | Sign a message with a wallet derived from an existing mnemonic. `--format hex` or `base64`, `--context` for the FIPS 204 signing context. |
 | `keys verify` | Verify a signature against a public key. Exits `0` on OK, `3` on cryptographic mismatch. |
 
-Shared derivation flags: `--scheme {mldsa44|mldsa65|mldsa87}`, `--coin-type`,
-`--account`, `--index`, `--passphrase-env VAR`. All commands take `--json` for
-scripting.
+Shared derivation flags across `new`, `show`, and `sign`:
+`--scheme {mldsa44|mldsa65|mldsa87}`, `--coin-type`, `--account`, `--index`,
+`--passphrase-env VAR`. Those three commands also take `--json` for
+scripting. `keys verify` is independent — it reads only `--scheme`,
+`--pubkey-file` (required), `--signature-file` (required),
+`--signature-format {hex|base64}`, `--message-file`, and `--context`.
 
 End-to-end round-trip:
 
@@ -215,8 +226,11 @@ Exit codes: `0` success, `1` runtime error, `2` usage error, `3` only
 ### What the CLI deliberately does **not** do
 
 - No key export / import formats (PEM, JSON, Cosmos keyring exports). The
-  mnemonic + the four `--scheme/--coin-type/--account/--index` flags **are**
-  the export format.
+  mnemonic, the optional BIP-39 passphrase, and the four
+  `--scheme/--coin-type/--account/--index` flags **are** the export format:
+  all five inputs are required to reproduce the same wallet, and a
+  non-empty passphrase that is lost cannot be recovered from the mnemonic
+  alone.
 - No transaction-signing helpers for specific chains. `keys sign` returns raw
   ML-DSA signatures; chain-specific framing lives in `adapters/*`.
 - No TTY prompts for passwords or passphrases. Secrets stay out of the
@@ -236,7 +250,7 @@ Exit codes: `0` success, `1` runtime error, `2` usage error, `3` only
 | `.../keyring` | Password-encrypted on-disk store: `Open`, `Store`, `Load`, `Get`, `List`, `Delete`. Seals the mnemonic + optional BIP-39 passphrase under a user-chosen KEK with PBKDF2-HMAC-SHA512 (600,000 iters) + AES-256-GCM. See [`docs/KEYRING.md`](docs/KEYRING.md). |
 | `.../multisig` | Chain-agnostic k-of-n ML-DSA multisig primitive. ML-DSA has no native aggregation, so a multisig is a *collection* of independent signatures; each adapter's multisig helper documents the byte budget relative to the chain's native signature. |
 | `.../cmd/chainpq` | Reference CLI. Two groups: `chainpq keys {new,show,sign,verify}` (stateless) and `chainpq keyring {add,list,show,sign,delete}` (on-disk, encrypted). See [`docs/CLI.md`](docs/CLI.md) and [`docs/KEYRING.md`](docs/KEYRING.md). |
-| `.../adapters/<chain>` | Nine chain-isolated submodules (each its own `go.mod`): a real Cosmos bridge plus eight verify-in-Go prototypes. Pick one, read its README for status + PQ convergence. See [`adapters/README.md`](adapters/README.md). |
+| `.../adapters/<chain>` | Nine chain-isolated submodules (each its own `go.mod`): two Cosmos bridges (`cosmos`, `cosmos-next`) plus seven verify-in-Go prototypes. Pick one, read its README for status + PQ convergence. See [`adapters/README.md`](adapters/README.md). |
 
 ## Adapters at a glance
 
