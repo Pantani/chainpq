@@ -4,9 +4,10 @@
 interoperability laboratory built on the **PQHD v0.1.0 draft** derivation. It
 has **not** been independently audited and must **not** protect real funds. Its
 ML-DSA primitive runs inside the CMVP-validated Go Cryptographic Module (FIPS
-140-3 certificate #5581) when built with `GOFIPS140` on an officially certified
-toolchain (Go 1.26.12 / 1.27.5 / 1.28+; an earlier 1.27.x selects the module as
-*in-process*, not certified), but chainpq's own derivation, wallet, and secret
+140-3 certificate #5581) when built with `GOFIPS140=v1.26.0` on an officially
+certified toolchain (Go 1.27.5 / 1.28+; chainpq requires Go 1.27+ because
+`crypto/mldsa` was added in Go 1.27, and an earlier 1.27.x selects the module
+as *in-process*, not certified), but chainpq's own derivation, wallet, and secret
 handling are neither FIPS-validated nor audited. See
 [SECURITY.md](SECURITY.md) for the full status and threat model.
 
@@ -36,9 +37,15 @@ against the pinned official vectors:
 - **Blockchain adapters** (isolated submodules): a Cosmos SDK ML-DSA-65
   compatibility adapter — a **real** signature/key-format bridge now extended
   with ADR-28-style account-address derivation (`SHA256(pubkey)[:20]` via the
-  SDK's own `mldsa65.PubKey.Address()`), proven across **two** released SDK
-  versions (`adapters/cosmos` @ v0.55.2 and `adapters/cosmos-next` @ v0.55.1);
-  an Ethereum smart-account prototype adapter; a Solana verifier-program
+  SDK's own `mldsa65.PubKey.Address()`), kept in **two independent Go modules**
+  (`adapters/cosmos` and `adapters/cosmos-next`, both currently @
+  `cosmos-sdk v0.55.2` — the latest release exposing `crypto/keys/mldsa65`) so
+  that CI exercises API / release stability across two separate module graphs;
+  when a newer release adds `crypto/keys/mldsa65`, `adapters/cosmos` moves to
+  it while `adapters/cosmos-next` holds the previous release, re-establishing
+  the cross-SDK-version matrix. The genuinely independent FIPS 204 cross-check
+  (chainpq's Go stdlib `crypto/mldsa` vs the SDK's circl backend) lives in the
+  `adapters/cosmos` suite; an Ethereum smart-account prototype adapter; a Solana verifier-program
   prototype adapter; a Substrate/Polkadot signed-extrinsic prototype adapter; a
   NEAR verifier-contract prototype adapter; Aptos and Sui Move-verifier-module
   prototype adapters; and a Bitcoin purely-illustrative prototype adapter

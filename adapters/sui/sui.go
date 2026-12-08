@@ -10,21 +10,26 @@
 //
 // This is a VERIFIER-MODULE PROTOTYPE, not a Sui protocol change.
 //
-//   - A Sui account authenticates with ed25519 (pure), ECDSA secp256k1, or
-//     ECDSA secp256r1 signatures checked by the protocol. Sui does NOT accept an
-//     ML-DSA signature as a native account key type, and importing this library
-//     does not change that. ML-DSA verification would only be possible INSIDE a
-//     Move module (a smart contract that performs the check itself), not in
-//     native transaction authentication.
+//   - Sui added NATIVE ML-DSA-65 account authentication (signature flag 0x07,
+//     standalone and as a multisig member) on DEVNET and TESTNET as of late
+//     2026 — the FIPS 204 parameter set chainpq emits. Mainnet does NOT yet
+//     accept ML-DSA-65 accounts; native mainnet activation is targeted for
+//     Q1 2027, subject to audits, and Sui's own guidance is that post-quantum
+//     accounts do not keep funds safe at rest yet. ed25519 (pure), ECDSA
+//     secp256k1, and ECDSA secp256r1 remain the mainnet account-authentication
+//     schemes. Sui's separate high-value-vault track uses hash-based
+//     SLH-DSA-SHA2-128s inside Move — a different scheme chainpq does not
+//     implement.
 //
-//   - There is NO native on-chain ML-DSA verification on Sui today. The Sui
-//     framework exposes ed25519, ECDSA, BLS12-381, and Groth16 primitives to
-//     Move, but no ML-DSA (Dilithium) verification. Verifying an ML-DSA-65
-//     signature on-chain would require a Move module performing the full FIPS 204
-//     check within the gas budget, which no deployed module provides. This
-//     package therefore verifies ENTIRELY IN GO. It simulates what such a module
-//     would check (recompute the digest, verify the signature); it does NOT and
-//     cannot prove anything about a live Sui network.
+//   - HOWEVER, THIS ADAPTER DOES NOT USE SUI'S NATIVE VERIFICATION — it
+//     verifies ENTIRELY IN GO. It performs its own Go-side crypto/mldsa check
+//     and does not submit to, or depend on, a live Sui network. It simulates
+//     what such a Move module would check (recompute the digest, verify the
+//     signature); it makes NO on-chain claim and does not construct real BCS
+//     TransactionData. A real Sui interaction with chainpq keys would need
+//     integration with a Sui client against the protocol's native verifier
+//     (devnet/testnet today, mainnet when activated), which this adapter does
+//     not do.
 //
 //   - The 3-byte Intent prefix (scope, version, app) IS Sui's real intent format,
 //     and {0,0,0} is the documented intent for TransactionData / V0 / Sui. But

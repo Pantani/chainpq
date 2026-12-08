@@ -42,6 +42,43 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Changed
 
+- **PR #36 review response — FIPS toolchain floor, banner `GOFIPS140` value,
+  and README native-key status corrected.** CodeRabbit flagged that `doc.go`,
+  `docs/ROADMAP.md`, and `docs/COMPATIBILITY.md` listed Go 1.26.12 among the
+  officially certified toolchains, but chainpq requires Go 1.27+ (`go.mod` is
+  pinned to `go 1.27` and `crypto/mldsa` is new in Go 1.27), so Go 1.26.12
+  cannot build chainpq even though its 1.26.0 FIPS module is validated — the
+  three docs now floor the certified toolchain list at **Go 1.27.5 / 1.28+**
+  and spell out the `crypto/mldsa` reason. The `examples/create-wallet` and
+  `examples/sign-message` banners now specify `GOFIPS140=v1.26.0` rather than
+  a bare `GOFIPS140`, matching the validated-module selector. The README
+  "Limits" bullet no longer claims that none of the Go-only prototype chains
+  accepts ML-DSA natively: it now notes NEAR's mainnet NEP-645 and Sui's
+  devnet/testnet flag-`0x07` native ML-DSA-65 while keeping the "each
+  adapter still verifies in Go, not on-chain" caveat intact. The e2e banner
+  assertion in `e2e/e2e_test.go` was updated to the new FIPS-primitive text
+  (the old "Keys are unaudited and not FIPS-certified" sentence was removed
+  in the PR 1 banner uplift, so CI was red on the stale substring). No
+  behavior change.
+- **`adapters/cosmos` multisig test now actually exercises the two-`%w`
+  wrapper in `VerifyMultisig`.** A first attempt added an `errors.Unwrap`
+  assertion to `TestVerifyMultisigPartsSurfacesAssemblyError`, but that test's
+  non-member input is rejected one step earlier (at the `memberIndex` check,
+  wrapped with a single `%w`), so the assertion passed trivially on the
+  sentinel itself and never reached the two-`%w` branch at all. Replaced with
+  `TestVerifyMultisigWrapsSDKCause`, which assembles valid member signatures
+  over one message and verifies against a different message: that drives the
+  SDK's `LegacyAminoPubKey.VerifyMultisignature` to reject the parts, which
+  is the branch that hits `fmt.Errorf("%w: %w", ErrMultisigVerification,
+  sdkErr)`. The test uses the `Unwrap() []error` form (Go 1.20+ multi-wrap)
+  to confirm BOTH the sentinel and the SDK cause are in the wrapped slice —
+  a real guard against a future accidental regression to `%v`.
+  `TestVerifyMultisigPartsSurfacesAssemblyError` was restored to its focused
+  "assembly error passthrough" claim. No wire-format or API change.
+- **`docs/COMPATIBILITY.md` toolchain-table Required floor matches `go.mod`.**
+  The Required column previously read "1.27.4+", which did not match
+  `go.mod`'s `go 1.27`. Required is now "1.27 (per `go.mod`)"; `go1.27.4`
+  remains the Phase 6 verified environment column.
 - **`docs/COMPATIBILITY.md` caveats corrected for upstream native ML-DSA (Sui,
   NEAR) and BIP-360 (Bitcoin).** The Sui and NEAR sections asserted ML-DSA was
   "not a native key type" and verifiable only inside a Move module / WASM
@@ -72,6 +109,71 @@ All notable changes to chainpq are recorded here. The format follows
   single-key `SHA256(pubkey)[:20]` over the raw ML-DSA-65 public key.
   `DEPENDENCIES.md` notes the `crypto/keys/multisig` usage (same module, no new
   third-party dependency).
+- **`docs/COMPATIBILITY.md` Bitcoin section cites BIP-360 Security
+  Considerations.** The BIP-360 paragraph now explicitly notes that the
+  proposal's own Security Considerations section states it **does not
+  introduce a post-quantum signature scheme**, and that the companion
+  migration-timeline proposal `BIP-361` is itself Draft. The existing
+  "no ML-DSA verification opcode" fact is kept; nothing else about the
+  Bitcoin adapter changes.
+- **`docs/DEPENDENCIES.md` surfaces the three Cosmos `govulncheck` advisory
+  IDs.** The Cosmos/Cosmos-next paragraph previously said "the 3 entries
+  each" without listing them, so a supply-chain reviewer had to cross
+  `docs/COMPATIBILITY.md`. The three entries (`GO-2025-3442` cometbft
+  blocksync DoS; `GO-2023-1881` and `GO-2023-1821` `x/crisis` ConstantFee
+  / chain-halt; all **not called** by either adapter) are now re-tabulated
+  in-place so the dependency doc is self-contained.
+- **`adapters/cosmos/multisig.go` wraps the inner SDK error with `%w` in
+  addition to the sentinel.** Two `fmt.Errorf("%w: … %v", sentinel, …, err)`
+  sites — `AddSignatureFromPubKey` and the `VerifyMultisignature` path —
+  dropped the inner SDK error from `errors.Is` / `errors.As` reachability.
+  Go 1.20+ supports multiple `%w` verbs, so both sites now use `%w` for
+  both errors (sentinel + inner SDK error), preserving the existing wrapping
+  behaviour while letting downstream callers introspect the SDK's own error.
+  No wire-format or API change; the sentinel chosen for `errors.Is` is
+  unchanged. The SDK errors wrapped here are structural (member mismatch,
+  signature-count mismatch) and carry no secret material.
+- **Native-ML-DSA uplift propagated to adapter Go docs, root `doc.go`, and
+  example banners.** `docs/COMPATIBILITY.md` and `docs/ROADMAP.md` were
+  already corrected for NEAR mainnet (NEP-645 Final, nearcore 2.13) and Sui
+  devnet/testnet (mainnet targeted Q1 2027), but the adapter Go doc comments
+  in `adapters/near/near.go`, `adapters/sui/sui.go`, and both chains'
+  `multisig.go` package docs still said there was "no native on-chain ML-DSA
+  verification" there, which is no longer accurate. `doc.go` and the
+  `examples/create-wallet` / `examples/sign-message` banners still said
+  chainpq is "neither FIPS-certified nor audited" without noting that the
+  ML-DSA primitive runs inside the CMVP-validated Go Cryptographic Module
+  (FIPS 140-3 cert #5581) under `GOFIPS140` on an officially certified
+  toolchain. All of those are now reconciled with the already-corrected
+  prose in `COMPATIBILITY.md`, `ROADMAP.md`, and `SECURITY.md`. No behaviour
+  change; each adapter still verifies off-chain in Go and makes no on-chain
+  claim.
+- **`docs/SECURITY.md` out-of-scope list brought in line with the shipped
+  multisig surface.** The "ML-KEM / key establishment, SLH-DSA, multisig,
+  and aggregation" bullet listed multisig as out of scope, but k-of-n
+  threshold multisig has been wired on Cosmos (native SDK scheme) and on
+  Sui / NEAR / Solana (chainpq core `multisig/` primitive) for a while. The
+  bullet now only lists what is genuinely out of scope (ML-KEM, SLH-DSA, and
+  native signature aggregation) and references `COMPATIBILITY.md` for the
+  multisig surface. ML-DSA (FIPS 204) has no native signature aggregation,
+  so true aggregation remains out of scope.
+- **`docs/COMPATIBILITY.md` Go-version rationale corrected.** The toolchain
+  row claimed `crypto/mldsa` "has been in the stdlib since Go 1.26";
+  `crypto/mldsa` is actually a new package in the **Go 1.27** release
+  notes. The 1.27.4 floor is now described as the first patch after that
+  addition, bringing the Go 1.27.4 toolchain's FIPS 140-3 module v1.26.0.
+- **Cosmos "two SDK versions" narrative reframed to "two independent Go
+  module graphs".** `docs/ROADMAP.md`, `docs/DEPENDENCIES.md`,
+  `docs/COMPATIBILITY.md`, `README.md`, and `.github/workflows/ci.yml` still
+  described `adapters/cosmos-next` as pinning `cosmos-sdk v0.55.1` to prove
+  multi-version parity, but both Cosmos adapter modules currently pin the same
+  release (`v0.55.2`, the latest exposing `crypto/keys/mldsa65`). The second
+  module instead exercises **API / release stability through a second,
+  independent Go module graph**; when a newer SDK release adds
+  `crypto/keys/mldsa65`, `adapters/cosmos` will move first while
+  `adapters/cosmos-next` holds the previous release, re-establishing the
+  cross-SDK-version matrix. Wording updated everywhere the stale claim
+  appeared; no code change.
 - **FIPS framing corrected to match the now-CMVP-validated Go module.** The flat
   "not FIPS-certified" wording in `README.md`, `docs/ROADMAP.md`, and
   `docs/SECURITY.md` was overbroad: the Go Cryptographic Module behind
@@ -127,7 +229,7 @@ All notable changes to chainpq are recorded here. The format follows
   `govulncheck` tables omitted `cosmos-next`, `bitcoin`, `near`, `aptos`, `sui`,
   `substrate`, and `solana`. It now enumerates all ten modules with per-module
   dependency/license rows — `golang.org/x/crypto` (BLAKE2b) as a direct
-  dependency of `sui` and `substrate`, `cosmos-sdk` v0.55.1 in `cosmos-next`,
+  dependency of `sui` and `substrate`, `cosmos-sdk` v0.55.2 in both Cosmos adapters,
   and "core module only, no third-party dependency" for `bitcoin`/`near`/
   `aptos`/`solana` — and a ten-row `govulncheck` table (all **0** called;
   `cosmos` and `cosmos-next` each 3 not-called), re-measured 2026-12-07.
