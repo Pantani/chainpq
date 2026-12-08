@@ -26,6 +26,24 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Nightly fuzz workflow with corpus caching
+  (`.github/workflows/fuzz.yml`).** A new scheduled GitHub Actions workflow
+  runs each of chainpq's 46 Go native fuzz targets for a bounded `FUZZTIME`
+  (`30s` by default; configurable via `workflow_dispatch`). One job per
+  module (root + nine adapter submodules) discovers Fuzz* targets
+  dynamically with `go test -list`, fuzzes each with `go test -fuzz`, and
+  persists per-module corpus growth via `actions/cache` keyed on the module
+  path. On any new crash the job fails and uploads the full `testdata/fuzz/`
+  tree as an artifact (14-day retention) so a maintainer can review the
+  discovered input and commit it to the git-tracked corpus. The existing
+  per-PR CI (`.github/workflows/ci.yml`) remains unchanged — fuzz runs stay
+  off the hot path.
+- **`make gates-all` target.** Mirrors CI by running `scripts/gates.sh` from
+  the root AND from every `adapters/*` submodule (each with its own
+  `go.mod`, so a plain `./...` from the root never walks into them). The
+  target fails fast on the first module that misses a gate, which makes it
+  the single local command for "did my change still pass gates everywhere
+  CI runs them".
 - **Resilience, fuzz, and mutation-driven test hardening across every module
   (tests only).** Added Go native fuzz targets and edge-case / idempotency suites
   throughout the root module and all nine `adapters/*`: byte-parser round-trip

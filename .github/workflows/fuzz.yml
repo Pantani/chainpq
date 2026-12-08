@@ -1,0 +1,91 @@
+name: Nightly fuzz
+
+# Runs each Go native fuzz target for FUZZTIME and persists any new seeds via
+# actions/cache so corpus growth survives across runs. Scheduled nightly so the
+# per-PR CI stays fast; new findings surface as a failed job + uploaded corpus
+# artifact that a maintainer can review and commit to testdata/fuzz/.
+
+on:
+  schedule:
+    # 06:00 UTC daily. Keep off per-PR CI (fuzz is minutes-expensive).
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: 'Fuzz time per target (e.g. 30s, 2m)'
+        required: false
+        default: '30s'
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: fuzz (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # One job per Go module. Each adapter has its own go.mod, so a single
+        # `./...` from the root never walks into them.
+        module:
+          - .
+          - adapters/cosmos
+          - adapters/cosmos-next
+          - adapters/ethereum
+          - adapters/solana
+          - adapters/substrate
+          - adapters/near
+          - adapters/bitcoin
+          - adapters/sui
+          - adapters/aptos
+    env:
+      FUZZTIME: ${{ inputs.fuzztime || '30s' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+
+      - name: Cache fuzz corpus
+        uses: actions/cache@v4
+        with:
+          # Fuzz discoveries land under each package's testdata/fuzz/<target>/.
+          # The git-tracked seeds are the authoritative regression set; this
+          # cache only accelerates run-over-run corpus growth between commits.
+          path: |
+            ${{ matrix.module }}/**/testdata/fuzz/
+          key: fuzz-corpus-${{ matrix.module }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-corpus-${{ matrix.module }}-
+
+      - name: Fuzz every target in ${{ matrix.module }}
+        working-directory: ${{ matrix.module }}
+        run: |
+          set -euo pipefail
+          # Iterate each package in this module, discover Fuzz* targets, and
+          # fuzz each for ${FUZZTIME}. A new crash exits the test binary non-
+          # zero and persists the input under testdata/fuzz/<target>/; the job
+          # then fails so the corpus artifact (uploaded below) is reviewable.
+          pkgs=$(go list ./...)
+          for pkg in $pkgs; do
+            targets=$(go test -list 'Fuzz.*' "$pkg" 2>/dev/null \
+              | grep -E '^Fuzz' || true)
+            for t in $targets; do
+              echo "::group::fuzz $pkg $t for $FUZZTIME"
+              go test -run='^$' -fuzz="^${t}$" -fuzztime="$FUZZTIME" "$pkg"
+              echo "::endgroup::"
+            done
+          done
+
+      - name: Upload fuzz corpus (on new finding)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-corpus-${{ matrix.module }}
+          path: ${{ matrix.module }}/**/testdata/fuzz/
+          retention-days: 14
