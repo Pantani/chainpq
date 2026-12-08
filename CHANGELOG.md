@@ -236,7 +236,9 @@ All notable changes to chainpq are recorded here. The format follows
     `keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})`.
   - **Public API.** `keyring.Open(dir)`, `keyring.OpenWithOptions(dir, opts)`,
     `(*File).Store/Load/Get/List/Delete`, `keyring.Options{NoAudit}`,
-    `keyring.Version`, `keyring.AuditFileName`.
+    `keyring.AuditFileName`. The entry file carries no format
+    version field; chainpq is pre-release and a future format
+    change will introduce one with a migration path.
   - **Dependency.** `golang.org/x/crypto` (BSD-3-Clause) joins the
     root module for `argon2` + `chacha20poly1305`. No other
     `x/crypto` subpackage is imported; `x/sys` enters the graph as

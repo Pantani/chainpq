@@ -55,11 +55,15 @@ const (
 	argon2TimeMax = 10
 
 	// argon2MemMinKiB / argon2MemMaxKiB bound the memory parameter in
-	// KiB. The floor is 8 MiB; the ceiling is 1 GiB (large enough to
-	// leave room for future defaults, small enough that argon2.IDKey
-	// will not swap a host into oblivion on a tampered file).
+	// KiB. The floor is 8 MiB; the ceiling is 256 MiB (4x the shipped
+	// 64 MiB default, enough headroom for a future Store to raise the
+	// cost, but small enough that a tampered file cannot push a
+	// 512-MiB container into an OOM kill before the AEAD gets a
+	// chance to reject the wrong KEK). The ceiling bounds EACH
+	// derivation; it does not protect against RAM exhaustion on a
+	// host that runs several concurrent Loads against tampered files.
 	argon2MemMinKiB = 8 * 1024
-	argon2MemMaxKiB = 1024 * 1024
+	argon2MemMaxKiB = 256 * 1024
 
 	// argon2ThreadsMin / argon2ThreadsMax bound the parallelism
 	// parameter. One lane is the Argon2id minimum; 32 lanes cover

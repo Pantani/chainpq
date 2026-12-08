@@ -38,6 +38,14 @@ const (
 	auditErrOther               = "other"
 )
 
+// auditRedactedName is the placeholder that replaces an operand that
+// failed name validation. A caller that fumbles and passes a mnemonic
+// (or any other secret) as the entry name trips validateName before
+// anything else runs; recording the rejected bytes verbatim would land
+// that secret in audit.log. The name is instead reported as a fixed
+// marker alongside the name_invalid class.
+const auditRedactedName = "<redacted:invalid>"
+
 // auditRecord is one line of the audit log. Fields are deliberately
 // coarse — op, name, and an error class — so no secret material and no
 // decoded error text reaches the log. The timestamp is RFC3339Nano in
@@ -102,11 +110,15 @@ func (k *File) appendAudit(op, name string, err error) {
 	if k == nil || !k.audit {
 		return
 	}
+	class := errClass(err)
+	if class == auditErrNameInvalid {
+		name = auditRedactedName
+	}
 	rec := auditRecord{
 		TS:   time.Now().UTC().Format(time.RFC3339Nano),
 		Op:   op,
 		Name: name,
-		Err:  errClass(err),
+		Err:  class,
 	}
 	_ = writeAuditRecord(k.Dir, rec)
 }
@@ -126,9 +138,14 @@ func writeAuditRecord(dir string, rec auditRecord) error {
 }
 
 // writeAuditLine opens the audit file at mode 0600, acquires an
-// exclusive flock, appends one JSON line, fsyncs the file, releases
-// the flock, and closes the handle. The directory must already exist
-// and be owned by the keyring (Open guarantees this).
+// exclusive flock, appends one JSON line, fsyncs the file, syncs the
+// containing directory so a first-ever write of audit.log is also
+// durable, releases the flock, and closes the handle. The directory
+// must already exist and be owned by the keyring (Open guarantees
+// this). The directory sync is cheap (dir metadata is tiny) and
+// matters only on the write that creates the file; running it every
+// time avoids the TOCTOU of a "did we just create it?" check without
+// hurting steady-state audit throughput.
 func writeAuditLine(dir string, line []byte) error {
 	path := filepath.Join(dir, AuditFileName)
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // path is the keyring's own audit.log, validated at Open.
@@ -145,6 +162,9 @@ func writeAuditLine(dir string, line []byte) error {
 	}
 	if err := f.Sync(); err != nil {
 		return fmt.Errorf("keyring: sync audit: %w", err)
+	}
+	if err := osSyncDir(dir); err != nil {
+		return fmt.Errorf("keyring: sync audit dir: %w", err)
 	}
 	return nil
 }

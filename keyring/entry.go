@@ -8,11 +8,6 @@ import (
 	"github.com/Pantani/chainpq/derivation"
 )
 
-// Version is the entry-file format version this build writes. Bump it
-// whenever the on-disk layout or cryptographic recipe changes;
-// unmarshalEntry refuses anything but Version.
-const Version = 1
-
 // Metadata is the public, non-secret description of a stored wallet. The
 // fingerprint identifies the derived wallet without revealing the key, so
 // Metadata is safe to print, log, or marshal to JSON. Rendering a
@@ -108,9 +103,11 @@ func schemeFromString(name string) (derivation.Scheme, error) {
 
 // entryFile is the on-disk JSON shape of a single keyring entry. It
 // combines the non-secret Metadata with the sealed ciphertext; nothing
-// secret appears outside the sealed blob.
+// secret appears outside the sealed blob. chainpq is pre-release and
+// deliberately carries no on-disk format version — the recipe is
+// whatever this build writes. A future format change will introduce
+// one together with a migration path.
 type entryFile struct {
-	Version  int        `json:"version"`
 	Metadata Metadata   `json:"metadata"`
 	Sealed   sealedBlob `json:"sealed"`
 }
@@ -133,16 +130,13 @@ func marshalEntry(e entryFile) ([]byte, error) {
 	return append(out, '\n'), nil
 }
 
-// unmarshalEntry parses an entry file and enforces the version gate.
-// Any parse failure or a wrong version wraps ErrCorrupt so callers can
-// distinguish a malformed file from a missing one with errors.Is.
+// unmarshalEntry parses an entry file. A parse failure wraps
+// ErrCorrupt so callers can distinguish a malformed file from a
+// missing one with errors.Is.
 func unmarshalEntry(data []byte) (entryFile, error) {
 	var e entryFile
 	if err := json.Unmarshal(data, &e); err != nil {
 		return entryFile{}, fmt.Errorf("%w: %w", ErrCorrupt, err)
-	}
-	if e.Version != Version {
-		return entryFile{}, fmt.Errorf("%w: version %d (want %d)", ErrCorrupt, e.Version, Version)
 	}
 	return e, nil
 }

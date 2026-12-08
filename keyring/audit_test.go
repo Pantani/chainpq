@@ -304,3 +304,53 @@ func TestAuditLogEntryListIgnoresAuditFile(t *testing.T) {
 		}
 	}
 }
+
+// TestAuditLogRedactsInvalidName proves a name that failed validation
+// never reaches audit.log verbatim. If an operator fat-fingers and
+// passes a mnemonic (or any other secret) as the name, validateName
+// rejects the operand before anything else runs; the audit record for
+// that attempt carries a fixed redaction marker, not the rejected
+// bytes. The project's non-negotiable is that no mnemonic, passphrase,
+// seed, xi, or private key reaches a log, and this test holds the
+// audit layer to that rule.
+func TestAuditLogRedactsInvalidName(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	k, err := keyring.Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	const secretLike = "abandon abandon abandon abandon abandon abandon abandon abandon " +
+		"abandon abandon abandon abandon abandon abandon abandon abandon " +
+		"abandon abandon abandon abandon abandon abandon abandon art"
+	// Store with an invalid (too-long, contains spaces) name.
+	if _, err := k.Store(secretLike, defaultParams(), testMnemonic, "", []byte("pw")); !errors.Is(err, keyring.ErrNameInvalid) {
+		t.Fatalf("Store name_invalid err = %v, want ErrNameInvalid", err)
+	}
+	// Same for Load and Delete so every op surface is covered.
+	if _, _, err := k.Load(secretLike, []byte("pw")); !errors.Is(err, keyring.ErrNameInvalid) {
+		t.Fatalf("Load name_invalid err = %v, want ErrNameInvalid", err)
+	}
+	if err := k.Delete(secretLike); !errors.Is(err, keyring.ErrNameInvalid) {
+		t.Fatalf("Delete name_invalid err = %v, want ErrNameInvalid", err)
+	}
+	entries := readAuditLog(t, dir)
+	if len(entries) != 3 {
+		t.Fatalf("audit lines = %d, want 3: %+v", len(entries), entries)
+	}
+	auditBytes, err := os.ReadFile(filepath.Join(dir, keyring.AuditFileName))
+	if err != nil {
+		t.Fatalf("read audit.log: %v", err)
+	}
+	if bytes.Contains(auditBytes, []byte("abandon")) {
+		t.Fatalf("audit.log leaked the rejected name: %s", auditBytes)
+	}
+	for _, e := range entries {
+		if e.Err != "name_invalid" {
+			t.Fatalf("audit %+v: want err class name_invalid", e)
+		}
+		if e.Name == secretLike || strings.Contains(e.Name, "abandon") {
+			t.Fatalf("audit %+v leaked rejected name", e)
+		}
+	}
+}

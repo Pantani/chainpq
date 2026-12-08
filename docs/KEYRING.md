@@ -62,9 +62,13 @@ drawn from `crypto/rand`:
 aad   := json.Marshal(entry.metadata)       // canonical, deterministic
 dek   := Argon2id(password = KEK, salt = 16B, time = 3, memory = 64 MiB, threads = 4, dkLen = 32)
 ct    := XChaCha20-Poly1305(key = dek, nonce = 24B).Seal({"mnemonic": ..., "passphrase": ...}, aad)
-entry := {version: 1, metadata: {...}, sealed: {kdf: {algorithm, salt, time, memory_kib, threads},
-                                                aead: {algorithm, nonce, ciphertext}}}
+entry := {metadata: {...}, sealed: {kdf: {algorithm, salt, time, memory_kib, threads},
+                                    aead: {algorithm, nonce, ciphertext}}}
 ```
+
+chainpq is pre-release; the entry file carries **no** format version
+field. A future format change will introduce one alongside a
+migration path.
 
 - **Argon2id** is memory-hard: increasing its memory parameter forces
   an attacker's GPU or ASIC to allocate RAM per guess, which is the
@@ -73,10 +77,15 @@ entry := {version: 1, metadata: {...}, sealed: {kdf: {algorithm, salt, time, mem
   and land per-unlock cost near one second on current laptop
   hardware. All three parameters are stored per-entry so a future
   Store can raise them without breaking existing files; the loader
-  rejects values outside `time ∈ [1, 10]`, `memory ∈ [8 MiB, 1 GiB]`,
+  rejects values outside `time ∈ [1, 10]`, `memory ∈ [8 MiB, 256 MiB]`,
   `threads ∈ [1, 32]` so a tampered file cannot force a minutes-long
-  derivation or exhaust the host's RAM before the AEAD can reject the
-  wrong KEK.
+  derivation before the AEAD can reject the wrong KEK. The memory
+  ceiling bounds **each derivation**; it does not guarantee safety
+  against RAM exhaustion on a host whose free memory is smaller than
+  the ceiling, or across multiple concurrent Loads against tampered
+  files. Operators running chainpq on constrained hosts (containers
+  under 512 MiB without swap, embedded targets) should treat Load's
+  worst-case allocation as 256 MiB per concurrent call.
 - **XChaCha20-Poly1305**'s 24-byte nonce has enough random bits that
   every seal draws a fresh one from `crypto/rand` without a counter
   and the (key, nonce) collision probability stays negligible over

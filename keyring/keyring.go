@@ -179,7 +179,7 @@ func (k *File) storeInner(name string, params derivation.Params, mnemonic, bip39
 	if err != nil {
 		return Metadata{}, err
 	}
-	if err := k.writeEntry(name, entryFile{Version: Version, Metadata: md, Sealed: blob}); err != nil {
+	if err := k.writeEntry(name, entryFile{Metadata: md, Sealed: blob}); err != nil {
 		return Metadata{}, err
 	}
 	return md, nil
