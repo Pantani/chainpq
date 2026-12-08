@@ -106,6 +106,53 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Documentation
 
+- **Root `README.md` expansion — surface the full feature set up front
+  (PR #44, CodeRabbit round 1 follow-ups).** CodeRabbit flagged six
+  README-level follow-ups on top of the initial expansion; all six are
+  addressed here.
+  - **Classify `cosmos-next` as a bridge, not a prototype.** The
+    *Features at a glance* and *API overview* rows used to call out "one
+    real Cosmos bridge, plus eight verify-in-Go prototypes" including
+    `cosmos-next` in the prototype list. `cosmos-next` is the
+    version-pinned sibling of `cosmos`, uses the same SDK bridge, and
+    `adapters/README.md` rows it as such. Both rows now read "two
+    Cosmos ML-DSA-65 bridges (`cosmos`, `cosmos-next`) plus seven
+    verify-in-Go prototypes".
+  - **Document KEK whitespace handling.** The *Secret-handling model*
+    bullet now notes that a KEK read from stdin is trimmed of
+    surrounding whitespace while one read from `--kek-env` keeps every
+    byte in the variable's value, so a KEK sealed with leading or
+    trailing whitespace via env cannot be re-entered from stdin.
+  - **Qualify the error-message guarantee.** The old wording ("No
+    command ever embeds a mnemonic, …, or private key in an error
+    message or log.") was too broad: a positional mnemonic word passed
+    on the command line to `keyring add NAME` is already in `/proc` /
+    `ps` and the parser echoes extra positionals in its usage-error
+    diagnostic. The bullet now narrows the guarantee to inputs read
+    from stdin, `--mnemonic-file`, `--kek-env`, or `--passphrase-env`,
+    and tells the operator to keep secrets off the command line.
+  - **Escape the pipe in the `keys sign` row.** The description
+    "`--format hex|base64`" put the second pipe inside a two-column
+    GitHub table, which silently dropped the `base64` and `--context`
+    tail. Rewritten as "`--format hex` or `base64`, `--context` …".
+  - **Exclude `keys verify` from the shared flags list.** The
+    sentence under the `keys` table used to say "Shared derivation
+    flags: …; all commands take `--json`." `keys verify` does not take
+    any of `--coin-type`, `--account`, `--index`, `--passphrase-env`,
+    or `--json`. The paragraph now scopes the shared list to
+    `new`, `show`, `sign`, and separately enumerates the flags that
+    `verify` actually accepts.
+  - **Include the BIP-39 passphrase in the export inputs.** The
+    *does not do* section said the mnemonic plus the four derivation
+    flags "**are** the export format"; a non-empty BIP-39 passphrase
+    makes those four flags alone restore a different wallet. The bullet
+    now lists five inputs (mnemonic, optional BIP-39 passphrase, the
+    four flags) and notes that a lost non-empty passphrase cannot be
+    recovered from the mnemonic alone.
+  No code change. Every classification, flag name, and behavior claim
+  was verified against the live `internal/cli/*.go` sources (notably
+  `keys_verify.go`, `keyring_io.go`, and the positional-arg error path
+  in `resolveName`).
 - **Root `README.md` expansion — surface the full feature set up front.**
   The initial README used to mention the CLI, the keyring, and the
   adapters only in a single *API overview* row and a *Further reading*
