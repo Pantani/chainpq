@@ -90,8 +90,8 @@ key:
 | Upstream scheme | Chains moving toward it | Relationship to chainpq |
 |-----------------|-------------------------|-------------------------|
 | **ML-DSA-65** (chainpq's) | Cosmos SDK (`mldsa65` key types) · NEAR (native access keys, **live on mainnet**, NEP-645) · Sui (native, **devnet/testnet**; a late-2026 Sui release ships mainnet enablement — on-chain activation is a separate step gated on validator adoption of the enabling protocol version) | **convergent** — the targets where a chainpq ML-DSA-65 key is or will be natively verifiable |
-| **ML-DSA-44 / 65 / 87 (Ethereum precompiles)** | Ethereum (EIP-8051 / EIP-8164 target ML-DSA-44; **EIP-8355** Draft 2026-07-30 proposes precompiles for all three parameter sets) | all three EIPs are Draft; EIP-8355's test vectors have been merged and reverted upstream (key encoding not yet stable) |
-| **Hash-based / SLH-DSA / FN-DSA (Falcon)** | Aptos (AIP-136 = SLH-DSA-SHA2-128s), Polkadot, Sui vault track (SLH-DSA), Bitcoin PQ candidates | chainpq does not implement these (blocked on a Go stdlib backend) |
+| **ML-DSA-44 / 65 / 87 (Ethereum precompiles)** | Ethereum (EIP-8051 / EIP-8164 target ML-DSA-44; **EIP-8355** Draft 2026-07-30 proposes precompiles for all three parameter sets at `0x12`/`0x13`/`0x14`) | all three EIPs are Draft; **EIP-8355's `0x13` precompile uses the compressed FIPS 204 encoding chainpq already emits (1952-byte ML-DSA-65 key), explicitly rejecting EIP-8051's expanded key** — the remaining blockers are Draft status and missing ML-DSA-65 test vectors (only ML-DSA-44 vectors exist upstream), **not** a key-format mismatch |
+| **Hash-based / SLH-DSA / FN-DSA (Falcon)** | Aptos (AIP-137 = SLH-DSA-SHA2-128s), Polkadot, Sui vault track (SLH-DSA), Bitcoin PQ candidates | chainpq does not implement these (blocked on a Go stdlib backend) |
 
 Consequence: the Bitcoin/Solana/Substrate/Aptos adapters stay **illustrative**,
 because their chains target a different parameter set (or no PQ signature path at
@@ -108,6 +108,35 @@ of this implies real-funds readiness. _(Native-PQ status verified against
 public reporting 2026-12-08; schemes/merge facts are primary-sourced,
 protocol-version/date specifics secondary — confirm against primary release
 notes before building.)_
+
+### Integration scales by adapter family, not by chain
+
+The ML-DSA-convergent targets cluster into a few families, and chainpq's
+existing adapters already model each family's shape — so a newly-convergent
+chain is usually an incremental extension of an existing adapter, not a
+greenfield build. (Landscape cross-checked 2026-12-08 against an external PQC
+migration tracker's per-row primary-source links; each chain below still needs
+its own primary-source confirmation and sits under the hard gate — nothing here
+is a commitment or a claim of real-funds readiness.)
+
+| Family (adapter shape) | Further convergent chains beyond the current set | Reuse |
+|------------------------|---------------------------------------------------|-------|
+| **Cosmos SDK** (`adapters/cosmos`, `mldsa65` key types) | Injective, Celestia (ADR-035), Sei (SIP-5, ML-DSA-44); Cosmos Hub's Gaia v29.2.0 IBC light client already verifies ML-DSA-65 *counterparty* headers (not Hub tx signing) | High — the format/address bridge transfers; HRP and maturity differ per chain |
+| **EVM precompile** (`adapters/ethereum`, EIP-8355) | Polygon (ML-DSA-65 devnet), BNB (ML-DSA-44 PoC), Monad, Ethereum Classic (ECIP-1122) | High — same digest/encoding work; all gated on EIP-8355 leaving Draft with ML-DSA-65 vectors |
+| **Move native** (`adapters/sui`) | — Sui is the ML-DSA-65 member; Aptos (AIP-137) is SLH-DSA, non-convergent | n/a |
+| **Standalone native** | NEAR (live on mainnet); **Stellar** (Soroban contract verification, CAP-87) | **Stellar is the lead new-adapter candidate** — a Go-only verify-in-Go prototype shaped like `adapters/ethereum`, blocked on pinning the CAP-87 host-function interface from the primary `stellar/stellar-protocol` repo first |
+
+**Watch-only** (an ML-DSA proposal is moving but not yet stable enough to act):
+XRPL (ML-DSA-44 "Quantum" amendment, ~2028), Tezos (ML-DSA-44 Quantumnet
+testnet), Cardano (CIP-0206 draft, ML-DSA Plutus verifier), BNB (PoC).
+
+**Non-convergent by scheme** (chainpq signs ML-DSA only; these need a Go stdlib
+backend chainpq will not hand-roll): Algorand (Falcon-1024, live mainnet), QRL
+(XMSS → SLH-DSA), Nervos CKB / Arc / Quranium (SLH-DSA), Aptos (SLH-DSA,
+AIP-137), Bitcoin (BIP-360, no verify opcode), Solana (no native path),
+Polkadot/Substrate (no ML-DSA `MultiSignature` variant), Hedera / TRON / XDC
+(FN-DSA/Falcon). The one structural unblock for the SLH-DSA names is a
+`crypto/slhdsa` stdlib backend (FIPS 205); none exists in Go 1.27.
 
 ## Near-term (candidates, not commitments)
 
@@ -149,11 +178,17 @@ on the PQHD draft stabilizing.
   proposals — EIP-8051 (ML-DSA precompile) and EIP-8164 (ML-DSA-44 via
   EIP-7702) — are both Draft and target ML-DSA-44 with their own key encoding
   (EIP-8051 takes an expanded ~20 KB key, not the FIPS 204 encoding chainpq
-  emits). The `adapters/ethereum` prototype therefore stays on ML-DSA-65 and
-  these EIPs are tracked, not implemented: the adapter is not re-pointed at
-  ML-DSA-44 until an EIP reaches Review/Last Call and its key encoding is
-  stable. Building a conversion against a Draft precompile is deliberately
-  deferred.
+  emits). A newer proposal, **EIP-8355** ("Post-Quantum Signature Precompiles",
+  Draft 2026-07-30), adds precompiles for all three ML-DSA parameter sets at
+  `0x12`/`0x13`/`0x14` and — unlike EIP-8051 — uses the **compressed FIPS 204
+  key encoding chainpq already emits** (1952 bytes for ML-DSA-65 at `0x13`),
+  explicitly rejecting EIP-8051's expanded key. So the historical key-format
+  mismatch would no longer block an ML-DSA-65 adapter; the remaining blockers
+  are that EIP-8355 is still Draft and ships only ML-DSA-44 test vectors so far.
+  The `adapters/ethereum` prototype therefore stays on ML-DSA-65 and these EIPs
+  are tracked, not implemented: the adapter is not re-pointed until an EIP
+  reaches Review/Last Call with a stable encoding and ML-DSA-65 vectors.
+  Building a conversion against a Draft precompile is deliberately deferred.
 
 ## Hard gate before any real use
 

@@ -30,10 +30,16 @@ All notable changes to chainpq are recorded here. The format follows
     protocol version against Sui's own release notes before relying on it"
     rather than claiming a specific calendar quarter or declaring the feature
     live.
-  - **Aptos AIP number.** `docs/ROADMAP.md` and `docs/COMPATIBILITY.md`
-    referenced "AIP-137 = SLH-DSA". The actual Aptos Improvement Proposal
-    adopting SLH-DSA-SHA2-128s is **AIP-136** (`aips/aip-137.md` is 404).
-    Two occurrences corrected.
+  - **Aptos AIP number.** The Aptos Improvement Proposal adopting
+    SLH-DSA-SHA2-128s is **AIP-137**
+    (`aip-137-post-quantum-aptos-accounts-via-slh-dsa-sha2-128s.md` in
+    `aptos-foundation/AIPs`; there is no `aip-136.md` — the sequence skips from
+    135 to 137). An earlier pass had mistakenly changed this to "AIP-136" after
+    the bare path `aips/aip-137.md` returned 404 (the repo names files with long
+    slugs, so the bare path never existed); reverted to **AIP-137** across
+    `docs/ROADMAP.md` and `docs/COMPATIBILITY.md`, matching what the adapter docs
+    already stated. Verified against the live `aptos-foundation/AIPs` directory
+    listing (2026-12-08).
   - **NEAR mnemonic-level derivation parity.** `docs/COMPATIBILITY.md`'s NEAR
     section only said "chainpq derives xi via PQHD v0.1.0; NEAR key derivation
     is a different scheme." NEAR's own mnemonic → ML-DSA-65 derivation
@@ -136,10 +142,16 @@ All notable changes to chainpq are recorded here. The format follows
     protocol version against Sui's own release notes before relying on it"
     rather than claiming a specific calendar quarter or declaring the feature
     live.
-  - **Aptos AIP number.** `docs/ROADMAP.md` and `docs/COMPATIBILITY.md`
-    referenced "AIP-137 = SLH-DSA". The actual Aptos Improvement Proposal
-    adopting SLH-DSA-SHA2-128s is **AIP-136** (`aips/aip-137.md` is 404).
-    Two occurrences corrected.
+  - **Aptos AIP number.** The Aptos Improvement Proposal adopting
+    SLH-DSA-SHA2-128s is **AIP-137**
+    (`aip-137-post-quantum-aptos-accounts-via-slh-dsa-sha2-128s.md` in
+    `aptos-foundation/AIPs`; there is no `aip-136.md` — the sequence skips from
+    135 to 137). An earlier pass had mistakenly changed this to "AIP-136" after
+    the bare path `aips/aip-137.md` returned 404 (the repo names files with long
+    slugs, so the bare path never existed); reverted to **AIP-137** across
+    `docs/ROADMAP.md` and `docs/COMPATIBILITY.md`, matching what the adapter docs
+    already stated. Verified against the live `aptos-foundation/AIPs` directory
+    listing (2026-12-08).
   - **NEAR mnemonic-level derivation parity.** `docs/COMPATIBILITY.md`'s NEAR
     section only said "chainpq derives xi via PQHD v0.1.0; NEAR key derivation
     is a different scheme." NEAR's own mnemonic → ML-DSA-65 derivation

@@ -930,7 +930,7 @@ digest the single-key path verifies.
   with a real Aptos multi-ed25519 or multisig authentication-key derivation.
   It is order-sensitive — the member order baked into `mpk.Bytes()` fixes it.
 - **Same gate as the single-key path:** verification happens entirely in Go.
-  Aptos's post-quantum track targets **SLH-DSA-SHA2-128s** (AIP-136,
+  Aptos's post-quantum track targets **SLH-DSA-SHA2-128s** (AIP-137,
   hash-based), not ML-DSA, so there is no path to native on-chain
   verification of these signatures; a real deployment would need a Move
   verifier module performing FIPS 204 verification itself.
