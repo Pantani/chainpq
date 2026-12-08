@@ -106,6 +106,28 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Documentation
 
+- **Root `README.md` expansion — surface the full feature set up front.**
+  The initial README used to mention the CLI, the keyring, and the
+  adapters only in a single *API overview* row and a *Further reading*
+  bullet, so a first-time reader had to click into `docs/CLI.md`,
+  `docs/KEYRING.md`, and `adapters/README.md` to find out chainpq ships
+  a CLI, a password-encrypted on-disk keyring, and nine chain-isolated
+  adapter submodules. The README now opens with a *Features at a glance*
+  bullet list (mnemonic, derivation, three ML-DSA parameter sets,
+  wallet, keyring, CLI, nine adapters, quality gates), separates
+  library- and CLI-install lines, keeps the library *Quick start*
+  intact, and adds a full *CLI* section (shared secret-handling model,
+  per-subcommand tables for `keys` and `keyring`, cryptographic recipe,
+  end-to-end round-trip, and what the CLI deliberately does not do)
+  plus an *Adapters at a glance* table mirroring `adapters/README.md`
+  and a `multisig` row in the *API overview*. The *Limits* list gains
+  an explicit "Keyring is not a hardware wallet" bullet, and *Further
+  reading* now points at `docs/CLI.md`, `docs/KEYRING.md`, and
+  `docs/ROADMAP.md` alongside the existing derivation / compatibility /
+  security entries. No code change; every symbol, path, flag, and exit
+  code in the new sections was verified against `docs/CLI.md`,
+  `docs/KEYRING.md`, `adapters/README.md`, and the live packages to
+  catch any invented or renamed names.
 - **Per-adapter READMEs + index (`adapters/README.md` and
   `adapters/<chain>/README.md`).** Before this change, a browser clicking
   into `adapters/cosmos/` (or any other adapter) saw only `go.mod` — every
