@@ -561,6 +561,46 @@ only to demonstrate domain separation for this prototype.
 - **No consensus compatibility is implied.** Nothing here touches Solana
   consensus, the runtime, or the protocol.
 
+### Threshold multisig prototype
+
+> **Same caveat as the single-key path above: verifier-program prototype,
+> verified in Go only.** Uses the chain-agnostic chainpq core primitive
+> ([`multisig/`](../multisig/)), not any native Solana multisig scheme.
+
+`adapters/solana/multisig.go` layers that primitive onto this adapter's own
+`Digest(op)`: several ML-DSA-65 members jointly authorize one `Operation`, and
+a threshold of their signatures is checked **entirely in Go** against the same
+digest the single-key path verifies.
+
+- **API:** `NewMultisig(threshold, memberPubs)` composes an ordered, distinct
+  ML-DSA-65 member set via the core primitive (errors `ErrNoMembers`,
+  `ErrInvalidThreshold`, `ErrDuplicateMember`, `ErrInvalidMember`);
+  `SignOperationMember`, `AssembleMultisig`, and
+  `VerifyOperationMultisig[Parts]` collect and k-of-n–verify over `Digest(op)`.
+  `MultisigAuthority` returns the prototype authority id.
+- **No aggregation (ML-DSA, FIPS 204).** A k-of-n multisig carries **k** full
+  3309-byte signatures plus every member's 1952-byte public key in the
+  descriptor; the blob grows **linearly**. A 2-of-3 is 3×1952 + 2×3309 =
+  **12474 bytes**, so `EstimateMultisigInstructionBytes(3, 2) = 12474`.
+- **Nothing fits in one transaction.** Even a 1-of-1 is 5261 bytes against
+  Solana's ~1232-byte packet limit (`MaxTransactionBytes`), so
+  `MultisigFitsInSingleTransaction` is **false** for every real
+  member/signer count; `MinTransactionsForMultisig(3, 2) = 11` — a 2-of-3's
+  artifacts must be staged across **11** packets (into on-chain buffer
+  accounts) before a verifier program could read them. These are size
+  illustrations, **not** compute-unit estimates.
+- **Prototype authority id (NOT a real Solana account).** `MultisigAuthority`
+  returns `SHA-256("chainpq/solana/multisig" || mpk.Bytes())`. SHA-256 is the
+  hash Solana exposes to programs via the `sol_sha256` syscall; the domain
+  tag makes the output deliberately non-collision with a real Solana account,
+  PDA, or ed25519 key. It is order-sensitive — the member order baked into
+  `mpk.Bytes()` fixes it.
+- **Same gate as the single-key path:** verification happens entirely in Go.
+  Solana has no native on-chain ML-DSA verification today (no syscall, no
+  precompile, no sysvar). A real deployment would still need an on-chain
+  BPF/SBF program performing FIPS 204 verification within the compute-unit
+  budget — this adapter proves nothing about that.
+
 ### Vulnerabilities
 
 `govulncheck ./...` in the `adapters/solana` submodule reports **no
@@ -683,6 +723,41 @@ demonstrate the intent-prefixed, domain-separated construction.
 - **No consensus compatibility is implied.** Nothing here touches Sui consensus,
   the Move VM, or the protocol.
 
+### Threshold multisig prototype
+
+> **Same caveat as the single-key path above: verifier-module (Move) prototype,
+> verified in Go only.** Uses the chain-agnostic chainpq core primitive
+> ([`multisig/`](../multisig/)), not Sui's real weighted-multisig address
+> scheme.
+
+`adapters/sui/multisig.go` layers that primitive onto this adapter's own
+`Digest(op)`: several ML-DSA-65 members jointly authorize one `Operation`, and
+a threshold of their signatures is checked **entirely in Go** against the same
+digest the single-key path verifies.
+
+- **API:** `NewMultisig`, `SignOperationMember`, `AssembleMultisig`, and
+  `VerifyOperationMultisig[Parts]` (same shape as the core primitive, tied to
+  this adapter's `Digest(op)`); `MultisigAddress` returns the prototype
+  multisig address.
+- **No aggregation (ML-DSA, FIPS 204).** A k-of-n multisig carries **k** full
+  3309-byte signatures plus every member's 1952-byte public key in the
+  descriptor; the blob grows **linearly**. A 2-of-3 is 3×1952 + 2×3309 =
+  **12474 bytes** — a vivid illustration relative to Sui's 64-byte ed25519
+  signature. `EstimateMultisigTxnBytes` / `MultisigFitsInMaxTxnSize`
+  illustrate the size against `MaxTransactionBytes`; they are **not** a
+  gas/compute estimate.
+- **Prototype multisig address (NOT Sui's weighted-multisig scheme).**
+  `MultisigAddress` returns
+  `BLAKE2b-256("chainpq-sui-multisig-prototype-v1" || mpk.Bytes())`.
+  BLAKE2b-256 is Sui's native hash. The domain tag makes the output
+  deliberately **not** a Sui 0x03-flag weighted-multisig address (which
+  carries per-member weights and a u16 threshold). It is order-sensitive —
+  the member order baked into `mpk.Bytes()` fixes it.
+- **Same gate as the single-key path:** verification happens entirely in Go.
+  Sui has native ML-DSA-65 **single-key** authentication (signature flag
+  `0x07`) on devnet and testnet (mainnet targeted Q1 2027), but **no** native
+  k-of-n ML-DSA multisig scheme — this adapter is still verify-in-Go only.
+
 ### Vulnerabilities
 
 `govulncheck ./...` in the `adapters/sui` submodule reports **no
@@ -800,6 +875,39 @@ demonstrate domain separation for the prototype.
   mnemonic-level interoperability with any Aptos wallet is implied.
 - **No consensus compatibility is implied.** Nothing here touches Aptos
   consensus, the Move VM, or the protocol.
+
+### Threshold multisig prototype
+
+> **Same caveat as the single-key path above: verifier-module (Move) prototype,
+> verified in Go only.** Uses the chain-agnostic chainpq core primitive
+> ([`multisig/`](../multisig/)), not Aptos's native multi-ed25519 or multisig
+> authentication-key scheme.
+
+`adapters/aptos/multisig.go` layers that primitive onto this adapter's own
+`Digest(op)`: several ML-DSA-65 members jointly authorize one `Operation`, and
+a threshold of their signatures is checked **entirely in Go** against the same
+digest the single-key path verifies.
+
+- **API:** `NewMultisig`, `SignOperationMember`, `AssembleMultisig`, and
+  `VerifyOperationMultisig[Parts]`; `MultisigAddress` returns the prototype
+  multisig address.
+- **No aggregation (ML-DSA, FIPS 204).** A k-of-n multisig carries **k** full
+  3309-byte signatures plus every member's 1952-byte public key in the
+  descriptor; the blob grows **linearly**. A 2-of-3 is 3×1952 + 2×3309 =
+  **12474 bytes** against Aptos's 64-byte ed25519 signature;
+  `EstimateMultisigTxnBytes` / `MultisigFitsInMaxTxnSize` illustrate the size
+  against `MaxTransactionBytes`, **not** a gas estimate.
+- **Prototype multisig address (NOT an Aptos authentication key).**
+  `MultisigAddress` returns
+  `SHA3-256("chainpq/aptos/multisig" || mpk.Bytes())`. SHA3-256 is Aptos's
+  native hash. The domain tag makes the output deliberately non-collision
+  with a real Aptos multi-ed25519 or multisig authentication-key derivation.
+  It is order-sensitive — the member order baked into `mpk.Bytes()` fixes it.
+- **Same gate as the single-key path:** verification happens entirely in Go.
+  Aptos's post-quantum track targets **SLH-DSA** (AIP-137, hash-based), not
+  ML-DSA, so there is no path to native on-chain verification of these
+  signatures; a real deployment would need a Move verifier module performing
+  FIPS 204 verification itself.
 
 ### Vulnerabilities
 
@@ -927,6 +1035,44 @@ only to demonstrate domain separation.
   signature rather than a transaction-size wall.
 - **No consensus compatibility is implied.** Nothing here touches NEAR
   consensus, the runtime, or the protocol.
+
+### Threshold multisig prototype
+
+> **Same caveat as the single-key path above: verifier-contract (WASM)
+> prototype, verified in Go only.** Uses the chain-agnostic chainpq core
+> primitive ([`multisig/`](../multisig/)), not a NEAR account id or access
+> key.
+
+`adapters/near/multisig.go` layers that primitive onto this adapter's own
+`Digest(op)`: several ML-DSA-65 members jointly authorize one `Operation`, and
+a threshold of their signatures is checked **entirely in Go** against the same
+digest the single-key path verifies.
+
+- **API:** `NewMultisig`, `SignOperationMember`, `AssembleMultisig`, and
+  `VerifyOperationMultisig[Parts]`; `MultisigAccountIDHash` returns the
+  prototype 32-byte account-id hash (**not** a NEAR account id; NEAR account
+  ids are variable-length strings, so this adapter only ever carries their
+  SHA-256 hashes, in the same form as `Operation.SignerIDHash`).
+- **No aggregation (ML-DSA, FIPS 204).** A k-of-n multisig carries **k** full
+  3309-byte signatures plus every member's 1952-byte public key in the
+  descriptor; the blob grows **linearly**. A 2-of-3 is 3×1952 + 2×3309 =
+  **12474 bytes** against NEAR's 64-byte ed25519 signature.
+  `EstimateMultisigActionBytes` reports that total;
+  `MultisigFitsInMaxTxnSize(members, signers, maxTxnBytes)` takes NEAR's
+  **runtime-config** `max_transaction_size` as a parameter (~1.5 MiB in
+  recent protocol versions) rather than pinning it, because the caller reads
+  the current value from the chain.
+- **Prototype account-id hash (NOT a real NEAR account id).**
+  `MultisigAccountIDHash` returns
+  `SHA-256("chainpq/near/multisig" || mpk.Bytes())`. SHA-256 is the hash NEAR
+  exposes to contracts via `env::sha256`. The domain tag makes the output
+  deliberately non-collision with a real account-id hash or access-key
+  derivation. It is order-sensitive — the member order baked into
+  `mpk.Bytes()` fixes it.
+- **Same gate as the single-key path:** verification happens entirely in Go.
+  NEAR has native ML-DSA-65 **single-key** access keys on mainnet (NEP-645
+  Final, nearcore 2.13), but **no** native k-of-n ML-DSA multisig scheme —
+  this adapter is still verify-in-Go only.
 
 ### Vulnerabilities
 
