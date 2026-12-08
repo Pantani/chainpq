@@ -7,6 +7,103 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- **`keyring` hardening follow-up (PR #43 CodeRabbit, round 2).**
+  Addresses four follow-up findings on top of the main round-1 bundle
+  below.
+  - **TOCTOU race in `keyring.Open`.** Between `os.Stat` reporting a
+    missing directory and `os.MkdirAll` creating it, another process
+    could have pre-created the directory with permissive mode
+    (`MkdirAll` accepts an existing directory without re-chmoding
+    it). Open now always finishes by stat-ing `dir` and tightening
+    group/other bits — regardless of whether the directory was
+    pre-existing or just created — so the 0700 invariant holds even
+    through that window.
+  - **Published-but-not-durable signal.** When `Store`'s post-rename
+    `fsync` of the directory fails, the entry file is already visible
+    under its final name (Load will find it) but may not survive a
+    power loss. The error now wraps a new sentinel,
+    `keyring.ErrPublishedNotDurable`, so callers that care can tell
+    the state apart from a true publication failure with `errors.Is`.
+    `TestWriteEntrySyncDirFails` now asserts both the sentinel and
+    that `Get` finds the entry.
+  - **Permission-trick tests cover CAP_DAC_OVERRIDE.** The old
+    `skipIfRoot` only matched euid 0. Replaced with
+    `skipIfPermsIneffective`, which chmods a probe directory, runs
+    the forbidden operation itself, restores the mode, and skips if
+    the probe succeeded — so a non-root process with
+    `CAP_DAC_OVERRIDE` (common in some CI container configs) is
+    caught just like root.
+  - **Signature-line write error now has its own test.** The round-1
+    `TestWriteSignTextWriteError` tripped on the very first
+    `writeMetadata` row, so the second `Fprintf` (the signature line)
+    was still untested. Added `failAfterNWriter` plus
+    `TestWriteSignTextSignatureLineError` to exercise exactly that
+    branch.
+
+- **`keyring` hardening (PR #43 CodeRabbit).** Addresses seven major
+  and ten minor findings from the first review pass of the on-disk
+  keyring. These are breaking on-disk changes bundled into the same
+  pre-release `v1` entry format — users cannot yet have entries in
+  the field since the package has not shipped.
+  - **AEAD binds the entry's public metadata.** Both `seal` and `open`
+    now take an `aad` byte slice; `keyring.Store` and `keyring.Load`
+    derive it deterministically from the stored `Metadata`
+    (name, scheme, coin type, account, index, fingerprint,
+    created_at). Before the fix, an attacker who could edit the file
+    on disk could flip `metadata.index` from `0` to `1`, and `Load`
+    would decrypt cleanly and return a wallet derived under the
+    swapped parameters while still reporting the original
+    fingerprint; the signature it then produced belonged to a
+    different wallet than the operator believed they were using. The
+    swapped metadata now fails the AES-GCM tag check and surfaces as
+    `ErrBadPassphrase`, same as a wrong KEK or tampered ciphertext.
+  - **PBKDF2 iteration count bounded at load time.** `validateBlob`
+    now rejects any `iters` outside `[100_000, 10_000_000]`. Before,
+    a one-byte edit setting `iters=2147483647` would make `Load` and
+    `keyring sign` spend arbitrary CPU deriving a key — even with a
+    wrong KEK — before the AEAD got a chance to reject it. The new
+    bounds keep legitimate upgrade headroom (~17× the 600,000
+    default) while cutting off DoS-by-file-edit.
+  - **Atomic writes are now actually durable.** `writeEntry` now
+    fsyncs the tempfile before rename and the containing directory
+    after rename. Before, a power loss between rename and the kernel
+    flushing the directory entry could leave the wallet backup
+    missing even though `Store` had reported success.
+  - **Existing-directory permissions are checked.** `keyring.Open`
+    now `Stat`s an existing directory, rejects it if it is not a
+    directory, and tightens its mode to `0700` if it leaked any
+    group/other bits (anything beyond `0700`). Before, `MkdirAll`
+    accepted a `0777` pre-existing directory without changing it, so
+    the documented "0700 directory + 0600 files" invariant could be
+    silently violated. The CLI side `--kek-env VAR` now rejects
+    unset or empty variables rather than falling back to an
+    empty-password KEK, and `readMessage` rejects inputs strictly
+    larger than `maxMessageLen` rather than silently signing a
+    truncated prefix.
+
+### Fixed
+
+- **Keyring CLI write errors now surface as `ExitFail`.** `writeMetadata`,
+  `writeMetadataTable`, and `writeSignText` all return and propagate
+  their I/O errors; `emitMetadata`, `emitMetadataList`, and
+  `signAndEmit` map them to `ExitFail`. Before, a closed stdout (for
+  example, a `| head -1` pipeline on `keyring list`) let the command
+  return `0` with incomplete output or a missing signature line.
+- **Doc fixes from the same review.** `docs/CLI.md` now notes that
+  `keys new --mnemonic-out` is the one place the stateless flow
+  touches disk (an explicit plaintext backup, not a keyring entry).
+  `docs/KEYRING.md` describes the KEK handling faithfully (library
+  does not wipe the caller's buffer; `--kek-env` leaves the value in
+  the process environment), explicitly states which flag orders are
+  supported, replaces the invented `keyring.MustDefaultDir` in the
+  programmatic example with `keyring.DefaultDir` + error check, and
+  the example now checks the `Store` error before `Load`. The
+  `keyring/doc.go` package comment is reworded to match the code:
+  callers own and must wipe their own KEK buffer; the library wipes
+  the DEK and the sealed plaintext.
+
 ### Documentation
 
 - **Per-adapter READMEs + index (`adapters/README.md` and
@@ -27,6 +124,42 @@ All notable changes to chainpq are recorded here. The format follows
   renamed symbols.
 
 ### Added
+
+- **`keyring` package and `chainpq keyring` subcommands.** A
+  password-encrypted on-disk store for chainpq wallet backups, sitting
+  beside the existing stateless `chainpq keys` flow. Each entry seals
+  the 24-word BIP-39 mnemonic and the optional BIP-39 passphrase under
+  a user-chosen key-encryption key (KEK):
+  - Cryptographic recipe: PBKDF2-HMAC-SHA512 (600,000 iterations) →
+    AES-256-GCM. Per-entry 32-byte salt and 12-byte nonce from
+    `crypto/rand`. No primitive is hand-rolled; everything comes from
+    the standard library, so the root module's `go.mod` acquires zero
+    new direct or indirect dependencies.
+  - On-disk layout: one `<name>.json` file per entry at mode `0600`
+    inside a `0700` directory. Default location is
+    `$XDG_DATA_HOME/chainpq/keyring/` on Linux/BSD and
+    `~/Library/Application Support/chainpq/keyring/` on macOS;
+    overridable with `--keyring-dir`.
+  - API (`keyring.File`): `Open`, `Store`, `Load`, `Get`, `List`,
+    `Delete`, plus a public `Metadata` with its own `MarshalJSON` /
+    `UnmarshalJSON` (`"scheme": "ML-DSA-65"` on disk, parsed back to a
+    `derivation.Scheme`). Sentinels: `ErrNotFound`, `ErrExists`,
+    `ErrBadPassphrase`, `ErrCorrupt`, `ErrNameInvalid`. No error ever
+    embeds secret material; a wrong KEK and a tampered ciphertext are
+    indistinguishable at the API boundary.
+  - CLI subcommands under `chainpq keyring`: `add`, `list`, `show`,
+    `sign`, `delete`. The KEK is read from stdin (one line) by default
+    or from `--kek-env VAR`, never as a command-line argument.
+    `delete` requires `--yes` so a hurried shell completion cannot
+    wipe an entry by accident.
+  - Quality: new package meets the project gates (per-package
+    coverage ≥ 90%, cyclomatic ≤ 6, cognitive ≤ 8), with fuzz
+    (`FuzzLoadEntry`, `FuzzName`) and benchmarks
+    (`BenchmarkStore`, `BenchmarkLoad`).
+  - Docs: new [`docs/KEYRING.md`](docs/KEYRING.md) covers the threat
+    model, the cryptographic recipe, the on-disk format, and the
+    full subcommand reference; [`docs/CLI.md`](docs/CLI.md) and
+    [`README.md`](README.md) updated to reflect the two-group layout.
 
 - **Aptos multisig test hardening (`adapters/aptos/`).** Mirrors the
   threshold-boundary enhancement already applied to Cosmos (PR #35

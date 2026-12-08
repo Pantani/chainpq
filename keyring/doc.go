@@ -1,0 +1,46 @@
+// Package keyring is an on-disk, password-encrypted store for chainpq wallet
+// backups. Each entry seals the 24-word BIP-39 mnemonic and the optional
+// BIP-39 passphrase under a user-chosen key-encryption key (KEK); loading
+// an entry decrypts those secrets and returns a reconstructed
+// *wallet.Wallet along with the public metadata (scheme, derivation path,
+// fingerprint, created_at).
+//
+// # Threat model
+//
+// The KEK is the whole story: anyone who knows it and can read the keyring
+// directory recovers every wallet in it. Entries live at
+// $XDG_DATA_HOME/chainpq/keyring/ on Linux (fallback
+// $HOME/.local/share/chainpq/keyring/) and $HOME/Library/Application
+// Support/chainpq/keyring/ on macOS, each file at mode 0600 in a 0700
+// directory. Filesystem ACLs are the only barrier between other local users
+// and the ciphertext. Store and Load write no KEK material to disk; they
+// derive a DEK from the supplied kek slice, wipe the DEK before returning,
+// and do not themselves modify the caller's kek buffer. The caller owns
+// that buffer and must wipe it when done — chainpq/internal/wipe.Bytes is
+// one option. The CLI handles this for its own flows; direct callers that
+// reuse the same buffer (benchmarks, test loops) rely on the library not
+// touching it. The AEAD binds the visible Metadata as additional data, so
+// tampering with any public field on disk (name, scheme, coin type,
+// account, index, fingerprint, created_at) fails the tag check rather
+// than decrypting the sealed mnemonic under a swapped derivation path.
+//
+// # Cryptographic recipe
+//
+// Each entry carries its own 32-byte random salt and 12-byte random AES-GCM
+// nonce, drawn from crypto/rand. The KEK is stretched with PBKDF2-HMAC-SHA512
+// (600,000 iterations, bounded at load time to a sane range so a tampered
+// file cannot force unbounded derivation) to a 32-byte data-encryption key
+// (DEK); the DEK then encrypts a JSON object
+// {"mnemonic":..., "passphrase":...} with AES-256-GCM, with the canonical
+// JSON of the entry's public Metadata bound as AEAD additional data. Salt,
+// nonce and ciphertext are stored verbatim next to the non-secret
+// metadata. No primitive is hand-rolled — every byte comes from
+// crypto/rand, crypto/aes, crypto/cipher, crypto/pbkdf2, crypto/sha512 and
+// encoding/json.
+//
+// # Experimental
+//
+// chainpq is EXPERIMENTAL (PQHD v0.1.0 draft, unaudited). The keyring stores
+// keys produced by that derivation and inherits the same caveat: do not use
+// it to protect real funds.
+package keyring

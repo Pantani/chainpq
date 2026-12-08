@@ -43,7 +43,8 @@ and none is hand-rolled.
 | `.../experimental/pqhdv010` | The **draft** PQHD v0.1.0 derivation (`DeriveSeed`; `DeriveMLDSA65Seed` is a retained wrapper). All derivation math lives here, behind the `experimental/` path, to signal its draft status. |
 | `.../signature` | ML-DSA wrapper for all three schemes: `NewFromSeed(scheme, xi)`, `(*Key).Sign`, `(*Key).Scheme`, `Verify(scheme, …)`, `Options` (the ML-DSA-65 `NewMLDSA65FromSeed`/`VerifyMLDSA65`/`MLDSA65Key` helpers are retained). The only place the `crypto/mldsa` backend is used. |
 | `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Verify`, `Scheme`, `Fingerprint`, `Destroy`, `String`. |
-| `.../cmd/chainpq` | Stateless reference CLI (`chainpq keys new / show / sign / verify`). Derives from a BIP-39 mnemonic on demand, keeps no keyring, never accepts mnemonics or passphrases as command-line arguments. See [`docs/CLI.md`](docs/CLI.md). |
+| `.../keyring` | Password-encrypted on-disk store: `Open`, `Store`, `Load`, `Get`, `List`, `Delete`. Seals the mnemonic + optional BIP-39 passphrase under a user-chosen KEK with PBKDF2-HMAC-SHA512 (600,000 iters) + AES-256-GCM. See [`docs/KEYRING.md`](docs/KEYRING.md). |
+| `.../cmd/chainpq` | Reference CLI. Two groups: `chainpq keys {new,show,sign,verify}` (stateless) and `chainpq keyring {add,list,show,sign,delete}` (on-disk, encrypted). Mnemonics, BIP-39 passphrases, and keyring KEKs never come from command-line arguments. See [`docs/CLI.md`](docs/CLI.md) and [`docs/KEYRING.md`](docs/KEYRING.md). |
 | `.../adapters/<chain>` | Nine chain-isolated submodules (each its own `go.mod`): a real Cosmos bridge plus eight verify-in-Go prototypes. Pick one, read its README for status + PQ convergence. See [`adapters/README.md`](adapters/README.md). |
 
 ### Usage

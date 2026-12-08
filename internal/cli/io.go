@@ -85,8 +85,26 @@ func openMnemonicSource(path string, stdin io.Reader) (io.Reader, io.Closer, err
 
 // readMessage returns the message bytes to sign or verify, read either from
 // path or from stdin when path is empty or "-". It reads at most maxMessageLen
-// bytes so a pipe cannot cause unbounded allocation.
+// bytes so a pipe cannot cause unbounded allocation, and rejects any input
+// that would exceed maxMessageLen rather than silently truncating it — a
+// truncated message would otherwise be signed or verified against a prefix
+// of what the operator intended.
 func readMessage(path string, stdin io.Reader) ([]byte, error) {
+	data, err := readLimitedMessage(path, stdin)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxMessageLen {
+		return nil, fmt.Errorf("message exceeds %d bytes", maxMessageLen)
+	}
+	return data, nil
+}
+
+// readLimitedMessage reads up to maxMessageLen+1 bytes from path or stdin.
+// Returning one byte past the limit is what lets readMessage distinguish
+// an input of exactly maxMessageLen (valid) from one that overflows it
+// (rejected).
+func readLimitedMessage(path string, stdin io.Reader) ([]byte, error) {
 	if path == "" || path == "-" {
 		return io.ReadAll(io.LimitReader(stdin, maxMessageLen+1))
 	}
