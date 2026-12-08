@@ -42,6 +42,23 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Changed
 
+- **ROADMAP / SECURITY multisig narrative reframed to match shipped reality.**
+  `docs/ROADMAP.md` placed the multisig story under *Near-term (candidates)*
+  with text that only acknowledged Cosmos and dismissed other chains as
+  "contract-level there"; in fact a chain-agnostic `multisig/` primitive and
+  **five** adapter bridges have shipped — Cosmos natively over
+  `LegacyAminoPubKey`, and verify-in-Go prototypes on Sui, Aptos, NEAR, and
+  Solana over the core primitive. The *Alpha scope (done)* section now carries
+  a dedicated Threshold-multisig bullet enumerating all five bridges, their
+  address-hash choices (SHA3-256 for Aptos, SHA-256 for Sui/NEAR/Solana), the
+  no-aggregation consequence (linear-size k-of-n *collection* of signatures),
+  and the explicit caveat that the four verify-in-Go bridges are integration
+  prototypes with no on-chain activation. The *Near-term* bullet is tightened
+  to what remains forward-looking: true signature aggregation is out of scope,
+  and real (non-Cosmos) on-chain multisig would be a contract-level affair
+  blocked on both the hard gate and each chain's own PQ plans.
+  `docs/SECURITY.md` *Out of scope* list adds Aptos to the previously
+  "Sui / NEAR / Solana" enumeration, matching the shipped set. No code change.
 - **PR #36 review response — FIPS toolchain floor, banner `GOFIPS140` value,
   and README native-key status corrected.** CodeRabbit flagged that `doc.go`,
   `docs/ROADMAP.md`, and `docs/COMPATIBILITY.md` listed Go 1.26.12 among the
