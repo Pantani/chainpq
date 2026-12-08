@@ -141,6 +141,66 @@ func FuzzDigestInvariants(f *testing.F) {
 	})
 }
 
+// flipOpBit returns op with a single bit flipped at byte offset pos of the
+// BCS-like preimage serialize() builds, mapped back onto the Operation field
+// that carries that byte. The layout mirrors aptos.go's serialize():
+//
+//	[0,32)   Sender
+//	[32,40)  SequenceNum              LE u64
+//	[40,72)  PayloadHash
+//	[72,80)  MaxGasAmount             LE u64
+//	[80,88)  GasUnitPrice             LE u64
+//	[88,96)  ExpirationTimestampSecs  LE u64
+//	[96]     ChainID
+//
+// so every one of the 97 preimage bytes maps to exactly one field.
+func flipOpBit(op aptos.Operation, pos int, bit uint8) aptos.Operation {
+	mask := byte(1) << (bit & 0x07)
+	switch {
+	case pos < 32:
+		op.Sender[pos] ^= mask
+	case pos < 40:
+		op.SequenceNum ^= uint64(mask) << (8 * (pos - 32))
+	case pos < 72:
+		op.PayloadHash[pos-40] ^= mask
+	case pos < 80:
+		op.MaxGasAmount ^= uint64(mask) << (8 * (pos - 72))
+	case pos < 88:
+		op.GasUnitPrice ^= uint64(mask) << (8 * (pos - 80))
+	case pos < 96:
+		op.ExpirationTimestampSecs ^= uint64(mask) << (8 * (pos - 88))
+	default: // pos == 96
+		op.ChainID ^= mask
+	}
+	return op
+}
+
+// FuzzDigestFieldSensitivity asserts the digest is sensitive to every byte of
+// the serialized operation: flipping any single bit of any field must change
+// the 32-byte output. It extends FuzzDigestInvariants, which only flips
+// Sender[0], to the full 97-byte BCS-style preimage — any field whose bits
+// silently dropped out of the digest would cause this fuzzer to find a
+// colliding pair.
+func FuzzDigestFieldSensitivity(f *testing.F) {
+	const preimageBytes = 97 // serialize(op) length, see aptos.go
+	f.Add(uint8(0), uint8(0))
+	f.Add(uint8(32), uint8(0))   // SequenceNum low byte
+	f.Add(uint8(72), uint8(7))   // MaxGasAmount low byte, high bit
+	f.Add(uint8(95), uint8(7))   // ExpirationTimestampSecs high byte, high bit
+	f.Add(uint8(96), uint8(0))   // ChainID
+	f.Add(uint8(200), uint8(13)) // out-of-range inputs round-trip into the preimage
+	f.Fuzz(func(t *testing.T, bytePos, bitPos uint8) {
+		op := baseOp()
+		d1 := aptos.Digest(op)
+		pos := int(bytePos) % preimageBytes
+		op2 := flipOpBit(op, pos, bitPos)
+		d2 := aptos.Digest(op2)
+		if bytes.Equal(d1, d2) {
+			t.Fatalf("flipping byte %d bit %d did not change the digest", pos, bitPos&0x07)
+		}
+	})
+}
+
 // FuzzVerifyOperationRejectsGarbage asserts VerifyOperation never panics and
 // never accepts attacker-chosen bytes: wrong lengths yield the length sentinels,
 // and correct-length garbage yields chainpq.ErrVerification (never nil).
@@ -169,25 +229,54 @@ func FuzzVerifyOperationRejectsGarbage(f *testing.F) {
 }
 
 // FuzzAssembleMultisigRejectsGarbage feeds attacker-controlled part bytes to
-// AssembleMultisig (the adapter's untrusted multisig-blob surface). It asserts no
-// panic, that an error is never paired with a non-nil Signature, and that any
-// Signature that does assemble still never verifies as a lone signer under the
-// 2-of-3 policy.
+// AssembleMultisig (the adapter's untrusted multisig-blob surface) against two
+// multisigs built from the same members: a 2-of-3 and a 1-of-3.
+//
+// Against the 2-of-3 it asserts the assembler never panics, never returns a
+// non-nil Signature alongside an error, and that a lone signer can never meet
+// the threshold — a threshold guard that holds even if signature verification
+// were weakened or skipped.
+//
+// Against the 1-of-3 a part that did assemble DOES meet the threshold, so
+// VerifyOperationMultisig reaches the per-member signature check. Its verdict
+// is compared with the single-key verifier (aptos.VerifyOperation) over the
+// same member, operation and signature: the two must always agree. A valid
+// member signature over baseOp is seeded into the corpus so the oracle has a
+// true==true case as well as the common false==false. This is the assertion
+// that would catch a skipped or weakened signature check — the threshold
+// guard alone cannot see it.
 func FuzzAssembleMultisigRejectsGarbage(f *testing.F) {
 	xis := fuzzXis(f)
 	const n = 3
 	op := baseOp()
+	keys := make([]*signature.MLDSA65Key, n)
 	pubs := make([][]byte, n)
 	for i := 0; i < n; i++ {
-		pubs[i] = fuzzKey(f, xis[i]).PublicKey()
+		keys[i] = fuzzKey(f, xis[i])
+		pubs[i] = keys[i].PublicKey()
 	}
 	mpk, err := aptos.NewMultisig(2, pubs)
 	if err != nil {
-		f.Fatalf("NewMultisig: %v", err)
+		f.Fatalf("NewMultisig(2-of-3): %v", err)
 	}
+	mpk1, err := aptos.NewMultisig(1, pubs)
+	if err != nil {
+		f.Fatalf("NewMultisig(1-of-3): %v", err)
+	}
+	// A genuinely valid signature by member 0 over baseOp gives the verdict
+	// oracle a true==true case; the corpus seeds it alongside the common
+	// correct-length-garbage inputs.
+	validPart, err := aptos.SignOperationMember(keys[0], op)
+	if err != nil {
+		f.Fatalf("SignOperationMember(member 0): %v", err)
+	}
+	sigLen := make([]byte, aptos.SignatureSize) // correct length, not a valid signature
 
 	f.Add(byte(0), []byte{0x00})
-	f.Add(byte(0), make([]byte, aptos.SignatureSize))
+	f.Add(byte(0), sigLen)
+	f.Add(byte(0), validPart.Signature) // valid member + valid signature: positive-verdict agreement
+	f.Add(byte(0), sigLen[:aptos.SignatureSize-1])
+	f.Add(byte(0), append(append([]byte(nil), sigLen...), 0x00))
 	f.Add(byte(1), []byte{})
 	f.Fuzz(func(t *testing.T, pubSel byte, sigBytes []byte) {
 		var pub []byte
@@ -204,10 +293,26 @@ func FuzzAssembleMultisigRejectsGarbage(f *testing.F) {
 			}
 			return
 		}
-		// Assembled with a single signer, verification must still fail the 2-of-3
-		// threshold (and a random signature could never verify anyway).
+		// Assembled with a single signer, verification must fail the 2-of-3
+		// threshold whether or not the signature is valid. This is a
+		// threshold guard, not a signature check.
 		if verr := aptos.VerifyOperationMultisig(mpk, op, sig); verr == nil {
-			t.Fatal("a lone garbage signer verified under a 2-of-3 policy")
+			t.Fatal("a lone signer verified under a 2-of-3 policy")
+		}
+
+		// The same accepted part DOES meet the 1-of-3 threshold, so
+		// VerifyOperationMultisig now reaches the per-member signature check.
+		// Its verdict must agree with the single-key verifier for the same
+		// member, operation and signature — the assertion that actually
+		// exercises (and guards) signature verification.
+		sig1, err := aptos.AssembleMultisig(mpk1, []multisig.PartialSignature{part})
+		if err != nil || sig1 == nil {
+			t.Fatalf("1-of-3 assembly of an already-validated part failed: err=%v", err)
+		}
+		multisigOK := aptos.VerifyOperationMultisig(mpk1, op, sig1) == nil
+		singleOK := aptos.VerifyOperation(pub, op, sigBytes) == nil
+		if multisigOK != singleOK {
+			t.Fatalf("1-of-3 multisig verdict %v disagrees with single-key verdict %v", multisigOK, singleOK)
 		}
 	})
 }

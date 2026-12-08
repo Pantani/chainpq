@@ -9,6 +9,38 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Aptos multisig test hardening (`adapters/aptos/`).** Mirrors the
+  threshold-boundary enhancement already applied to Cosmos (PR #35
+  CodeRabbit comment) onto the Aptos adapter.
+  - `FuzzAssembleMultisigRejectsGarbage` now builds both a 2-of-3 AND a
+    1-of-3 from the same members. The 2-of-3 continues to assert
+    threshold-only invariants (no panic, no non-nil `Signature` alongside an
+    error, no lone signer under a 2-of-3 policy). The 1-of-3 is new: a part
+    that successfully assembles DOES meet the threshold, so
+    `VerifyOperationMultisig` reaches the per-member ML-DSA-65 verification
+    path, and its verdict is compared against the single-key verifier
+    `aptos.VerifyOperation` over the same `(pub, op, sig)`. The seed corpus
+    now carries a valid member-0 signature over `baseOp`, so the oracle has
+    a true==true case alongside the common false==false. A silently skipped
+    or weakened signature check — invisible to the threshold guard alone —
+    fails this oracle.
+  - `FuzzDigestFieldSensitivity` (new) extends `FuzzDigestInvariants`'s
+    Sender[0]-only bit-flip check to the full 97-byte BCS-style preimage
+    serialize() produces: every byte position maps back onto the Operation
+    field it carries, so any field whose bits silently dropped out of the
+    digest would surface here as a colliding pair. 4.6M execs/8s locally,
+    no findings.
+  - `TestMultisigAddressDomainSeparation` (new) pins the invariant that
+    `MultisigAddress` actually uses the chainpq-specific
+    `"chainpq/aptos/multisig"` domain prefix: the address must not equal
+    bare `SHA3-256(mpk.Bytes())`. If the prefix were ever dropped the
+    prototype address could collide with a hash someone else happens to
+    take over the same bytes — this test fails in that case.
+
+  All gates pass on `adapters/aptos`: gofmt, go vet, golangci-lint,
+  gocyclo ≤6, gocognit ≤8, `go test -race`, ≥90% coverage, govulncheck
+  clean.
+
 - **`chainpq` CLI (stateless) — `cmd/chainpq`.** New reference command-line
   tool for generating, inspecting, signing, and verifying PQHD v0.1.0 + ML-DSA
   wallets without a keyring. Four subcommands under `chainpq keys`:
