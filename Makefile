@@ -40,12 +40,15 @@ test-race:
 
 # cover fails (exit 1) if any library package reports < COV_MIN% statement
 # coverage. Packages with no statements or no test files print no coverage line
-# and are skipped; examples/* main packages are 0% by design (exercised through
-# the e2e layer) and are excluded explicitly.
+# and are skipped; examples/* and cmd/* main packages are 0% by design
+# (examples are exercised through the e2e layer, cmd/* are thin shims over
+# internal library packages that are themselves tested at >= COV_MIN%) and are
+# excluded explicitly.
 cover:
 	$(GO) test -coverprofile=cover.out -covermode=atomic ./...
 	@$(GO) test -cover ./... | awk -v m=$(COV_MIN) ' \
 		/\/examples\// { next } \
+		/\/cmd\// { next } \
 		/coverage: [0-9]/ { \
 			pct = substr($$0, index($$0, "coverage: ") + 10) + 0; \
 			if (pct < m + 0) { print "LOW COVERAGE: " $$0; bad=1 } \

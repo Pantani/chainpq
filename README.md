@@ -43,6 +43,7 @@ and none is hand-rolled.
 | `.../experimental/pqhdv010` | The **draft** PQHD v0.1.0 derivation (`DeriveSeed`; `DeriveMLDSA65Seed` is a retained wrapper). All derivation math lives here, behind the `experimental/` path, to signal its draft status. |
 | `.../signature` | ML-DSA wrapper for all three schemes: `NewFromSeed(scheme, xi)`, `(*Key).Sign`, `(*Key).Scheme`, `Verify(scheme, …)`, `Options` (the ML-DSA-65 `NewMLDSA65FromSeed`/`VerifyMLDSA65`/`MLDSA65Key` helpers are retained). The only place the `crypto/mldsa` backend is used. |
 | `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Verify`, `Scheme`, `Fingerprint`, `Destroy`, `String`. |
+| `.../cmd/chainpq` | Stateless reference CLI (`chainpq keys new / show / sign / verify`). Derives from a BIP-39 mnemonic on demand, keeps no keyring, never accepts mnemonics or passphrases as command-line arguments. See [`docs/CLI.md`](docs/CLI.md). |
 
 ### Usage
 
@@ -147,6 +148,8 @@ code — never the code alone.
 - [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) — what has actually been
   tested.
 - [`docs/SECURITY.md`](docs/SECURITY.md) — secret handling and threat notes.
+- [`docs/CLI.md`](docs/CLI.md) — the stateless `chainpq` CLI: `keys new`,
+  `keys show`, `keys sign`, `keys verify`.
 
 ## Contributing
 

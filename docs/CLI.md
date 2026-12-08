@@ -1,0 +1,200 @@
+# chainpq CLI (`cmd/chainpq`)
+
+A stateless reference command-line tool for PQHD v0.1.0 + ML-DSA wallets. It
+derives on demand from a BIP-39 mnemonic the caller supplies and never
+persists secret material. If you are used to Cosmos SDK's `simd keys` or
+Ignite's `ignite account`, the verbs below will look familiar — the
+difference is that `chainpq` has **no keyring**: the mnemonic lives wherever
+you store it, and `chainpq` reads it from stdin or a file each time.
+
+> **Status: EXPERIMENTAL.** PQHD v0.1.0 is a draft, the implementation is
+> unaudited, and keys produced here must not protect real funds. See
+> [`SECURITY.md`](SECURITY.md) and [`COMPATIBILITY.md`](COMPATIBILITY.md).
+
+## Install
+
+```bash
+go install github.com/Pantani/chainpq/cmd/chainpq@latest
+```
+
+Or from a checkout:
+
+```bash
+go build ./cmd/chainpq
+```
+
+## Secret-handling model
+
+- **Mnemonics** come from **stdin** or `--mnemonic-file PATH`. They are
+  **never** accepted on the command line (process arguments are visible to
+  other local users via `/proc` or `ps`).
+- **Passphrases** come from an environment variable named by
+  `--passphrase-env VAR`. If the variable is empty or unset, the BIP-39
+  passphrase is empty.
+- `keys new` writes the mnemonic to **stdout** (surrounded by a warning
+  banner) by default. For a safer backup flow, pass `--mnemonic-out PATH` —
+  the file is created with mode `0600`, and the command refuses to overwrite
+  an existing file.
+- The CLI never embeds mnemonics, passphrases, seeds, or private keys in any
+  error message or log.
+
+## Exit codes
+
+| Code | Meaning                                                         |
+| ---: | --------------------------------------------------------------- |
+|  `0` | Success.                                                        |
+|  `1` | Runtime error (I/O, derivation failure, invalid mnemonic, etc). |
+|  `2` | Usage error (unknown flag, bad scheme name, index out of range).|
+|  `3` | **`keys verify` only:** the signature does not verify.          |
+
+## Derivation flags (shared by `new`, `show`, `sign`)
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--scheme`         | `mldsa65` | One of `mldsa44`, `mldsa65`, `mldsa87`. Case-insensitive; dashed form (`ml-dsa-65`) also works. |
+| `--coin-type`      | `1`       | SLIP-44 coin type. Default `1` = all testnets. Must be in `[0, 2^31)`. |
+| `--account`        | `0`       | BIP-44 account index. Must be in `[0, 2^31)`. |
+| `--index`          | `0`       | BIP-44 key index. Must be in `[0, 2^31)`. |
+| `--passphrase-env` | *(unset)* | Name of an environment variable whose value becomes the BIP-39 passphrase. Empty = no passphrase. |
+
+## `keys new`
+
+Generate a fresh 24-word BIP-39 mnemonic and derive the wallet it implies.
+
+```bash
+# Default: prints mnemonic on stdout, with a warning banner.
+chainpq keys new
+
+# Safer: write mnemonic to a 0600 file, print only public info on stdout.
+chainpq keys new --mnemonic-out ~/.chainpq-backup.txt --scheme mldsa87
+
+# JSON output for scripts.
+chainpq keys new --json
+```
+
+Extra flags:
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--mnemonic-out PATH` | *(empty)* | Write the generated mnemonic to `PATH` (mode `0600`). Refuses to overwrite. When set, stdout contains only the public view. |
+| `--json`              | `false`   | Emit the output as a single JSON object. In stdout mode the object includes `"mnemonic"`; in `--mnemonic-out` mode it includes `"mnemonic_file"` and no phrase. |
+
+## `keys show`
+
+Restore a wallet from an existing mnemonic and print its public view
+(scheme, PQHD path, fingerprint, hex public key). Never echoes the mnemonic.
+
+```bash
+# Mnemonic from stdin.
+echo "abandon abandon ... art" | chainpq keys show
+
+# Mnemonic from a file, with a passphrase.
+CHAINPQ_PASS=my-passphrase \
+  chainpq keys show \
+    --mnemonic-file ~/.chainpq-backup.txt \
+    --passphrase-env CHAINPQ_PASS
+
+# Machine-readable output.
+chainpq keys show --json < mnemonic.txt
+```
+
+Extra flags:
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--mnemonic-file PATH` | *(empty)* | Read the mnemonic from `PATH` (first line). An empty value or `-` means stdin. |
+| `--json`               | `false`   | Emit the output as a single JSON object. |
+
+## `keys sign`
+
+Sign a message with a wallet derived from an existing mnemonic.
+
+```bash
+# Simplest: mnemonic and message both on stdin. First line is the mnemonic,
+# the rest is the message.
+printf "abandon abandon ... art\nhello pq world" | chainpq keys sign
+
+# Separate inputs.
+chainpq keys sign \
+  --mnemonic-file  ~/.chainpq-backup.txt \
+  --message-file   tx.bin \
+  --format         base64 \
+  --context        "my-protocol"
+
+# JSON for piping into verify.
+chainpq keys sign --json --message-file tx.bin < mnemonic.txt
+```
+
+Extra flags:
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--mnemonic-file PATH` | *(empty)* | Mnemonic source. `-` or empty = stdin. |
+| `--message-file PATH`  | *(empty)* | Message source. `-` or empty = stdin (after the mnemonic, when the mnemonic also came from stdin). |
+| `--context STRING`     | `""`      | FIPS 204 signing context. ≤ 255 bytes. Must match on verify. |
+| `--format`             | `hex`     | `hex` or `base64` (standard encoding, padded). |
+| `--json`               | `false`   | Emit the output as a single JSON object. |
+
+## `keys verify`
+
+Verify a signature against a public key.
+
+```bash
+chainpq keys verify \
+  --pubkey-file     pub.hex \
+  --signature-file  sig.hex \
+  --message-file    tx.bin \
+  --scheme          mldsa65
+# → prints "OK"       and exits 0  on a valid signature
+# → prints "INVALID"  and exits 3  on a cryptographic mismatch
+```
+
+Required flags: `--pubkey-file`, `--signature-file`.
+
+Extra flags:
+
+| Flag | Default | Notes |
+| --- | --- | --- |
+| `--scheme`              | `mldsa65` | Must match the signer's scheme. |
+| `--pubkey-file PATH`    | *required* | Hex-encoded public key; whitespace is ignored. |
+| `--signature-file PATH` | *required* | Signature in the format named by `--signature-format`; whitespace is ignored. |
+| `--signature-format`    | `hex`     | `hex` or `base64`. |
+| `--message-file PATH`   | *(empty)* | Message source. `-` or empty = stdin. |
+| `--context STRING`      | `""`      | FIPS 204 signing context. Must match the signer. |
+
+## End-to-end round-trip
+
+```bash
+# One-time setup: generate a wallet and remember its mnemonic.
+chainpq keys new --mnemonic-out mnemonic.txt --json > wallet.json
+
+# Pull its public key out.
+jq -r .public_key_hex wallet.json > pub.hex
+
+# Sign a message.
+jq -r '.signature' \
+  <(chainpq keys sign --json --message-file tx.bin < mnemonic.txt) \
+  > sig.hex
+
+# Verify it.
+chainpq keys verify \
+  --pubkey-file pub.hex \
+  --signature-file sig.hex \
+  --message-file tx.bin
+# → OK
+```
+
+## What the CLI deliberately does **not** do
+
+- No on-disk keyring, no accounts by name. A future revision may add one,
+  but only after an independent audit and the PQHD v1.0 pin, per the project
+  non-negotiables.
+- No key export / import formats (PEM, JSON, Cosmos keyring exports). The
+  mnemonic + the four `--scheme/--coin-type/--account/--index` flags **are**
+  the export format. Anything derived from them is reproducible by anyone
+  with the same inputs.
+- No transaction-signing helpers for specific chains. `keys sign` returns
+  raw ML-DSA signatures; chain-specific framing lives in `adapters/*`.
+- No prompt for passwords or passphrases on a TTY. Secrets stay out of the
+  terminal history and out of command-line arguments; a password manager or
+  an environment variable is the caller's job.

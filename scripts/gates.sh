@@ -34,11 +34,13 @@ go test -coverprofile=cover.out ./... >/dev/null 2>&1 || true
 # Read coverage via a process substitution (not a pipe) so a LOW COVERAGE
 # finding sets FAIL in THIS shell — a piped `while` runs in a subshell and its
 # FAIL assignment would be lost, which is why coverage previously only warned.
-# examples/* are main packages with no library tests (0% by design, exercised
-# through the e2e layer) and are excluded.
+# examples/* and cmd/* are main packages with no library tests (0% by design;
+# examples are exercised through the e2e layer, cmd/* are thin shims over
+# internal library packages that are themselves tested at >= COV_MIN%) and are
+# excluded.
 COV_LOW=0
 while read -r line; do
-  case "$line" in */examples/*) continue ;; esac
+  case "$line" in */examples/*|*/cmd/*) continue ;; esac
   pct="$(echo "$line" | sed -n 's/.*coverage: \([0-9.]*\)%.*/\1/p')"
   [ -z "$pct" ] && continue
   if awk -v p="$pct" -v m="$COV_MIN" 'BEGIN{ exit !(p+0 < m+0) }'; then

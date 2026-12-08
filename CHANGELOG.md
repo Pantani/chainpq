@@ -7,6 +7,48 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`chainpq` CLI (stateless) — `cmd/chainpq`.** New reference command-line
+  tool for generating, inspecting, signing, and verifying PQHD v0.1.0 + ML-DSA
+  wallets without a keyring. Four subcommands under `chainpq keys`:
+  - `new` — generates a fresh 24-word BIP-39 mnemonic, derives the wallet it
+    implies under the chosen scope (`--scheme`, `--coin-type`, `--account`,
+    `--index`), and prints the mnemonic plus the wallet's public view
+    (scheme, PQHD path, fingerprint, hex public key). The mnemonic can be
+    written to a mode-0600 file via `--mnemonic-out PATH` (refuses to
+    overwrite an existing file) instead of stdout; when printed to stdout it
+    is bracketed by a loud warning banner.
+  - `show` — restores a wallet from a mnemonic (stdin by default, or
+    `--mnemonic-file`) and prints only the public view. Never echoes the
+    mnemonic.
+  - `sign` — restores a wallet, signs a message (file or stdin), and prints
+    the FIPS-204 signature in hex (default) or base64. When both the mnemonic
+    and the message come from stdin, the first line is the mnemonic and the
+    remainder is the message.
+  - `verify` — verifies a signature against a hex-encoded public key, a
+    hex-or-base64 signature file, and a message, under `--scheme` and
+    optional `--context`. Exits `0` on a valid signature, `3` on a
+    cryptographic mismatch, `1`/`2` on runtime or usage errors.
+
+  **Secret handling.** The CLI deliberately never accepts a mnemonic or
+  passphrase as a command-line argument — process arguments are visible to
+  other local users via `/proc` or `ps`. Mnemonics come from stdin or a file;
+  passphrases come from an environment variable named by `--passphrase-env`.
+  Error messages never embed secret material. All output and dispatch logic
+  lives in `internal/cli/` with `Run(args, stdin, stdout, stderr) int`
+  injectable for tests; `cmd/chainpq/main.go` is a three-line entry point.
+
+  **Quality gates.** 42 unit tests cover the subcommand surface, exit-code
+  taxonomy, JSON envelopes, hex and base64 round-trips, the entropy-failure
+  seam on `keys new`, mnemonic / message split across stdin, passphrase-env
+  derivation divergence, and error paths. `internal/cli` reports **90.2%**
+  statement coverage, passes `-race`, `gocyclo -over 6`, `gocognit -over 8`,
+  `go vet`, `golangci-lint`, and `govulncheck`. `cmd/chainpq` is a thin shim
+  excluded from the per-package coverage threshold the same way `examples/*`
+  is; the `Makefile` `cover` target and `scripts/gates.sh` were updated to
+  reflect that.
+
 ### Security
 
 - **Bounded the `multisig` byte parsers against a memory-amplification DoS.**

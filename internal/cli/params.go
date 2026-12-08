@@ -1,0 +1,110 @@
+package cli
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/Pantani/chainpq/derivation"
+)
+
+// hardenedMax is the exclusive upper bound for each hardened PQHD path level:
+// coin_type, account, and index each live in [0, 2^31).
+const hardenedMax = uint(1) << 31
+
+// derivFlags bundles the four PQHD path flags plus the passphrase-env flag.
+// It isolates flag parsing from subcommand logic so every subcommand attaches
+// the same set in one call.
+type derivFlags struct {
+	scheme   string
+	coinType uint
+	account  uint
+	index    uint
+	passEnv  string
+}
+
+// attachDerivFlags registers the common derivation flags on fs and returns the
+// receiver whose fields fs populates.
+func attachDerivFlags(fs *flag.FlagSet) *derivFlags {
+	f := &derivFlags{}
+	fs.StringVar(&f.scheme, "scheme", "mldsa65",
+		"signature scheme: mldsa44, mldsa65, mldsa87")
+	fs.UintVar(&f.coinType, "coin-type", 1,
+		"SLIP-44 coin type (1 = testnet; must be < 2^31)")
+	fs.UintVar(&f.account, "account", 0,
+		"BIP-44 account index (must be < 2^31)")
+	fs.UintVar(&f.index, "index", 0,
+		"BIP-44 key index (must be < 2^31)")
+	fs.StringVar(&f.passEnv, "passphrase-env", "",
+		"environment variable name holding the BIP-39 passphrase (empty = none)")
+	return f
+}
+
+// params resolves the flag values into a validated derivation.Params. It
+// rejects any level outside the hardened range before calling into derivation,
+// so the CLI produces a clear message instead of wrapping chainpq's error.
+// The uint->uint32 casts below are safe because checkHardened has already
+// proven each value is below 2^31.
+func (f *derivFlags) params() (derivation.Params, error) {
+	sch, err := parseScheme(f.scheme)
+	if err != nil {
+		return derivation.Params{}, err
+	}
+	if err := checkHardened("coin-type", f.coinType); err != nil {
+		return derivation.Params{}, err
+	}
+	if err := checkHardened("account", f.account); err != nil {
+		return derivation.Params{}, err
+	}
+	if err := checkHardened("index", f.index); err != nil {
+		return derivation.Params{}, err
+	}
+	return derivation.Params{
+		CoinType: uint32(f.coinType), //nolint:gosec // bounded by checkHardened to [0, 2^31).
+		Scheme:   sch,
+		Account:  uint32(f.account), //nolint:gosec // bounded by checkHardened to [0, 2^31).
+		Index:    uint32(f.index),   //nolint:gosec // bounded by checkHardened to [0, 2^31).
+	}, nil
+}
+
+// passphrase returns the BIP-39 passphrase resolved from the configured
+// environment variable, or the empty string if no variable was named. It does
+// not log the value and does not return it in any error.
+func (f *derivFlags) passphrase() string {
+	if f.passEnv == "" {
+		return ""
+	}
+	return os.Getenv(f.passEnv)
+}
+
+// parseScheme maps a user-facing scheme name to a derivation.Scheme. The names
+// are case-insensitive and accept the dashed form ("ml-dsa-65") too.
+func parseScheme(name string) (derivation.Scheme, error) {
+	switch strings.ToLower(strings.ReplaceAll(name, "-", "")) {
+	case "mldsa44":
+		return derivation.MLDSA44, nil
+	case "mldsa65":
+		return derivation.MLDSA65, nil
+	case "mldsa87":
+		return derivation.MLDSA87, nil
+	}
+	return 0, fmt.Errorf("unknown scheme %q (want mldsa44, mldsa65, or mldsa87)", name)
+}
+
+// checkHardened rejects a path level that would exceed the hardened range.
+func checkHardened(name string, v uint) error {
+	if v >= hardenedMax {
+		return fmt.Errorf("%s %d is out of the hardened range [0, 2^31)", name, v)
+	}
+	return nil
+}
+
+// formatPQHDPath renders the PQHD v0.1.0 derivation path, per docs/DERIVATION.md:
+// m/83696968'/505153'/coin_type'/scheme'/account'/index'. Every level is
+// hardened. The result is public and safe to print. derivation.Scheme is
+// already a uint32 under the hood; the cast exists only to satisfy %d.
+func formatPQHDPath(p derivation.Params) string {
+	return fmt.Sprintf("m/83696968'/505153'/%d'/%d'/%d'/%d'",
+		p.CoinType, uint32(p.Scheme), p.Account, p.Index)
+}
