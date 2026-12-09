@@ -5,17 +5,10 @@ import (
 	"strings"
 
 	"github.com/Pantani/chainpq"
+	"github.com/Pantani/chainpq/internal/slip10mldsa"
 	"github.com/Pantani/chainpq/internal/wipe"
 	"github.com/Pantani/chainpq/mnemonic"
 	"github.com/Pantani/chainpq/signature"
-)
-
-const (
-	// seedMinLen and seedMaxLen bound the SLIP-0010 / BIP-32 binary seed length
-	// (128 to 512 bits). A BIP-39 seed is 64 bytes and sits at the top of this
-	// range.
-	seedMinLen = 16
-	seedMaxLen = 64
 )
 
 // DeriveSeed runs the SLIP-0010 ML-DSA-65 derivation over a BIP-39/SLIP-0010
@@ -23,35 +16,9 @@ const (
 // every path level must be below 2^31 (hardening is applied automatically;
 // ML-DSA has no unhardened derivation). The returned xi is the FIPS 204 ML-DSA
 // key-generation seed and is the caller's to protect and wipe; intermediate
-// nodes are wiped best-effort.
+// nodes are wiped best-effort. It is the shared slip10mldsa.DeriveSeed.
 func DeriveSeed(seed []byte, path Path) ([]byte, error) {
-	leaf, err := derivePath(seed, path)
-	if err != nil {
-		return nil, err
-	}
-	defer leaf.zero()
-	xi := make([]byte, xiLen)
-	copy(xi, leaf.key)
-	return xi, nil
-}
-
-// derivePath validates the seed length and path, computes the SLIP-0010 master
-// node, and walks every hardened level, wiping each intermediate node as soon
-// as its child is derived. The returned leaf node is the caller's to zero.
-func derivePath(seed []byte, path Path) (node, error) {
-	if len(seed) < seedMinLen || len(seed) > seedMaxLen {
-		return node{}, fmt.Errorf("%w: seed must be %d..%d bytes, got %d", chainpq.ErrInvalidSeedLength, seedMinLen, seedMaxLen, len(seed))
-	}
-	if err := path.validate(); err != nil {
-		return node{}, err
-	}
-	current := master(seed)
-	for _, level := range path {
-		child := current.deriveHardened(level)
-		current.zero()
-		current = child
-	}
-	return current, nil
+	return slip10mldsa.DeriveSeed(seed, path)
 }
 
 // DeriveMLDSA65Seed validates a BIP-39 mnemonic, derives its 64-byte binary

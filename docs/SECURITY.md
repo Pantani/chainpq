@@ -65,6 +65,19 @@ derived keys, paths, and byte layout may change between draft revisions.
   agree on the signature algorithm but derive differently will produce different
   keys. Interoperability depends on agreement about derivation, not just the
   scheme.
+- **Alternate derivation paths (`experimental/nearnep649`, `experimental/suiv1853`)
+  carry the same secret surface as PQHD.** These SLIP-0010 HMAC-SHA512
+  derivations share one core (`internal/slip10mldsa`) and handle the same
+  secrets — the BIP-39 seed, every SLIP-0010 node key and chain code, and the
+  returned 32-byte `xi`. Each node key and chain code is wiped best-effort as
+  soon as its child is derived; the BIP-39 seed is wiped after use; the returned
+  `xi` and signing key are the caller's to protect. As everywhere in chainpq, no
+  secret is logged, returned in an error, `String()`-formatted, or serialized —
+  in particular the Sui package has **no `suiprivkey` encoder**, since that
+  string embeds the 32-byte seed. The SLIP-0010 ML-DSA extension these paths
+  follow is a draft, so the draft-derivation risk above applies to them too.
+  Neither path is reachable through `wallet` or the CLI, so it adds no secret
+  surface to the high-level handle or the keyring.
 - **Large signatures:** ML-DSA-65 uses a 1952-byte public key and 3309-byte
   signature; this affects transaction size, gas, blocks, and networking in any
   integration.
