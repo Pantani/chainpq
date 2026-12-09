@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Pantani/chainpq/internal/slip10mldsa"
 	"github.com/Pantani/chainpq/signature"
 )
 
@@ -61,18 +62,18 @@ func TestOfficialVectors(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s %s: parse path: %v", v.Name, d.Path, err)
 			}
-			leaf, err := derivePath(seed, path)
+			leaf, err := slip10mldsa.DerivePath(seed, path)
 			if err != nil {
 				t.Fatalf("%s %s: derive: %v", v.Name, d.Path, err)
 			}
-			if got := hex.EncodeToString(leaf.key); got != d.NodeSecret {
+			if got := hex.EncodeToString(leaf.Key()); got != d.NodeSecret {
 				t.Errorf("%s %s: xi = %s, want %s", v.Name, d.Path, got, d.NodeSecret)
 			}
-			if got := hex.EncodeToString(leaf.chainCode); got != d.ChainCode {
+			if got := hex.EncodeToString(leaf.ChainCode()); got != d.ChainCode {
 				t.Errorf("%s %s: chain code = %s, want %s", v.Name, d.Path, got, d.ChainCode)
 			}
-			assertPublicKey(t, v.Name, d.Path, leaf.key, d.PublicKey)
-			leaf.zero()
+			assertPublicKey(t, v.Name, d.Path, leaf.Key(), d.PublicKey)
+			leaf.Zero()
 		}
 	}
 	if checked != 12 {

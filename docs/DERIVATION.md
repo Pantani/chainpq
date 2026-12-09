@@ -148,3 +148,15 @@ It is derivation only — tested against the official NEP-649 vectors, not
 cross-checked against a live NEAR wallet — not on-chain activation, under the
 same hard gate. See **[NEAR-PARITY.md](NEAR-PARITY.md)** for the pinned sources,
 procedure, NEAR key representation, and the independently reproduced vectors.
+
+## Sui derivation — a third path, sharing NEAR's core
+
+chainpq also ships Sui's native ML-DSA-65 derivation (`experimental/suiv1853`),
+which uses the **same** SLIP-0010 HMAC-SHA512 walk and `"ML-DSA-65 seed"` master
+key as NEAR but on Sui's path `m/94'/784'/account'/change'/index'`, and computes
+the Sui address `Blake2b-256(0x07 ‖ pubkey)`. NEAR and Sui share one implementation
+of the walk in `internal/slip10mldsa`; they differ only in the path they build and
+in how the public key becomes an identifier. It is pinned to the Sui release
+`mainnet-v1.85.3` (hence the package name) and is **derivation and address
+computation only**, under the same hard gate. See **[SUI-PARITY.md](SUI-PARITY.md)**
+for the pinned sources, procedure, and the reproduced upstream vectors.

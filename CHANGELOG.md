@@ -9,6 +9,39 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Sui mnemonic-level key derivation (`experimental/suiv1853`).** A new,
+  version-named derivation capability for **Sui's native ML-DSA-65 keys**,
+  pinned to the Sui release **`mainnet-v1.85.3`** (commit
+  `f396059cfb6f6515a7c11bba22166d1fe233f28b`) and the MystenLabs/fastcrypto
+  revision that release pins (`a58b2984d6ac827b40c48fc0f2478a46569b5b17`). It
+  derives from a BIP-39 mnemonic along Sui's hardened path
+  `m/94'/784'/account'/change'/index'` (SLIP-0010 HMAC-SHA512, HMAC key string
+  `"ML-DSA-65 seed"`; the 32-byte `I_L` is the FIPS 204 ML-DSA KeyGen seed) and
+  computes the Sui address `Blake2b-256(0x07 ‖ pubkey)` (`Address`,
+  `AddressHex`). `ValidatePath` mirrors Sui's own check (five hardened levels,
+  purpose `94'`, coin type `784'`). Following chainpq's no-secret-serialization
+  rule, there is **no `suiprivkey` encoder**; the vector test decodes the
+  upstream `suiprivkey` itself and compares its payload to the derived seed.
+  The package sits **beside** PQHD and NEAR and alters neither. Golden vectors
+  under `experimental/suiv1853/testdata/sui-mainnet-v1.85.3/`: Sui's own CLI
+  keystore vectors (three mnemonic → `suiprivkey` → address rows from
+  `crates/sui-keys/tests/tests.rs`, plus default-path, sibling-account, and
+  rejected-path checks) are reproduced exactly. Fuzzing with a persisted corpus
+  (`FuzzParsePath`, `FuzzDeriveSeed`). This is **derivation and address
+  computation only — not a transaction builder, not on-chain activation, and no
+  real-funds readiness** — and stays **EXPERIMENTAL** under chainpq's hard gate.
+  Documented in `docs/SUI-PARITY.md` (cross-linked from `docs/DERIVATION.md`).
+- **Shared SLIP-0010 ML-DSA-65 core (`internal/slip10mldsa`).** The SLIP-0010
+  HMAC-SHA512 hardened-only walk, path type/parser, and the seed→`xi` helper
+  that NEAR and Sui both use were factored out of `experimental/nearnep649`
+  into one internal package, so the two derivations share a single
+  implementation of the tree walk rather than duplicating it. `nearnep649`'s
+  public API (`Path`, `ParsePath`, `DeriveSeed`, `NEARAccountPath`, …) and its
+  vectors are unchanged — it now delegates to the shared core, and its existing
+  NEP-649 golden vectors still pass as the proof the move changed nothing. The
+  core is standard-library only (crypto/hmac, crypto/sha512) and carries its own
+  pin of the 12 fastcrypto SLIP-0010 vectors
+  (`internal/slip10mldsa/testdata/`, chain code + public-key SHA-256 per row).
 - **NEAR mnemonic-level key derivation (`experimental/nearnep649`).** A
   new, version-named derivation capability that implements **NEP-649** (now
   Final) — the wallet standard NEAR adopted for ML-DSA-65 key derivation from a

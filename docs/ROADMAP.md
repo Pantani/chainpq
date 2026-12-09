@@ -103,8 +103,13 @@ adapters there still depend on the hard gate below. **Mnemonic-level parity
 caveat**: NEP-649 chose SLIP-10 HMAC-SHA512 for NEAR's ML-DSA-65 mnemonic →
 account-key derivation (key string `"ML-DSA-65 seed"`), not PQHD's BIP-85 /
 SHAKE256 path, so the same BIP-39 mnemonic yields DIFFERENT keys in chainpq
-vs. a NEAR wallet (bytes still cross-verify at the shared `xi` level). None
-of this implies real-funds readiness. _(Native-PQ status verified against
+vs. a NEAR wallet (bytes still cross-verify at the shared `xi` level).
+**chainpq now ships both SLIP-0010 derivations as separate capabilities** —
+`experimental/nearnep649` (NEP-649) and `experimental/suiv1853` (Sui, pinned to
+release `mainnet-v1.85.3`), sharing one SLIP-0010 core in
+`internal/slip10mldsa`. Both are tested against upstream vectors (Sui against
+its own CLI keystore vectors, mnemonic → `suiprivkey` → address) and stay
+derivation-only under the hard gate. None of this implies real-funds readiness. _(Native-PQ status verified against
 public reporting 2026-12-08; schemes/merge facts are primary-sourced,
 protocol-version/date specifics secondary — confirm against primary release
 notes before building.)_
@@ -123,7 +128,7 @@ is a commitment or a claim of real-funds readiness.)
 |------------------------|---------------------------------------------------|-------|
 | **Cosmos SDK** (`adapters/cosmos`, `mldsa65` key types) | Injective, Celestia (ADR-035), Sei (SIP-5, ML-DSA-44); Cosmos Hub's Gaia v29.2.0 IBC light client already verifies ML-DSA-65 *counterparty* headers (not Hub tx signing) | High — the format/address bridge transfers; HRP and maturity differ per chain |
 | **EVM precompile** (`adapters/ethereum`, EIP-8355) | Polygon (ML-DSA-65 devnet), BNB (ML-DSA-44 PoC), Monad, Ethereum Classic (ECIP-1122) | High — same digest/encoding work; all gated on EIP-8355 leaving Draft with ML-DSA-65 vectors |
-| **Move native** (`adapters/sui`) | — Sui is the ML-DSA-65 member; Aptos (AIP-137) is SLH-DSA, non-convergent | n/a |
+| **Move native** (`adapters/sui`) | — Sui is the ML-DSA-65 member; Aptos (AIP-137) is SLH-DSA, non-convergent | Mnemonic-level Sui **derivation parity delivered** (`experimental/suiv1853`, pinned to `mainnet-v1.85.3`, vectors from Sui's own CLI keystore); the verify-in-Go `adapters/sui` prototype is unchanged |
 | **Standalone native** | NEAR (live on mainnet); **Stellar** (Soroban host-function verification, CAP-0087) | **Stellar is the lead new-adapter candidate** — CAP-0087 advanced to *Implemented* (assigned to protocol 30) and defines Soroban host functions covering ML-DSA-44/65/87, so the interface is now pinnable and a Go-only verify-in-Go prototype shaped like `adapters/ethereum` is actionable (pin the exact host-function signatures/digest from the primary `stellar/stellar-protocol` repo first). Caveat: "Implemented" means merged into stellar-core / assigned to protocol 30; **mainnet activation of protocol 30 is a separate validator-vote step** (same enablement-vs-activation split as Sui), and real use stays under the hard gate below |
 
 **Watch-only** (an ML-DSA proposal is moving but not yet stable enough to act):

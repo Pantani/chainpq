@@ -1,0 +1,80 @@
+{
+  "scheme": "Sui native ML-DSA-65 (FIPS 204) key derivation from a BIP-39 mnemonic, plus Sui address",
+  "status": "chainpq EXPERIMENTAL - not audited, not for real funds. Sui's ML-DSA-65 derivation follows the SLIP-0010 ML-DSA extension (satoshilabs/slips PR #1968, unmerged draft); keys are not guaranteed stable if a later Sui release changes the scheme.",
+  "confirmed": {
+    "mnemonic": "BIP-39, English wordlist; the Sui CLI keystore always uses an empty passphrase",
+    "kdf": "SLIP-0010, HMAC-SHA512, hardened-only",
+    "hmac_key_string": "ML-DSA-65 seed",
+    "path": "m/94'/784'/account'/change'/index', all five levels hardened; default m/94'/784'/0'/0'/0'; purpose 94, coin type 784",
+    "xi": "I_L (left 32 bytes) used directly as the FIPS 204 ML-DSA KeyGen seed",
+    "public_key_bytes": 1952,
+    "signature_scheme_flag": "0x07",
+    "address": "Blake2b-256(flag 0x07 || 1952-byte public_key)",
+    "exported_private_key": "bech32 'suiprivkey' over (flag 0x07 || 32-byte seed); chainpq does NOT produce this (no secret serialization), it only decodes it in the vector test"
+  },
+  "primary_sources": [
+    {
+      "repo": "MystenLabs/sui",
+      "tag": "mainnet-v1.85.3",
+      "commit": "f396059cfb6f6515a7c11bba22166d1fe233f28b",
+      "license": "Apache-2.0",
+      "retrieved": "2026-12-09",
+      "paths": {
+        "crates/sui-keys/tests/tests.rs": {
+          "sha256": "7780dc5718925c7e09119a96aada7147427d14fafc4826a952f57466cf728e32",
+          "fixes": "mldsa65_mnemonic_derivation(): the three mnemonic -> suiprivkey -> address rows plus default/sibling/rejected path checks reshaped into vectors.json"
+        },
+        "crates/sui-keys/src/key_derive.rs": {
+          "sha256": "6320e68a1e58416e0850068b607b96bc706581630df663f1c0d11abf414439d7",
+          "fixes": "purpose 94, coin type 784, 5 hardened levels, default path, path validation, derive via fastcrypto_pq::slip10::derive_mldsa65_keypair (lines 22-33,67-73,188-216)"
+        },
+        "crates/sui-types/src/crypto.rs": {
+          "fixes": "DefaultHash = Blake2b256 (line 85); exported key = flag || 32-byte seed (203-206); scheme flag 0x07 (1851,1871)"
+        },
+        "crates/sui-types/src/base_types.rs": {
+          "fixes": "address = Blake2b-256(flag || public_key) (lines 958-976)"
+        },
+        "Cargo.toml": {
+          "fixes": "pins the fastcrypto / fastcrypto-pq revision below (lines 704-710)"
+        }
+      }
+    },
+    {
+      "repo": "MystenLabs/fastcrypto",
+      "tag": "(no tag; revision pinned by Sui mainnet-v1.85.3 Cargo.toml)",
+      "commit": "a58b2984d6ac827b40c48fc0f2478a46569b5b17",
+      "license": "Apache-2.0",
+      "retrieved": "2026-12-09",
+      "paths": {
+        "fastcrypto/src/slip10.rs": {
+          "sha256": "5456d1bf9853657647d4b25772b249ecf366d0911ae38ec35d88d2a19df9e7df",
+          "fixes": "hardened-only HMAC-SHA512 walk, 16..64-byte seed, master key string \"ML-DSA-65 seed\""
+        },
+        "fastcrypto-pq/src/slip10.rs": {
+          "sha256": "092df440ba0e6c8246f07705f297dfb627e99e7612a299b8189d5e1edae915fd",
+          "fixes": "node secret is the FIPS 204 keygen seed"
+        }
+      },
+      "note": "The same SLIP-0010 core and its 12 chain-code vectors are pinned separately under internal/slip10mldsa/testdata."
+    }
+  ],
+  "files_note": "Every file in this directory except PROVENANCE.json itself is listed here with its SHA-256. TestPinnedFileDigests enforces the record: a changed byte, an unlisted file, or a listed-but-missing file fails the suite. The sha256 here is of the LOCAL reshaped file; the upstream source file digests are under primary_sources above.",
+  "files": {
+    "vectors.json": {
+      "sha256": "41b79e572eb67c82cf5b13ebb3f2937fc104f7bdb2fa99c2e8c01c30c896d94e",
+      "origin": "MystenLabs/sui crates/sui-keys/tests/tests.rs mldsa65_mnemonic_derivation() (upstream digest under primary_sources). The three mnemonic -> suiprivkey -> address rows copied verbatim, plus that test's own default/sibling/rejected path checks.",
+      "independence": "Produced by Sui's Rust keystore over its fastcrypto + mldsa-native stack, which shares no code with chainpq's crypto/mldsa-based signature package.",
+      "assertions": [
+        "For each case: suiprivkey decodes (bech32) to flag 0x07 || 32-byte seed; suiv1853.DeriveSeed(mnemonic seed, default path) equals that 32-byte seed.",
+        "suiv1853.AddressHex(DeriveKey(...).PublicKey()) equals address.",
+        "sibling_path (account 1) derives a different address than default_path.",
+        "each rejected_paths entry fails ParsePath or ValidatePath."
+      ]
+    }
+  },
+  "not_verified": [
+    "No cross-check against a live Sui wallet or RPC.",
+    "No upstream vector uses a non-empty BIP-39 passphrase."
+  ],
+  "captured": "2026-12-09"
+}

@@ -771,10 +771,11 @@ demonstrate the intent-prefixed, domain-separated construction.
   (128 KiB) is the documented default of the **configurable** `max_tx_size_bytes`
   protocol config, not a protocol constant. It only illustrates that ML-DSA's
   artifacts fit the limit yet dwarf ed25519's 64 bytes.
-- **No derivation parity / addressing.** chainpq derives xi via **PQHD v0.1.0**;
-  Sui key derivation is a different scheme. The `Sender` field is an opaque
-  SuiAddress identifier, **not** a derived Sui address, and no mnemonic-level
-  interoperability with any Sui wallet is implied.
+- **No derivation parity / addressing in *this adapter*.** This verifier
+  prototype derives xi via **PQHD v0.1.0**; its `Sender` field is an opaque
+  SuiAddress identifier, **not** a derived Sui address. Mnemonic-level Sui
+  derivation is a **separate capability** (`experimental/suiv1853`, see below),
+  which this adapter does not use.
 - **No consensus compatibility is implied.** Nothing here touches Sui consensus,
   the Move VM, or the protocol.
 
@@ -814,6 +815,26 @@ digest the single-key path verifies.
   enablement with on-chain activation gated on validator adoption of the
   enabling protocol version; but **no** native k-of-n ML-DSA multisig
   scheme — this adapter is still verify-in-Go only.
+
+### Mnemonic-level key-derivation parity (separate capability)
+
+Distinct from this verifier-contract prototype, chainpq implements **Sui's
+native ML-DSA-65 key derivation** from a BIP-39 mnemonic in the root-module
+package `experimental/suiv1853` (SLIP-0010 HMAC-SHA512, key string
+`"ML-DSA-65 seed"`, path `m/94'/784'/account'/change'/index'`), and computes the
+Sui address `Blake2b-256(0x07 ‖ pubkey)`. It is pinned to the Sui release
+**`mainnet-v1.85.3`** and the fastcrypto revision that release pins (hence the
+package name), and shares its SLIP-0010 walk with `experimental/nearnep649` via
+`internal/slip10mldsa`. The derivation is tested against **Sui's own CLI keystore
+vectors** (mnemonic → `suiprivkey` → address) and the fastcrypto SLIP-0010
+vectors — **upstream vector agreement, not a verified live-Sui cross-check**, and
+no upstream vector uses a non-empty passphrase. Following chainpq's
+no-secret-serialization rule there is **no `suiprivkey` encoder**; the test
+decodes the upstream string and compares its payload to the derived seed. It is
+a **separate scheme from PQHD** (the same mnemonic yields different keys) and is
+**derivation and address computation only, no on-chain activation**, under the
+hard gate; it does **not** change this adapter. See
+**[SUI-PARITY.md](SUI-PARITY.md)**.
 
 ### Vulnerabilities
 
