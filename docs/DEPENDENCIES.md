@@ -5,12 +5,15 @@ cryptographic primitive (see [SECURITY.md](SECURITY.md)). This document lists
 every **direct** dependency per module, its license, and why it is used.
 Licenses were read from the Go module cache (`go env GOMODCACHE`), not assumed.
 
-The repository is **ten** Go modules:
+This inventory covers the **ten** shipped Go modules:
 
 - the **root** library module `github.com/Pantani/chainpq`, and
 - nine isolated blockchain-adapter submodules under `adapters/`: `cosmos`,
   `cosmos-next`, `ethereum`, `bitcoin`, `near`, `aptos`, `sui`, `substrate`,
   and `solana`.
+
+An eleventh module, the test-only `interop/liboqs`, is committed but out of
+scope here (see the note below).
 
 The adapters are separate modules on purpose: their dependency graphs (heavy for
 the Cosmos pair, tiny or empty for the rest) stay out of the core library, so a

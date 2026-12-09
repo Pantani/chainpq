@@ -32,5 +32,5 @@ chains through isolated adapters).
 | Doc | What it answers |
 |-----|-----------------|
 | [SECURITY.md](SECURITY.md) | Status, scope, threat model, FIPS 140 modes, side-channel posture, signing randomness, memory wiping, and vulnerability disclosure. |
-| [DEPENDENCIES.md](DEPENDENCIES.md) | Every direct dependency per module, its license and purpose, and `govulncheck` status. |
+| [DEPENDENCIES.md](DEPENDENCIES.md) | Every direct dependency of the root module and the nine adapters, its license and purpose, and `govulncheck` status (the test-only `interop/liboqs` module is excluded). |
 | [ASSURANCE.md](ASSURANCE.md) | The pre-audit internal reviews: the whole-repo clean-code audit and the focused BIP-32 review. Not an independent audit. |
