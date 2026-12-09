@@ -7,6 +7,8 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-09
+
 ### Added
 
 - **GoReleaser binary releases (CI/tooling; no code change).** A new
@@ -1636,4 +1638,6 @@ All notable changes to chainpq are recorded here. The format follows
   sit in unused transitive btcd modules (root) and 3 in the Cosmos adapter's
   graph, none called. See [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
+[Unreleased]: https://github.com/Pantani/chainpq/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Pantani/chainpq/releases/tag/v0.1.0
 [v0.1.0-alpha]: https://github.com/Pantani/chainpq/releases/tag/v0.1.0-alpha
