@@ -20,25 +20,46 @@ permissions:
   contents: read
 
 jobs:
+  # Build the module matrix from the go.mod files on disk (root + every
+  # adapters/<chain>), so a new adapter is fuzzed without editing this file.
+  modules:
+    name: discover modules
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: List Go modules
+        id: list
+        run: |
+          set -euo pipefail
+          # `slug` is a slash-free alias used wherever `/` is banned (artifact
+          # names, cache keys). Each row is one Go module (its own go.mod).
+          rows='{"module":".","slug":"root"}'
+          count=0
+          for mod in adapters/*/go.mod; do
+            [ -e "$mod" ] || continue
+            dir="$(dirname "$mod")"
+            slug="$(printf '%s' "$dir" | tr '/' '-')"
+            rows="${rows},{\"module\":\"${dir}\",\"slug\":\"${slug}\"}"
+            count=$((count + 1))
+          done
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no adapters/*/go.mod found"
+            exit 1
+          fi
+          echo "matrix={\"include\":[${rows}]}" >> "$GITHUB_OUTPUT"
+          echo "fuzzing the root module and $count adapter modules"
+
   fuzz:
     name: fuzz (${{ matrix.module }})
+    needs: modules
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        # `slug` is a slash-free alias used wherever `/` is banned (artifact
-        # names, cache keys). Each row is one Go module (its own go.mod).
-        include:
-          - { module: ., slug: root }
-          - { module: adapters/cosmos, slug: adapters-cosmos }
-          - { module: adapters/cosmos-next, slug: adapters-cosmos-next }
-          - { module: adapters/ethereum, slug: adapters-ethereum }
-          - { module: adapters/solana, slug: adapters-solana }
-          - { module: adapters/substrate, slug: adapters-substrate }
-          - { module: adapters/near, slug: adapters-near }
-          - { module: adapters/bitcoin, slug: adapters-bitcoin }
-          - { module: adapters/sui, slug: adapters-sui }
-          - { module: adapters/aptos, slug: adapters-aptos }
+      matrix: ${{ fromJSON(needs.modules.outputs.matrix) }}
     env:
       FUZZTIME: ${{ inputs.fuzztime || '30s' }}
       # Pin GOCACHE to a known path so the "fuzz cache" below targets the
@@ -46,21 +67,23 @@ jobs:
       GOCACHE: ${{ github.workspace }}/.gocache
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.x"
           check-latest: true
 
       - name: Cache Go fuzz corpus
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           # Go stores coverage-extending (non-crash) inputs under
           # $GOCACHE/fuzz/, SEPARATE from git-tracked testdata/fuzz/ (which
-          # holds crash reproducers). Persisting this cache is what lets
-          # nightly runs grow the corpus instead of starting cold each time.
+          # holds each target's committed seed corpus plus any crash
+          # reproducers). The committed corpus is the durable baseline
+          # (scripts/check-fuzz-corpus.sh enforces it); this cache is an
+          # evictable extra that lets nightly runs keep growing from there.
           # setup-go's own cache skips saving on an exact hit, so we manage
           # this one explicitly with a rotating per-run key.
           path: ${{ github.workspace }}/.gocache/fuzz
@@ -93,7 +116,7 @@ jobs:
 
       - name: Upload crash reproducers (on new finding)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           # Artifact names reject '/', so use the slash-free slug.
           name: fuzz-crashes-${{ matrix.slug }}

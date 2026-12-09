@@ -5,8 +5,17 @@
 GO ?= go
 COV_MIN ?= 90.0
 GATES := scripts/gates.sh
+FUZZ_CORPUS := scripts/check-fuzz-corpus.sh
 
-.PHONY: all fmt vet lint cyclo cognit test test-race cover vuln gates gates-all tools
+# Gate-tool versions. This is the single source of truth: CI installs the tools
+# with `make tools tools-lint`, so local and CI runs use the same versions.
+# Bump them here, deliberately, never with @latest.
+GOCYCLO_VERSION ?= v0.6.0
+GOCOGNIT_VERSION ?= v1.2.1
+GOVULNCHECK_VERSION ?= v1.9.0
+GOLANGCI_LINT_VERSION ?= v2.15.0
+
+.PHONY: all fmt vet lint cyclo cognit test test-race test-e2e fuzz-corpus cover vuln gates gates-all tools tools-lint
 
 all: fmt vet lint cyclo cognit test
 
@@ -37,6 +46,19 @@ test:
 
 test-race:
 	$(GO) test -race ./...
+
+# test-e2e runs the build-tagged end-to-end tests (root module only).
+test-e2e:
+	$(GO) test -race -tags=e2e ./e2e/
+
+# fuzz-corpus fails if any Fuzz* target, in the root module or any adapter
+# submodule, has no persisted seed corpus under testdata/fuzz/<Target>/.
+fuzz-corpus:
+	@set -e; \
+	bash $(FUZZ_CORPUS) .; \
+	for mod in adapters/*/go.mod; do \
+		bash $(FUZZ_CORPUS) "$$(dirname "$$mod")"; \
+	done
 
 # cover fails (exit 1) if any library package reports < COV_MIN% statement
 # coverage. Packages with no statements or no test files print no coverage line
@@ -74,9 +96,15 @@ gates-all:
 		(cd "$$dir" && bash "$(CURDIR)/$(GATES)" $(COV_MIN)); \
 	done
 
-# tools installs the complexity and vulnerability binaries into $(go env GOPATH)/bin.
-# golangci-lint is installed separately (brew install golangci-lint on macOS).
+# tools installs the complexity and vulnerability binaries into $(go env GOPATH)/bin
+# at the pinned versions above.
 tools:
-	$(GO) install github.com/fzipp/gocyclo/cmd/gocyclo@latest
-	$(GO) install github.com/uudashr/gocognit/cmd/gocognit@latest
-	$(GO) install golang.org/x/vuln/cmd/govulncheck@latest
+	$(GO) install github.com/fzipp/gocyclo/cmd/gocyclo@$(GOCYCLO_VERSION)
+	$(GO) install github.com/uudashr/gocognit/cmd/gocognit@$(GOCOGNIT_VERSION)
+	$(GO) install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+
+# tools-lint builds golangci-lint from source at the pinned version. CI uses it;
+# locally a packaged build of the same version (e.g. brew install golangci-lint)
+# is equivalent — check with `golangci-lint version`.
+tools-lint:
+	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
