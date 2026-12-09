@@ -7,6 +7,18 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **GoReleaser binary releases (CI/tooling; no code change).** A new
+  `.goreleaser.yaml` and `.github/workflows/release.yml` build the `chainpq` CLI
+  (`cmd/chainpq`) for linux, darwin, windows, and freebsd on amd64/arm64 and
+  publish the archives, a `checksums.txt`, and generated notes to a GitHub
+  Release whenever a `v*` tag is pushed. Builds are reproducible (`-trimpath`,
+  commit-stamped mtime) and inject the tag into `internal/cli.Version` via
+  `-ldflags`, so `chainpq version` reports the released tag. Alpha/beta/rc tags
+  are flagged as GitHub pre-releases, and every release repeats the EXPERIMENTAL
+  "do not use for real funds" warning.
+
 ### Changed
 
 - **Documentation reorganized and unified (docs-only; no code change).**

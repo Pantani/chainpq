@@ -1,0 +1,118 @@
+# GoReleaser config for the chainpq CLI (cmd/chainpq).
+#
+# Builds the `chainpq` binary for the major platforms and attaches the archives,
+# checksums, and generated notes to a GitHub Release whenever a `v*` tag is
+# pushed (see .github/workflows/release.yml).
+#
+# EXPERIMENTAL: chainpq is v0.1.0-alpha — unaudited, not FIPS-certified, and
+# must never protect real funds. The release footer repeats this.
+#
+# Validate locally with: `goreleaser check` and `goreleaser release --snapshot --clean`.
+version: 2
+
+project_name: chainpq
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: chainpq
+    main: ./cmd/chainpq
+    binary: chainpq
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+      - freebsd
+    goarch:
+      - amd64
+      - arm64
+    # Reproducible builds: stamp the archive mtime from the commit, strip local
+    # paths, and drop the symbol/DWARF tables. Version is injected into the one
+    # package-level var the CLI exposes for exactly this purpose (internal/cli.Version),
+    # so `chainpq version` reports the released tag (e.g. v0.1.0-alpha).
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/Pantani/chainpq/internal/cli.Version={{ .Tag }}
+
+archives:
+  - id: chainpq
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    formats:
+      - tar.gz
+    # Windows users get a .zip instead of a .tar.gz.
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    # Stamp the bundled docs with the commit date too: mod_timestamp only
+    # covers the binary, and GoReleaser otherwise copies each source file's
+    # checkout mtime into the archive, which breaks reproducibility (two clean
+    # checkouts of the same tag would yield different archives/checksums).
+    files:
+      - src: LICENSE
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: README.md
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: CHANGELOG.md
+        info:
+          mtime: "{{ .CommitDate }}"
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  # Build release notes from the commit history between tags. The project uses
+  # Conventional Commits, so group by type and drop the noise.
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
+      - "^style:"
+      - "^refactor:"
+      - "merge conflict"
+      - "^Merge branch"
+      - "^Merge pull request"
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 0
+    - title: Bug fixes
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 1
+    - title: Performance
+      regexp: '^.*?perf(\(.+\))??!?:.+$'
+      order: 2
+    - title: Others
+      order: 999
+
+release:
+  github:
+    owner: Pantani
+    name: chainpq
+  # Alpha/beta/rc tags are flagged as GitHub pre-releases automatically.
+  prerelease: auto
+  draft: false
+  name_template: "{{ .ProjectName }} {{ .Tag }}"
+  footer: |
+    ---
+    ⚠️ **EXPERIMENTAL — do not use for real funds.** chainpq is v0.1.0-alpha:
+    the PQHD v0.1.0 derivation is a draft, the implementation is unaudited and
+    not FIPS-certified, and keys are not stable across draft revisions. These
+    binaries are for research and interoperability testing only.
