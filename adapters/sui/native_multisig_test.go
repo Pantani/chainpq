@@ -244,6 +244,40 @@ func TestMultisigVerifyRoundTrip(t *testing.T) {
 	}
 }
 
+// TestMultisigVerifyNonCanonicalCount is a true regression for the canonical
+// ULEB128 check: it starts from a COMPLETE, valid 1-of-1 envelope and rewrites
+// only the leading signature-count byte 0x01 into the non-canonical form
+// 0x81 0x00 (which still decodes to 1). The rest of the envelope stays intact,
+// so without canonicalTerminal the parser would accept it and verification would
+// succeed; the fix makes it ErrMalformed.
+func TestMultisigVerifyNonCanonicalCount(t *testing.T) {
+	t.Parallel()
+	keys := realKeys(t, 1)
+	mpk := equalWeightMultisig(t, keys, 1)
+	tx := []byte("non-canonical-count-tx")
+	p0, err := sui.SignTransactionMember(keys[0], tx)
+	if err != nil {
+		t.Fatalf("sign: %v", err)
+	}
+	env, err := mpk.AssembleSignature([]multisig.PartialSignature{p0})
+	if err != nil {
+		t.Fatalf("AssembleSignature: %v", err)
+	}
+	if err := mpk.VerifyTransaction(tx, env); err != nil {
+		t.Fatalf("baseline 1-of-1 must verify: %v", err)
+	}
+	if env[0] != sui.MultisigSchemeFlag || env[1] != 0x01 {
+		t.Fatalf("unexpected envelope prefix %#x %#x", env[0], env[1])
+	}
+	// Replace the one-byte count 0x01 with the non-canonical 0x81 0x00.
+	bad := make([]byte, 0, len(env)+1)
+	bad = append(bad, env[0], 0x81, 0x00)
+	bad = append(bad, env[2:]...)
+	if err := mpk.VerifyTransaction(tx, bad); !errors.Is(err, multisig.ErrMalformed) {
+		t.Fatalf("err = %v, want ErrMalformed (non-canonical count)", err)
+	}
+}
+
 func TestMultisigThresholdNotMet(t *testing.T) {
 	t.Parallel()
 	keys := realKeys(t, 3)
@@ -311,7 +345,6 @@ func TestMultisigVerifyMalformed(t *testing.T) {
 		{"wrong-flag", []byte{0x00}},
 		{"truncated-count", []byte{sui.MultisigSchemeFlag}},
 		{"zero-count", []byte{sui.MultisigSchemeFlag, 0x00}},
-		{"non-canonical-count", []byte{sui.MultisigSchemeFlag, 0x81, 0x00}},
 		{"oversized-uleb", []byte{sui.MultisigSchemeFlag, 0x80, 0x80, 0x80, 0x80}},
 		{"missing-sig-tag", []byte{sui.MultisigSchemeFlag, 0x01, 0x00}},
 		{"truncated-sig", append([]byte{sui.MultisigSchemeFlag, 0x01, 0x05}, 0x11)},
