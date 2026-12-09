@@ -23,16 +23,36 @@
       "live registry https://pqhd.projecteleven.com/ (row: 201 ML-DSA-65 ... active)"
     ]
   },
-  "path_template": "m/83696968'/505153'/<coin_type>'/201'/<account>'/<index>'",
+  "path_template": "m/83696968'/505153'/<coin_type>'/<scheme>'/<account>'/<index>'",
+  "path_template_note": "<scheme> is the registry index of the pinned scheme: 200 (ML-DSA-44), 201 (ML-DSA-65), or 202 (ML-DSA-87). All three are implemented and gated on the vector files below.",
+  "files_note": "Every file in this directory except PROVENANCE.json itself is listed here with its SHA-256. experimental/pqhdv010 TestPinnedFileDigests enforces the record: a changed byte, an unlisted file, or a listed-but-missing file fails the suite. A digest changes only as part of a re-pin (code + vectors + pin + CHANGELOG together).",
   "files": {
+    "200.json": {
+      "description": "ML-DSA-44 (index 200) official vector, verbatim from test-vectors/200.json. 9 cases (3 passphrase/mnemonic pairs x 3 scopes).",
+      "sha256": "0b883c6fe214a1d08a57bc230771e04aa16f59648b40ed46f90641ce62bbe234"
+    },
     "201.json": {
-      "description": "ML-DSA-65 official vector, verbatim from test-vectors/201.json. 9 cases (3 passphrase/mnemonic pairs x 3 scopes).",
+      "description": "ML-DSA-65 (index 201) official vector, verbatim from test-vectors/201.json. 9 cases (3 passphrase/mnemonic pairs x 3 scopes).",
       "sha256": "297375db6ee2b9d2f7d794c594a840325ae678b964c9b92c9256f0ef6154f7fe"
     },
-    "200.json": "ML-DSA-44 (index 200), verbatim. ML-DSA family sibling, retained for backend coverage; not MVP-required.",
-    "202.json": "ML-DSA-87 (index 202), verbatim. ML-DSA family sibling, retained for backend coverage; not MVP-required.",
-    "registry-201.json": "The registry version/app/block_size plus the full index-201 entry, extracted from registry/registry.json for assertion in tests."
+    "202.json": {
+      "description": "ML-DSA-87 (index 202) official vector, verbatim from test-vectors/202.json. 9 cases (3 passphrase/mnemonic pairs x 3 scopes).",
+      "sha256": "c37786aeddb0446117a3d812d4b709855ba99b7b0f447627eaee81e9dc9a13dd"
+    },
+    "registry-200.json": {
+      "description": "The registry version/app/block_size plus the full index-200 entry, extracted from registry/registry.json for assertion in tests. A chainpq extract, not a verbatim upstream file.",
+      "sha256": "979ca175b16000bf2154d92693a83f8e461bfb6e0ea821ccee3f1c113c00a2aa"
+    },
+    "registry-201.json": {
+      "description": "The registry version/app/block_size plus the full index-201 entry, extracted from registry/registry.json for assertion in tests. A chainpq extract, not a verbatim upstream file.",
+      "sha256": "2522d3b93d0ff4e01fce26f4118b2447a7089f3095c513680a3cadfea54fc9a3"
+    },
+    "registry-202.json": {
+      "description": "The registry version/app/block_size plus the full index-202 entry, extracted from registry/registry.json for assertion in tests. A chainpq extract, not a verbatim upstream file.",
+      "sha256": "c0fac17cdedaf667940c7254845e18463fe675b0ddbb6f08b57630dfa0157c11"
+    }
   },
+  "upstream_recheck": "2026-12-09: 200.json, 201.json and 202.json were re-fetched from the repo at pinned_commit and are byte-identical to the copies here (same SHA-256). registry/registry.json was re-fetched at the same commit; its version, app, block_size and its index 200/201/202 entries equal the registry-*.json extracts field for field. No vector byte and no pinned_commit changed; this is a record completion, not a re-pin.",
   "vector_fields": {
     "mnemonic": "BIP-39 input (24 words)",
     "passphrase": "BIP-39 passphrase (cases cover \"\", \"TREZOR\", and \"café\" for NFKD)",
