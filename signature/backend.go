@@ -11,8 +11,9 @@ import (
 
 // Seams over the crypto/mldsa constructors. Production code always binds the
 // real standard-library functions; tests rebind them to exercise the
-// backend-unavailable error paths, which otherwise fire only under the FIPS
-// 140-3 Go module build that CI does not run.
+// backend-unavailable error paths, which otherwise fire only under a build
+// against FIPS 140-3 Go Cryptographic Module v1.0.0 (it predates ML-DSA;
+// v1.26.0 includes it).
 var (
 	mldsaNewPrivateKey = mldsa.NewPrivateKey
 	mldsaNewPublicKey  = mldsa.NewPublicKey
@@ -39,8 +40,8 @@ func paramsFor(scheme derivation.Scheme) (mldsa.Parameters, error) {
 
 // newPrivateKey builds the backend private key for params from a seed the
 // caller has already validated to be xiLen bytes. With a correctly sized seed
-// the only way crypto/mldsa can fail is backend unavailability (the FIPS 140-3
-// module build), so any error is wrapped as chainpq.ErrMLDSAUnavailable.
+// the only way crypto/mldsa can fail is backend unavailability (a FIPS 140-3
+// module v1.0.0 build), so any error is wrapped as chainpq.ErrMLDSAUnavailable.
 func newPrivateKey(params mldsa.Parameters, seed []byte) (*mldsa.PrivateKey, error) {
 	sk, err := mldsaNewPrivateKey(params, seed)
 	if err != nil {
