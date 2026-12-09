@@ -47,3 +47,28 @@ merges them into one plan reconciled with `docs/ROADMAP.md`. Agents live in
 `.claude/agents/`, skills in `.claude/skills/`. Intermediate artifacts go to a
 transient scratch directory outside the repo tree, never committed; durable
 output lands in `docs/ROADMAP.md`.
+
+## Harness: liboqs interop
+
+**Goal:** Prove chainpq's ML-DSA backend (stdlib `crypto/mldsa`) interoperates
+with an external reference implementation (Open Quantum Safe **liboqs**), compare
+their performance, and decide what — if anything — chainpq should adopt, borrow,
+or ignore. liboqs stays a **test-only oracle**, never a runtime dependency.
+
+**Trigger:** For any request to analyze, differential-test, benchmark, or
+evaluate liboqs (or another external PQ crypto library) for chainpq — or
+follow-ups like "re-run the interop tests", "re-benchmark against liboqs",
+"did liboqs move?", "rebuild the bridge" — use the `liboqs-interop-analysis`
+skill. Trivial one-off questions: answer directly.
+
+It runs (sub-agent fan-out, team tooling is unavailable in Claude Code): build
+liboqs + cgo bridge (`liboqs-interop-tester`), then in parallel differential
+tests, benchmarks, and a feature survey (`pqc-benchmark-analyst`,
+`liboqs-feature-scout`), merged by `interop-report-synthesizer` into one report
+reconciled with `docs/`. The liboqs build, cgo bridge, and all artifacts live in
+a transient scratch dir, never committed.
+
+**Change log:**
+| Date | Change | Target | Reason |
+|------|--------|--------|--------|
+| 2026-12-09 | Initial build | agents + skills (liboqs-interop) | New domain: liboqs interop analysis |

@@ -9,6 +9,26 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **liboqs interoperability record + interop harness (`docs/LIBOQS-INTEROP.md`,
+  `.claude/`).** Differential-tested chainpq's ML-DSA backend (Go stdlib
+  `crypto/mldsa`) against the Open Quantum Safe **liboqs 0.16.0** C library as an
+  out-of-process test oracle (never a runtime dependency). All **37/37** cross
+  checks pass for ML-DSA-44/65/87 — each library verifies the other's signatures
+  in both directions, FIPS 204 context domain separation holds, negative cases
+  are rejected identically, and both agree with the pinned NIST ACVP sigVer
+  oracle on all **45** vectors. Signatures are compared by cross-verification,
+  not byte equality (ML-DSA is hedged on both sides; liboqs exposes no
+  deterministic toggle). A same-machine benchmark (darwin/arm64) records liboqs
+  ~3–5× faster on keygen/sign and ~1.1–2.9× on verify, with all chainpq
+  latencies sub-millisecond — the gap is not a reason to adopt liboqs, which
+  would violate the no-non-stdlib-crypto-at-runtime rule. Recommendations: keep
+  liboqs as a test-only verify oracle, vendor pinned/checksummed Wycheproof +
+  ACVP vectors as an extra negative-test corpus, and treat ML-KEM, stateful-hash
+  sigs, and runtime linkage as out of scope. The liboqs build and the cgo bridge
+  live only in a transient scratch dir and are **not** committed; the reusable
+  `liboqs-interop-analysis` harness (agents in `.claude/agents/`, skills in
+  `.claude/skills/`) can rebuild and re-run them. Documented in
+  `docs/LIBOQS-INTEROP.md`.
 - **NEAR mnemonic-level key derivation (`experimental/nearnep649`).** A
   new, version-named derivation capability that implements **NEP-649** (now
   Final) — the wallet standard NEAR adopted for ML-DSA-65 key derivation from a
