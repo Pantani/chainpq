@@ -7,6 +7,8 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-09
+
 ### Added
 
 - **GoReleaser binary releases (CI/tooling; no code change).** A new
@@ -1576,11 +1578,7 @@ All notable changes to chainpq are recorded here. The format follows
   README verified against the live source to catch any invented or
   renamed symbols.
 
-## [v0.1.0-alpha] — 2026-12-06 (not yet tagged)
-
-> No `v0.1.0-alpha` git tag or release exists yet; the date is when this entry
-> was written. Tagging waits for the security fixes recorded under
-> `[Unreleased]` to merge, so the first tag does not freeze known defects.
+### Initial / foundational capabilities
 
 > **EXPERIMENTAL — DO NOT USE FOR REAL FUNDS.**
 >
@@ -1636,4 +1634,5 @@ All notable changes to chainpq are recorded here. The format follows
   sit in unused transitive btcd modules (root) and 3 in the Cosmos adapter's
   graph, none called. See [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
-[v0.1.0-alpha]: https://github.com/Pantani/chainpq/releases/tag/v0.1.0-alpha
+[Unreleased]: https://github.com/Pantani/chainpq/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Pantani/chainpq/releases/tag/v0.1.0
