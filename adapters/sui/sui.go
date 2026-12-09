@@ -1,14 +1,28 @@
-// Package sui is an EXPERIMENTAL Move-verifier-module prototype that signs and
-// verifies ML-DSA-65 (FIPS 204) signatures over a BLAKE2b-256, intent-prefixed
-// digest modeled on Sui's intent-signing scheme. It is deliberately a SEPARATE
-// Go module (adapters/sui) so that its blake2b dependency — BLAKE2b-256 is Sui's
-// native transaction-digest hash — never enters the core chainpq module, exactly
-// as the Ethereum adapter isolates keccak256 and the Substrate adapter isolates
-// blake2b.
+// Package sui is an EXPERIMENTAL Move-verifier-module adapter that signs and
+// verifies ML-DSA-65 (FIPS 204) signatures in Sui's formats. It is deliberately
+// a SEPARATE Go module (adapters/sui) so that its blake2b dependency — BLAKE2b-256
+// is Sui's native transaction-digest hash — never enters the core chainpq module,
+// exactly as the Ethereum adapter isolates keccak256 and the Substrate adapter
+// isolates blake2b.
+//
+// # Two layers: native format, and an older illustrative prototype
+//
+// native.go and native_multisig.go emit Sui's REAL native byte formats, pinned to
+// MystenLabs/sui mainnet-v1.85.3 (protocol 145): the single-key signature
+// envelope (flag 0x07 || signature || public key), the intent-prefixed signing
+// digest Blake2b-256(intent || BCS(TransactionData)) over caller-supplied BCS
+// bytes, the native address Blake2b-256(0x07 || public key), and the upgraded
+// weighted multisig (flag 0x03). Prefer those. See their file docs.
+//
+// The Operation / Digest / SignOperation API below is the ORIGINAL illustrative
+// prototype: it hashes a fixed 91-byte stand-in payload, NOT Sui's real BCS
+// TransactionData, and emits a bare ML-DSA signature with no envelope or address.
+// It is kept for its domain-separation demonstration and its size illustration;
+// new code should use the native-format API.
 //
 // # What this adapter is, and what it is emphatically NOT
 //
-// This is a VERIFIER-MODULE PROTOTYPE, not a Sui protocol change.
+// Both layers are a VERIFIER MODULE, not a Sui protocol change.
 //
 //   - Sui added NATIVE ML-DSA-65 account authentication (signature flag 0x07,
 //     standalone and as a member of Sui's upgraded multisig format) on devnet
@@ -21,13 +35,11 @@
 //
 //   - HOWEVER, THIS ADAPTER DOES NOT USE SUI'S NATIVE VERIFICATION — it
 //     verifies ENTIRELY IN GO. It performs its own Go-side crypto/mldsa check
-//     and does not submit to, or depend on, a live Sui network. It simulates
-//     what such a Move module would check (recompute the digest, verify the
-//     signature); it makes NO on-chain claim and does not construct real BCS
-//     TransactionData. A real Sui interaction with chainpq keys would need
-//     integration with a Sui client against the protocol's native verifier,
-//     which this adapter does not do: it produces neither Sui's native
-//     signature envelope nor a Sui address.
+//     and does not submit to, or depend on, a live Sui network. The native-format
+//     functions reproduce Sui's real signature envelope, digest, address, and
+//     multisig BYTES and check them off-chain; they make NO on-chain claim. A
+//     real Sui interaction would still need a Sui client to submit the native
+//     artifacts to the protocol's own verifier, which this adapter does not do.
 //
 //   - The 3-byte Intent prefix (scope, version, app) IS Sui's real intent format,
 //     and {0,0,0} is the documented intent for TransactionData / V0 / Sui. But

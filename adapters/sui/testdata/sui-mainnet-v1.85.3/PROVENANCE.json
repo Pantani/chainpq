@@ -1,0 +1,73 @@
+{
+  "scheme": "Sui native ML-DSA-65 (FIPS 204) single-key signature envelope, address, and upgraded weighted multisig (flag 0x03) — verifier-module adapter, verified ENTIRELY IN GO",
+  "status": "chainpq EXPERIMENTAL - not audited, not for real funds. This adapter does not submit to or depend on a live Sui network; it reproduces Sui's native byte formats and verifies them off-chain.",
+  "confirmed": {
+    "scheme_flag_mldsa65": "0x07 (SignatureScheme::MLDSA65.flag())",
+    "single_key_envelope": "flag 0x07 || signature(3309) || public_key(1952) = 5262 bytes (MLDSA65SuiSignature in crypto.rs)",
+    "signing_digest": "Blake2b-256(IntentMessage) where bcs(IntentMessage) = intent[0x00,0x00,0x00] || bcs(TransactionData); the adapter takes the already-BCS-serialized TransactionData bytes from the caller",
+    "address": "Blake2b-256(flag 0x07 || public_key) (base_types.rs From<&PublicKey> for SuiAddress)",
+    "multisig_scheme_flag": "0x03 (SignatureScheme::MultiSig.flag())",
+    "multisig_pubkey_bcs": "ULEB128(len pk_map) || per member (PublicKey enum tag 0x05 || pubkey[1952] || weight u8) || threshold u16 LE (MultiSigPublicKey in multisig.rs; WeightUnit=u8, ThresholdUnit=u16)",
+    "multisig_signature_wire": "0x03 || bcs(MultiSig) where bcs(MultiSig) = ULEB128(len sigs) || per sig (CompressedSignature enum tag 0x05 || sig[3309]) || bitmap u16 LE || bcs(MultiSigPublicKey) (impl AsRef<[u8]> for MultiSig)",
+    "multisig_address": "Blake2b-256(0x03 || threshold u16 LE || per member (scheme flag 0x07 || pubkey[1952] || weight u8)) (base_types.rs From<&MultiSigPublicKey> for SuiAddress)",
+    "max_signers": "MAX_SIGNER_IN_MULTISIG = 10; bitmap is a u16",
+    "distinct_integers": "three different small integers identify ML-DSA-65 and are NOT interchangeable: PublicKey BCS enum index 0x05, CompressedSignature BCS enum index 0x05, SignatureScheme flag byte 0x07"
+  },
+  "primary_sources": [
+    {
+      "repo": "MystenLabs/sui",
+      "tag": "mainnet-v1.85.3",
+      "commit": "f396059cfb6f6515a7c11bba22166d1fe233f28b",
+      "license": "Apache-2.0",
+      "retrieved": "2026-12-09",
+      "paths": {
+        "crates/sui-types/src/crypto.rs": {
+          "fixes": "SignatureScheme flags incl. MLDSA65=0x07 (1830-1853); MLDSA65SuiSignature = flag||sig||pub, 5262-byte envelope; PublicKey enum (MLDSA65 index 5, 280-292); CompressedSignature enum (MLDSA65 index 5, 1876-1887); DefaultHash = Blake2b256 (85)"
+        },
+        "crates/sui-types/src/multisig.rs": {
+          "fixes": "MultiSigPublicKey { pk_map: Vec<(PublicKey, u8)>, threshold: u16 } (544-551); MultiSig { sigs, bitmap u16, multisig_pk } (52-64); WeightUnit/ThresholdUnit/BitmapUnit (46-48); impl AsRef<[u8]> = 0x03 || bcs(MultiSig) (527-542)"
+        },
+        "crates/sui-types/src/base_types.rs": {
+          "fixes": "single-key address (958-976) and multisig address From<&MultiSigPublicKey> = Blake2b-256(0x03 || threshold_le || per member flag||pk||weight) (978-998)"
+        },
+        "crates/sui-types/src/signature.rs": {
+          "fixes": "GenericSignature has no on-wire enum tag; MultiSig embeds as a length-prefixed Vec<u8> only when a field of a larger BCS struct"
+        },
+        "crates/sui-protocol-config/src/lib.rs": {
+          "fixes": "MAX_PROTOCOL_VERSION=145; mldsa65_auth=true, reject_mldsa65_in_legacy_multisig=true at version 145"
+        }
+      }
+    },
+    {
+      "repo": "MystenLabs/fastcrypto",
+      "tag": "(no tag; revision pinned by Sui mainnet-v1.85.3 Cargo.toml)",
+      "commit": "a58b2984d6ac827b40c48fc0f2478a46569b5b17",
+      "license": "Apache-2.0",
+      "retrieved": "2026-12-09",
+      "paths": {
+        "fastcrypto-pq/src/mldsa65/mod.rs": {
+          "fixes": "MLDSA65_PUBLIC_KEY_LENGTH=1952, MLDSA65_SIGNATURE_LENGTH=3309 serialized as fixed arrays (no length prefix); 32-byte seed private key; hedged signing"
+        },
+        "fastcrypto/src/serde_helpers.rs": {
+          "fixes": "BytesRepresentation<N> serializes as a fixed [u8; N] in BCS, no ULEB128 length prefix"
+        }
+      }
+    }
+  ],
+  "files_note": "Every file in this directory except PROVENANCE.json itself is listed here with its SHA-256. TestPinnedFileDigests enforces the record in both directions: a changed byte, an unlisted file, or a listed-but-missing file fails the suite (see CLAUDE.md, 'the pin moves as a unit').",
+  "files": {
+    "vectors.json": {
+      "sha256": "fb36ac84ad861c08495e7b7eef65c3c805cb9d07a831ff9b421a13fc26663ec2",
+      "origin": "The three address_cases are the Sui CLI keystore rows pinned under experimental/suiv1853 (upstream crates/sui-keys/tests/tests.rs mldsa65_mnemonic_derivation). The adapter independently decodes each suiprivkey to its 32-byte ML-DSA-65 seed, rebuilds the key via Go's crypto/mldsa, and AddressHex(pubkey) must equal the Sui-CLI address.",
+      "assertions": [
+        "For each address case: AddressHex(NewMLDSA65FromSeed(decode(suiprivkey)).PublicKey()) == address."
+      ]
+    }
+  },
+  "not_verified": [
+    "No cross-check against a live Sui wallet or RPC.",
+    "The TransactionDigest and multisig byte-layout goldens (in native_test.go / native_multisig_test.go) are checked against an independent reimplementation of the pinned Sui layout, not against a chain-observed transaction or multisig blob; no on-chain ML-DSA-65 single-key or multisig artifact was captured.",
+    "The multisig goldens use synthetic 1952-byte member keys and 3309-byte signatures to isolate the serializer's byte layout from ML-DSA keygen."
+  ],
+  "captured": "2026-12-09"
+}
