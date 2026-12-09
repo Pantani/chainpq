@@ -88,6 +88,13 @@ var (
 	// built; the guard turns a would-be nil key into a wrapped, descriptive
 	// error instead of silently discarding the type-assertion result.
 	ErrUnexpectedPubKeyType = errors.New("chainpq/adapters/cosmos: unexpected cosmos public key type")
+
+	// ErrVerification indicates a well-formed signature that the Cosmos SDK
+	// verifier rejected (wrong signature, message, or key). It mirrors the core
+	// chainpq signature.Verify convention: a nil error means the signature is
+	// valid, and a non-nil error means it is not — so callers cannot mistake a
+	// failed verdict for success by checking only err.
+	ErrVerification = errors.New("chainpq/adapters/cosmos: ml-dsa-65 signature verification failed")
 )
 
 // ToCosmosPubKey wraps a chainpq FIPS-encoded ML-DSA-65 public key (1952 bytes)
@@ -170,15 +177,24 @@ func Bech32Address(chainpqPub []byte, hrp string) (string, error) {
 
 // VerifyWithCosmos verifies a chainpq-produced ML-DSA-65 signature using the
 // Cosmos SDK verifier. chainpqPub is the 1952-byte FIPS public key and sig is
-// the 3309-byte signature over msg. It reports the SDK verdict and returns an
-// error only when the public key cannot be converted. The empty signing context
-// (FIPS 204 default) is assumed on both sides.
-func VerifyWithCosmos(chainpqPub, msg, sig []byte) (bool, error) {
+// the 3309-byte signature over msg. The empty signing context (FIPS 204 default)
+// is assumed on both sides.
+//
+// It follows chainpq's core error-only verification convention (see
+// signature.Verify): it returns nil when the signature is valid, a wrapped
+// ErrInvalidPubKey when the public key cannot be converted, and ErrVerification
+// when the public key is well-formed but the SDK rejects the signature. Returning
+// the failed verdict as an error — rather than as a bool beside a nil error —
+// prevents a caller from accepting an invalid signature by testing only err.
+func VerifyWithCosmos(chainpqPub, msg, sig []byte) error {
 	pk, err := ToCosmosPubKey(chainpqPub)
 	if err != nil {
-		return false, err
+		return err
 	}
-	return pk.VerifySignature(msg, sig), nil
+	if !pk.VerifySignature(msg, sig) {
+		return ErrVerification
+	}
+	return nil
 }
 
 // SignFromSeed produces an ML-DSA-65 signature with the Cosmos SDK key derived

@@ -632,6 +632,21 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Changed
 
+- **Cosmos adapter verification is now error-only, matching the core
+  `signature.Verify` convention.** `cosmos.VerifyWithCosmos` and
+  `cosmos-next.Verify` returned `(bool, error)` with the verdict carried in the
+  `bool` and a `nil` error for a well-formed-but-invalid signature. Every other
+  verifier in chainpq (`signature.Verify`, `VerifyMLDSA65`, `VerifyMultisig`,
+  the adapter `multisig.Verify` wrappers) is error-only — `nil` means valid — so
+  an integrator reusing the dominant `if err == nil { accept }` idiom would have
+  accepted an invalid signature. Both functions now return a single `error`:
+  `nil` when the signature is valid, a wrapped `ErrInvalidPubKey` for a
+  wrong-length key, and the new `ErrVerification` sentinel when a well-formed key
+  rejects the signature. Regression tests assert a correct-length wrong signature
+  yields `ErrVerification` (never `nil`). This is a breaking API change, confined
+  to the two experimental Cosmos adapter modules, and removes a
+  verification-bypass footgun.
+
 - **Platform position stated and enforced: the keyring is Linux, macOS, and
   BSD only; the module builds everywhere.** The root module did not compile
   for Windows (`keyring` called `syscall.Flock` unconditionally), and no

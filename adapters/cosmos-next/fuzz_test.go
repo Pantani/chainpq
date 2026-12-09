@@ -81,8 +81,8 @@ func FuzzAccountAddress(f *testing.F) {
 }
 
 // FuzzVerify asserts the v0.55.2 SDK verifier bridge never panics on untrusted
-// bytes, rejects a wrong-length key with ErrInvalidPubKey and a false verdict,
-// and otherwise returns a verdict with no error.
+// bytes, rejects a wrong-length key with ErrInvalidPubKey, and for a valid-length
+// key returns either nil (valid) or ErrVerification — never any other error.
 func FuzzVerify(f *testing.F) {
 	valid := fuzzValidPub(f)
 	f.Add(valid, []byte("msg"), make([]byte, SignatureSize))
@@ -91,18 +91,15 @@ func FuzzVerify(f *testing.F) {
 	f.Add([]byte(nil), []byte(nil), []byte(nil))
 
 	f.Fuzz(func(t *testing.T, pub, msg, sig []byte) {
-		ok, err := Verify(pub, msg, sig)
+		err := Verify(pub, msg, sig)
 		if len(pub) != PubKeySize {
 			if !errors.Is(err, ErrInvalidPubKey) {
 				t.Fatalf("len=%d: got %v, want ErrInvalidPubKey", len(pub), err)
 			}
-			if ok {
-				t.Fatalf("wrong-length key reported a true verdict")
-			}
 			return
 		}
-		if err != nil {
-			t.Fatalf("valid-length key returned error: %v", err)
+		if err != nil && !errors.Is(err, ErrVerification) {
+			t.Fatalf("valid-length key returned unexpected error: %v", err)
 		}
 	})
 }
@@ -142,8 +139,8 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		if err != nil {
 			t.Fatalf("chainpq Sign: %v", err)
 		}
-		if ok, err := Verify(pub, msg, cSig); err != nil || !ok {
-			t.Fatalf("SDK rejected a valid chainpq signature: ok=%v err=%v", ok, err)
+		if err := Verify(pub, msg, cSig); err != nil {
+			t.Fatalf("SDK rejected a valid chainpq signature: %v", err)
 		}
 
 		// SDK signs (deterministic), chainpq verifies.
@@ -161,7 +158,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		// One-bit signature tamper must fail both engines.
 		badSig := append([]byte(nil), sSig...)
 		badSig[len(badSig)-1] ^= 0x01
-		if ok, _ := Verify(sPub, msg, badSig); ok {
+		if err := Verify(sPub, msg, badSig); err == nil {
 			t.Fatalf("SDK accepted a tampered signature")
 		}
 		if err := signature.VerifyMLDSA65(sPub, msg, badSig, nil); err == nil {
@@ -172,7 +169,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		if len(msg) > 0 {
 			badMsg := append([]byte(nil), msg...)
 			badMsg[0] ^= 0x01
-			if ok, _ := Verify(sPub, badMsg, sSig); ok {
+			if err := Verify(sPub, badMsg, sSig); err == nil {
 				t.Fatalf("SDK accepted a signature over a tampered message")
 			}
 			if err := signature.VerifyMLDSA65(sPub, badMsg, sSig, nil); err == nil {
