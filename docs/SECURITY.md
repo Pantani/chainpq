@@ -175,10 +175,16 @@ known secret-dependent paths are:
   valid seeds, so the timing signal is confined to that negligible error path.
 
 This posture is established by code review (see
-[ASSURANCE.md](ASSURANCE.md#2-bip-32-focused-review-2026-12-06)), **not** by a timing-measurement harness.
-Adding statistical timing tests for the derivation path is on the pre-audit
-hardening list, and no claim of resistance to a physical side-channel (power,
-electromagnetic, or cache-timing) attacker is made.
+[ASSURANCE.md §2](ASSURANCE.md#2-bip-32-focused-review-2026-12-06)) **and**, since
+2026-12-09, by a dudect-style statistical timing measurement of the full
+derivation path (`make test-timing`; see
+[ASSURANCE.md §3](ASSURANCE.md#3-derivation-timing-measurement-2026-12-09)):
+timing two distinct fixed secrets through `DeriveMLDSA65Seed` shows them
+statistically indistinguishable (Welch `|t| ≈ 0.1–1.2`, well below the `|t| > 10`
+leak threshold), so no secret-content-dependent timing is detectable. That
+measurement is evidence against a gross data-dependent-timing bug only; no claim
+of resistance to a physical side-channel (power, electromagnetic, or cache-timing)
+attacker is made.
 
 ## Signing randomness (hedged, non-deterministic)
 

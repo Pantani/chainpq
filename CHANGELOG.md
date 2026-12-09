@@ -39,6 +39,59 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Visible guard for the blocked ACVP sigGen KAT (N7).** A new
+  `signature.TestSigGenKATBlocked` documents, in code, why chainpq pins the NIST
+  ACVP ML-DSA *sigVer* vectors but not the *sigGen* vectors: the blocker is key
+  import, not determinism — ACVP sigGen cases carry the private key only as the
+  ~4032-byte expanded secret key, while `crypto/mldsa` (and thus
+  `signature.NewFromSeed`) imports a key only from its 32-byte generation seed.
+  The test locks the chainpq wrapper contract (a 32-byte seed imports; an
+  expanded-sk-sized buffer is rejected by `NewFromSeed` as
+  `chainpq.ErrInvalidSeedLength`) and then skips with the reason. These are
+  wrapper-contract checks, not a backend-capability probe — `NewFromSeed`
+  enforces the 32-byte length before reaching `crypto/mldsa`, so unblocking still
+  needs seed-carrying vectors or a separate backend check. No production code
+  changes.
+- **Statistical timing measurement of the PQHD derivation path (N4 pre-audit
+  hardening).** A new dudect-style leakage-detection harness,
+  `experimental/pqhdv010/timing_test.go` (build-tagged `timing`, excluded from
+  the default test/coverage/race runs like the e2e and liboqs harnesses; run via
+  `make test-timing`). It times `DeriveMLDSA65Seed` over two distinct fixed
+  secrets, interleaved, and applies Welch's two-sample t-test to
+  percentile-cropped samples. Two fixed secrets receive identical
+  microarchitectural treatment (a fixed-vs-random design is deliberately avoided
+  because it confounds a repetition/cache advantage with a real leak), so a
+  residual `|t|` reflects genuine content dependence. Measured `|t| ≈ 0.1–1.2`,
+  far below the `|t| > 10` leak threshold: no secret-content-dependent timing is
+  detectable in the derivation path. `docs/ASSURANCE.md` gains a §3 recording the
+  method and result, and `docs/SECURITY.md`'s side-channel posture is updated
+  from review-only to review-plus-timing-measured. Honest scope: the ML-DSA
+  primitive (stdlib `crypto/mldsa`) is out of scope, the sub-`1/2^127` BIP-32
+  reject branches stay review-covered, and no resistance to a physical
+  side-channel attacker is claimed.
+- **Sui native-format mode for `adapters/sui` (N3).** The Sui adapter now emits
+  Sui's **real** native ML-DSA-65 byte formats, pinned to the Sui release
+  **`mainnet-v1.85.3`** (protocol 145) with SHA-256 provenance under
+  `adapters/sui/testdata/sui-mainnet-v1.85.3/`. New in `native.go`:
+  `TransactionDigest` (the real `Blake2b-256(intent[0,0,0] ‖ txDataBCS)`
+  per-signature hash over the **caller-supplied, already-BCS-serialized**
+  `TransactionData` — chainpq implements no `TransactionData` encoder),
+  `SignTransaction` / `VerifyTransaction` and `SerializeSignature` /
+  `ParseSignature` over the native single-key envelope `0x07 ‖ sig ‖ pub`
+  (5262 bytes), and `Address` / `AddressHex` (`Blake2b-256(0x07 ‖ pubkey)`,
+  cross-checked against the Sui-CLI keystore addresses). New in
+  `native_multisig.go`: Sui's **upgraded weighted multisig** (flag `0x03`) —
+  `MultisigMember`, `NewMultisigPublicKey`, the BCS `MultiSigPublicKey`
+  (`Vec<(PublicKey, u8 weight)>` + `u16` threshold), the `0x03 ‖ BCS(MultiSig)`
+  wire signature with a `u16` bitmap, the multisig address
+  `Blake2b-256(0x03 ‖ threshold_le ‖ Σ(0x07 ‖ pk ‖ weight))`, and ≤10 members,
+  plus `SignTransactionMember` / `AssembleSignature` / `VerifyTransaction`.
+  Signing is hedged (never deterministic), matching Sui. Verification still runs
+  **entirely in Go**; the adapter submits nothing to a live Sui network. The
+  original `Operation` / `Digest` prototype is retained as an illustration. The
+  adapter's `go.mod` is unchanged (the native address is recomputed in-tree
+  rather than importing `experimental/suiv1853`, keeping `mnemonic` /
+  `golang.org/x/text` out of the adapter module).
 - **Sui mnemonic-level key derivation (`experimental/suiv1853`).** A new,
   version-named derivation capability for **Sui's native ML-DSA-65 keys**,
   pinned to the Sui release **`mainnet-v1.85.3`** (commit
