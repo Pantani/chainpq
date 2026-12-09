@@ -412,7 +412,11 @@ type reader struct {
 	pos int
 }
 
-// uleb128 reads an unsigned LEB128 value, bounded to a u16's worth of bytes.
+// uleb128 reads a canonical unsigned LEB128 value, bounded to a u16's worth of
+// bytes. BCS requires the minimal-length encoding, so a multi-byte value that
+// ends in a zero group (e.g. 0x81 0x00, which would otherwise decode to 1) is
+// rejected — Sui rejects it, and accepting it would let two byte forms map to
+// the same signature.
 func (r *reader) uleb128() (uint64, error) {
 	var v uint64
 	for shift := uint(0); shift < 21; shift += 7 {
@@ -421,12 +425,25 @@ func (r *reader) uleb128() (uint64, error) {
 		}
 		b := r.buf[r.pos]
 		r.pos++
-		v |= uint64(b&0x7f) << shift
-		if b < 0x80 {
-			return v, nil
+		if b >= 0x80 {
+			v |= uint64(b&0x7f) << shift
+			continue
 		}
+		if err := canonicalTerminal(b, shift); err != nil {
+			return 0, err
+		}
+		return v | uint64(b)<<shift, nil
 	}
 	return 0, fmt.Errorf("%w: oversized uleb128", multisig.ErrMalformed)
+}
+
+// canonicalTerminal rejects a terminal ULEB128 group that encodes a redundant
+// zero after a continuation byte (shift > 0), which BCS forbids.
+func canonicalTerminal(b byte, shift uint) error {
+	if shift > 0 && b == 0 {
+		return fmt.Errorf("%w: non-canonical uleb128", multisig.ErrMalformed)
+	}
+	return nil
 }
 
 // signatures reads count fixed-length CompressedSignature::MLDSA65 entries

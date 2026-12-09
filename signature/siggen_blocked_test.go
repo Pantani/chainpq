@@ -30,25 +30,28 @@ const mldsa65ExpandedSKSize = 4032
 //
 // What would unblock it: ACVP-format vectors that carry the 32-byte seed, or a
 // crypto/mldsa API that imports an expanded secret key. This test is the
-// greppable marker for that follow-up; it skips the KAT itself but first asserts
-// the two facts the blocker rests on, so a future stdlib change that quietly
-// adds expanded-key import would make it fail and prompt a re-pin.
+// greppable marker for that follow-up; it skips the KAT itself but first locks
+// the wrapper contract the blocker rests on. These are WRAPPER-CONTRACT checks,
+// not a backend-capability probe: NewFromSeed enforces the 32-byte length before
+// it ever reaches crypto/mldsa (signer.go), so if the backend later gained an
+// expanded-key import API this test would NOT notice — unblocking still needs a
+// separate backend check or seed-carrying vectors.
 func TestSigGenKATBlocked(t *testing.T) {
-	// Fact 1: the only key-import path is the 32-byte seed, and it works.
+	// Contract 1: the chainpq import path accepts the 32-byte seed, and it works.
 	seed := bytes.Repeat([]byte{0x2a}, 32)
 	if _, err := signature.NewFromSeed(derivation.MLDSA65, seed); err != nil {
 		t.Fatalf("NewFromSeed with a 32-byte seed must succeed, got: %v", err)
 	}
 
-	// Fact 2: an expanded-secret-key-sized buffer (the form ACVP sigGen ships)
-	// cannot be imported — it is rejected as a wrong-length seed, confirming
-	// there is no expanded-sk import path to load a sigGen key through.
+	// Contract 2: an expanded-secret-key-sized buffer (the form ACVP sigGen ships)
+	// is rejected by NewFromSeed's length check as a wrong-length seed — so the
+	// chainpq wrapper exposes no way to load a sigGen key, whatever the backend
+	// can or cannot import.
 	expandedSK := bytes.Repeat([]byte{0x2a}, mldsa65ExpandedSKSize)
 	_, err := signature.NewFromSeed(derivation.MLDSA65, expandedSK)
 	if !errors.Is(err, chainpq.ErrInvalidSeedLength) {
-		t.Fatalf("an expanded ML-DSA-65 secret key (%d bytes) must be rejected as a "+
-			"wrong-length seed (chainpq.ErrInvalidSeedLength); got: %v — if the backend "+
-			"gained expanded-sk import, ACVP sigGen may now be pinnable (see N7)",
+		t.Fatalf("an expanded ML-DSA-65 secret key (%d bytes) must be rejected by "+
+			"NewFromSeed as a wrong-length seed (chainpq.ErrInvalidSeedLength); got: %v",
 			mldsa65ExpandedSKSize, err)
 	}
 

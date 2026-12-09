@@ -246,8 +246,12 @@ fuzzers in lockstep with any PQHD re-pin.
 ## 3. Derivation timing measurement (2026-12-09)
 
 **Scope:** the full PQHD v0.1.0 derivation hot path —
-`pqhdv010.DeriveMLDSA65Seed`, i.e. BIP-39 PBKDF2 → hardened BIP-32 scalar walk
-(`bip32.go`) → BIP-85 HMAC → SHAKE256 expansion. **Harness:**
+`pqhdv010.DeriveMLDSA65Seed`, i.e. mnemonic normalization + BIP-39 validation →
+BIP-39 PBKDF2 → hardened BIP-32 scalar walk (`bip32.go`) → BIP-85 HMAC →
+SHAKE256 expansion. The normalization/validation step is itself
+content-dependent (it indexes the word list with secret-derived words and
+branches on their index bits), and it is inside the measured region — not
+excluded. **Harness:**
 `experimental/pqhdv010/timing_test.go` (build-tagged `timing`, run with
 `make test-timing`; excluded from the default test/coverage/race runs, like the
 e2e and liboqs harnesses). **Method:** a dudect-style statistical leakage test —
@@ -259,8 +263,9 @@ Welch's two-sample t-test over percentile-cropped wall-clock samples.
 Two secret inputs are timed and interleaved by a per-call `crypto/rand` coin: a
 fixed mnemonic **A** and a second mnemonic **B** generated fresh each run (so it
 is not cherry-picked). Both are valid 24-word BIP-39 mnemonics with the empty
-passphrase, so no mnemonic-validation branch separates the classes — the only
-difference is the secret content flowing through the primitives. 40 000
+passphrase, so neither is rejected by validation — the only difference is the
+secret content flowing through normalization, validation, and the primitives.
+40 000
 measurements (after a 2 000-call warmup) are collected, each class cropped to
 its fastest 90 % to drop scheduling spikes, then compared with Welch's t. The
 leak threshold is `|t| > 10` (the dudect "clear leak" bar); the test fails above

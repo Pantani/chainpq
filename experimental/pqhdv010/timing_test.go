@@ -12,12 +12,19 @@
 // DeriveMLDSA65Seed is timed over two secret inputs — a constant mnemonic A and
 // a second mnemonic B (freshly generated per run so it is not cherry-picked) —
 // each repeated and interleaved by a random per-call coin. Both are valid 24-word
-// mnemonics with the empty passphrase, so no mnemonic-validation branch separates
-// them; the only difference is the secret CONTENT fed through BIP-39 PBKDF2, the
-// hardened BIP-32 scalar walk, BIP-85 HMAC, and SHAKE256. A Welch two-sample
-// t-test on percentile-cropped samples then asks whether the two secrets derive
-// in distinguishable time. A large |t| would indicate content-dependent timing;
-// chainpq's hot path is expected input-independent, so |t| stays small.
+// mnemonics with the empty passphrase, so neither is rejected by validation; the
+// only difference is the secret CONTENT.
+//
+// The measured region is all of DeriveMLDSA65Seed, which includes mnemonic
+// normalization and BIP-39 validation (itself content-dependent: it indexes the
+// word list with secret-derived words and branches on their index bits) as well
+// as BIP-39 PBKDF2, the hardened BIP-32 scalar walk, BIP-85 HMAC, and SHAKE256.
+// The repeated words in A and the differing words in B therefore drive different
+// validation access/branch patterns too, so that step is inside the test, not
+// excluded from it. A Welch two-sample t-test on percentile-cropped samples then
+// asks whether the two secrets derive in distinguishable time. A large |t| would
+// indicate content-dependent timing; chainpq's hot path is expected
+// input-independent, so |t| stays small.
 //
 // A fixed-vs-random design is deliberately AVOIDED: repeatedly deriving one
 // fixed secret gains a steady branch-predictor/cache advantage that a

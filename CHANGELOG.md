@@ -33,10 +33,13 @@ All notable changes to chainpq are recorded here. The format follows
   import, not determinism — ACVP sigGen cases carry the private key only as the
   ~4032-byte expanded secret key, while `crypto/mldsa` (and thus
   `signature.NewFromSeed`) imports a key only from its 32-byte generation seed.
-  The test asserts both facts (a 32-byte seed imports; an expanded-sk-sized
-  buffer is rejected as `chainpq.ErrInvalidSeedLength`) and then skips with the
-  reason, so a future standard-library change that adds expanded-sk import would
-  make it fail and prompt a re-pin. No production code changes.
+  The test locks the chainpq wrapper contract (a 32-byte seed imports; an
+  expanded-sk-sized buffer is rejected by `NewFromSeed` as
+  `chainpq.ErrInvalidSeedLength`) and then skips with the reason. These are
+  wrapper-contract checks, not a backend-capability probe — `NewFromSeed`
+  enforces the 32-byte length before reaching `crypto/mldsa`, so unblocking still
+  needs seed-carrying vectors or a separate backend check. No production code
+  changes.
 - **Statistical timing measurement of the PQHD derivation path (N4 pre-audit
   hardening).** A new dudect-style leakage-detection harness,
   `experimental/pqhdv010/timing_test.go` (build-tagged `timing`, excluded from

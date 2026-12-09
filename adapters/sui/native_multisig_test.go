@@ -311,6 +311,7 @@ func TestMultisigVerifyMalformed(t *testing.T) {
 		{"wrong-flag", []byte{0x00}},
 		{"truncated-count", []byte{sui.MultisigSchemeFlag}},
 		{"zero-count", []byte{sui.MultisigSchemeFlag, 0x00}},
+		{"non-canonical-count", []byte{sui.MultisigSchemeFlag, 0x81, 0x00}},
 		{"oversized-uleb", []byte{sui.MultisigSchemeFlag, 0x80, 0x80, 0x80, 0x80}},
 		{"missing-sig-tag", []byte{sui.MultisigSchemeFlag, 0x01, 0x00}},
 		{"truncated-sig", append([]byte{sui.MultisigSchemeFlag, 0x01, 0x05}, 0x11)},
