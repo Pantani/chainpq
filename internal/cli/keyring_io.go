@@ -43,7 +43,7 @@ func readKEK(k kekSource, stdin io.Reader) ([]byte, error) {
 		}
 		return []byte(v), nil
 	}
-	buf, err := readLineBytes(stdin, maxKEKLen)
+	buf, err := readLineBytes(stdin, maxKEKLen, "keyring passphrase")
 	if err != nil {
 		return nil, err
 	}

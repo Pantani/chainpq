@@ -56,7 +56,7 @@ func readAuditLog(t *testing.T, dir string) []auditEntry {
 // class on a happy path.
 func TestAuditLogRecordsStoreLoadDelete(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	k, err := keyring.Open(dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -99,7 +99,7 @@ func TestAuditLogRecordsStoreLoadDelete(t *testing.T) {
 // decoded error text.
 func TestAuditLogRecordsLoadFailedOnBadKEK(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	k, err := keyring.Open(dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -124,7 +124,7 @@ func TestAuditLogRecordsLoadFailedOnBadKEK(t *testing.T) {
 // class.
 func TestAuditLogRecordsSentinelErrClasses(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	k, err := keyring.Open(dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -180,7 +180,7 @@ func TestAuditLogRecordsSentinelErrClasses(t *testing.T) {
 // contain it.
 func TestAuditLogNeverContainsSecret(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	k, err := keyring.Open(dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -216,7 +216,7 @@ func TestAuditLogNeverContainsSecret(t *testing.T) {
 // successful Store.
 func TestAuditLogDisabledByOption(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	k, err := keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})
 	if err != nil {
 		t.Fatalf("OpenWithOptions: %v", err)
@@ -234,7 +234,7 @@ func TestAuditLogDisabledByOption(t *testing.T) {
 // same file instead of truncating it.
 func TestAuditLogAppendsAcrossOpens(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	open := func() *keyring.File {
 		t.Helper()
 		k, err := keyring.Open(dir)
@@ -264,7 +264,7 @@ func TestAuditLogAppendsAcrossOpens(t *testing.T) {
 // restrictive mode as entry files.
 func TestAuditLogFilePermsAre0600(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	k, err := keyring.Open(dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -286,7 +286,7 @@ func TestAuditLogFilePermsAre0600(t *testing.T) {
 // so the filter must drop it).
 func TestAuditLogEntryListIgnoresAuditFile(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	k, err := keyring.Open(dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -315,7 +315,7 @@ func TestAuditLogEntryListIgnoresAuditFile(t *testing.T) {
 // audit layer to that rule.
 func TestAuditLogRedactsInvalidName(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	k, err := keyring.Open(dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)

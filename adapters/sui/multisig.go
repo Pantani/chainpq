@@ -6,9 +6,10 @@ package sui
 // their signatures over the operation's digest is checked ENTIRELY IN GO,
 // simulating what a Move module would check. Everything the package doc says
 // about the single-key adapter applies here too — Sui has native ML-DSA-65
-// account authentication (signature flag 0x07) on devnet and testnet, with
-// mainnet activation targeted Q1 2027, but this adapter still verifies
-// off-chain in Go and makes no on-chain claim.
+// account authentication (signature flag 0x07) on mainnet since 2026-12-09
+// (protocol version 145), standalone and in its upgraded multisig format,
+// but this adapter still verifies off-chain in Go and makes no on-chain
+// claim.
 //
 // # No aggregation, and size
 //
@@ -19,8 +20,9 @@ package sui
 //
 // # Address
 //
-// MultisigAddress derives a 32-byte identifier from the multisig descriptor. It
-// is a PROTOTYPE under a chainpq-specific domain tag — deliberately NOT Sui's
+// MultisigAddress derives a 32-byte identifier from the multisig descriptor
+// with BLAKE2b-256. It is a PROTOTYPE under a chainpq-specific domain tag —
+// deliberately NOT Sui's
 // real weighted-multisig address scheme (0x03 flag, per-member weights, u16
 // threshold) — so it can never be mistaken for an address a Sui wallet would
 // produce. Like the single-key adapter's Sender, it is an opaque identifier.

@@ -11,15 +11,13 @@
 // This is a VERIFIER-MODULE PROTOTYPE, not a Sui protocol change.
 //
 //   - Sui added NATIVE ML-DSA-65 account authentication (signature flag 0x07,
-//     standalone and as a multisig member) on DEVNET and TESTNET as of late
-//     2026 — the FIPS 204 parameter set chainpq emits. Mainnet does NOT yet
-//     accept ML-DSA-65 accounts; native mainnet activation is targeted for
-//     Q1 2027, subject to audits, and Sui's own guidance is that post-quantum
-//     accounts do not keep funds safe at rest yet. ed25519 (pure), ECDSA
-//     secp256k1, and ECDSA secp256r1 remain the mainnet account-authentication
-//     schemes. Sui's separate high-value-vault track uses hash-based
-//     SLH-DSA-SHA2-128s inside Move — a different scheme chainpq does not
-//     implement.
+//     standalone and as a member of Sui's upgraded multisig format) on devnet
+//     and testnet during 2026 and on MAINNET since 2026-12-09 (protocol
+//     version 145) — the FIPS 204 parameter set chainpq emits. That is a fact
+//     about Sui, not about this adapter or about chainpq's readiness: chainpq
+//     stays EXPERIMENTAL and must not protect real funds. Sui's separate
+//     high-value-vault track uses hash-based SLH-DSA-SHA2-128s inside Move —
+//     a different scheme chainpq does not implement.
 //
 //   - HOWEVER, THIS ADAPTER DOES NOT USE SUI'S NATIVE VERIFICATION — it
 //     verifies ENTIRELY IN GO. It performs its own Go-side crypto/mldsa check
@@ -27,9 +25,9 @@
 //     what such a Move module would check (recompute the digest, verify the
 //     signature); it makes NO on-chain claim and does not construct real BCS
 //     TransactionData. A real Sui interaction with chainpq keys would need
-//     integration with a Sui client against the protocol's native verifier
-//     (devnet/testnet today, mainnet when activated), which this adapter does
-//     not do.
+//     integration with a Sui client against the protocol's native verifier,
+//     which this adapter does not do: it produces neither Sui's native
+//     signature envelope nor a Sui address.
 //
 //   - The 3-byte Intent prefix (scope, version, app) IS Sui's real intent format,
 //     and {0,0,0} is the documented intent for TransactionData / V0 / Sui. But

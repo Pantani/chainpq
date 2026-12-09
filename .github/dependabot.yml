@@ -1,19 +1,12 @@
 version: 2
 updates:
   # Go modules: the root library plus every adapter submodule (each has its own
-  # go.mod). `directories` fans one config out over all of them.
+  # go.mod). `directories` fans one config out over all of them; the glob
+  # picks up a new adapter without editing this file, like the CI matrix.
   - package-ecosystem: gomod
     directories:
       - "/"
-      - "/adapters/cosmos"
-      - "/adapters/cosmos-next"
-      - "/adapters/ethereum"
-      - "/adapters/solana"
-      - "/adapters/substrate"
-      - "/adapters/near"
-      - "/adapters/bitcoin"
-      - "/adapters/aptos"
-      - "/adapters/sui"
+      - "/adapters/*"
     schedule:
       interval: weekly
       day: monday

@@ -50,7 +50,9 @@ Subcommands:
 
 Entries live at $XDG_DATA_HOME/chainpq/keyring/ by default (fallback
 ~/.local/share/chainpq/keyring/; on macOS ~/Library/Application Support/
-chainpq/keyring/). Override with --keyring-dir DIR.
+chainpq/keyring/). Override with --keyring-dir DIR. The directory is created
+at mode 0700; one that already exists must be owner-only (chmod 700) or the
+command refuses it. Linux, macOS, and BSD only.
 
 Keyring passphrase (KEK):
   The KEK is read from stdin (one line) by default. Use --kek-env VAR to read

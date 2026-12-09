@@ -1,0 +1,3 @@
+go test fuzz v1
+[]byte("")
+[]byte("\xa2f\x82()\x8a(t")

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -361,6 +362,42 @@ func TestStringRedacted(t *testing.T) {
 		out := fmt.Sprintf(verb, key)
 		if out != want {
 			t.Fatalf("Sprintf(%q) = %q, want redacted %q", verb, out, want)
+		}
+	}
+}
+
+// TestValueFormatDoesNotLeakKey guards the case Format cannot: Format has a
+// pointer receiver, so a Key formatted by value (a dereferenced copy) is dumped
+// by reflection. No verb may then print the backend private key — in particular
+// %s and %q, which fmt does not support for a pointer and so answers by
+// following it. The copy is made through reflect because a plain `*key` is
+// exactly what `go vet -copylocks` rejects; vet is the only tool that does.
+func TestValueFormatDoesNotLeakKey(t *testing.T) {
+	t.Parallel()
+	vf := loadVectors(t)
+	xi := deriveXi(t, vf.Cases[0])
+	key := keyFromXi(t, xi)
+	byValue := reflect.ValueOf(key).Elem().Interface()
+
+	renderings := []string{
+		strings.Trim(fmt.Sprintf("%d", xi), "[]"),
+		hex.EncodeToString(xi),
+		strings.ToUpper(hex.EncodeToString(xi)),
+		string(xi),
+	}
+	// A dump of the backend key is over 100 KB; a struct of two addresses and
+	// a scheme is far below this bound under any verb.
+	const maxLen = 256
+
+	for _, verb := range []string{"%v", "%+v", "%#v", "%d", "%x", "%X", "%s", "%q"} {
+		out := fmt.Sprintf(verb, byValue)
+		if len(out) > maxLen {
+			t.Fatalf("Sprintf(%q) of a Key value is %d bytes, want <= %d (backend key dumped)", verb, len(out), maxLen)
+		}
+		for i, r := range renderings {
+			if strings.Contains(out, r) {
+				t.Fatalf("Sprintf(%q) of a Key value leaked xi (rendering %d)", verb, i)
+			}
 		}
 	}
 }

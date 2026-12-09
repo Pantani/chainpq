@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\xc4院\x03?\xb0\u175f")

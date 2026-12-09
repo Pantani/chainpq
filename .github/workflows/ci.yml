@@ -17,90 +17,102 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     env:
-      # Pin golangci-lint to the version the quality-gates skill documents, so
-      # CI and local runs flag the same issues.
-      GOLANGCI_LINT_VERSION: v2.15.0
       GATES: scripts/gates.sh
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.x"
           check-latest: true
 
+      # Tool versions are pinned in the Makefile (GOCYCLO_VERSION,
+      # GOCOGNIT_VERSION, GOVULNCHECK_VERSION, GOLANGCI_LINT_VERSION), the
+      # single source of truth shared with local `make tools`, so CI and local
+      # runs flag the same issues.
       - name: Install gate tools
         run: |
           set -euo pipefail
-          go install github.com/fzipp/gocyclo/cmd/gocyclo@latest
-          go install github.com/uudashr/gocognit/cmd/gocognit@latest
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
+          make tools tools-lint
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Verify tool versions
         run: |
+          set -euo pipefail
           go version
-          gocyclo --version || true
-          gocognit --version || true
-          govulncheck -version || true
-          golangci-lint version
+          # Print the exact module version each gate binary was built from.
+          for tool in gocyclo gocognit govulncheck golangci-lint; do
+            go version -m "$(go env GOPATH)/bin/$tool" | sed -n '1p;/^[[:space:]]*mod[[:space:]]/p'
+          done
 
       # The root library module: full suite (fmt, vet, lint, cyclo, cognit,
-      # test, race, coverage >=90% per library package, govulncheck).
+      # test, race, the build-tagged e2e tests, fuzz-corpus presence, coverage
+      # >=90% per library package, govulncheck). The e2e wallet-lifecycle tests
+      # live behind the `e2e` build tag and are not part of `./...`;
+      # scripts/gates.sh runs them for the root module, so local and CI match.
       - name: Gates — root module
         run: bash "$GATES" 90.0
 
-      # The build-tagged end-to-end wallet-lifecycle tests live behind `e2e`
-      # and are not part of the default `./...` run, so exercise them here.
-      - name: E2E — root module
-        run: go test -race -tags=e2e ./e2e/
+      # Platform position (README "Platforms", docs/KEYRING.md): the module
+      # builds on every GOOS, and the keyring refuses to run outside Linux,
+      # macOS, and the BSDs. Cross-compiling keeps the first half true; it
+      # caught nothing before because keyring called syscall.Flock
+      # unconditionally and no step built for Windows.
+      - name: Cross-build — root module (windows, freebsd)
+        run: |
+          set -euo pipefail
+          for os in windows freebsd; do
+            echo "GOOS=$os"
+            GOOS="$os" GOARCH=amd64 go build ./...
+          done
+
+      # FIPS position (docs/SECURITY.md "FIPS 140 modes"): fips140=on and the
+      # frozen v1.26.0 module are supported. fips140=only is documented as
+      # unsupported and is deliberately not run.
+      - name: FIPS modes — root module
+        run: |
+          set -euo pipefail
+          GODEBUG=fips140=on go test ./...
+          GOFIPS140=v1.26.0 go test ./signature ./wallet
 
       # Each adapter is an isolated submodule with its own go.mod; run the same
-      # gate suite from inside each module directory.
-      - name: Gates — adapters/cosmos
-        working-directory: adapters/cosmos
-        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
-
-      # Second cosmos module, currently pinned to the same cosmos-sdk release
-      # as adapters/cosmos (v0.55.2) but through its own Go module graph, so
-      # API/release stability is exercised in CI. When a newer release exposes
-      # crypto/keys/mldsa65, adapters/cosmos moves first while this module
-      # holds the previous release, re-establishing the cross-SDK-version
-      # matrix.
-      - name: Gates — adapters/cosmos-next
-        working-directory: adapters/cosmos-next
-        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
-
-      - name: Gates — adapters/ethereum
-        working-directory: adapters/ethereum
-        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
-
-      - name: Gates — adapters/solana
-        working-directory: adapters/solana
-        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
-
-      - name: Gates — adapters/substrate
-        working-directory: adapters/substrate
-        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
-
-      - name: Gates — adapters/near
-        working-directory: adapters/near
-        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
-
-      - name: Gates — adapters/bitcoin
-        working-directory: adapters/bitcoin
-        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
-
-      - name: Gates — adapters/sui
-        working-directory: adapters/sui
-        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
-
-      - name: Gates — adapters/aptos
-        working-directory: adapters/aptos
-        run: bash "${GITHUB_WORKSPACE}/${GATES}" 90.0
+      # gate suite from inside each module directory. The list is derived from
+      # adapters/*/go.mod (the same glob `make gates-all` uses), so a new
+      # adapter is gated without editing this file. Every module runs even if
+      # an earlier one fails; the step fails if any did.
+      #
+      # adapters/cosmos-next is a second cosmos module, currently pinned to the
+      # same cosmos-sdk release as adapters/cosmos (v0.55.2) but through its
+      # own Go module graph, so API/release stability is exercised in CI. When
+      # a newer release exposes crypto/keys/mldsa65, adapters/cosmos moves
+      # first while this module holds the previous release, re-establishing
+      # the cross-SDK-version matrix.
+      - name: Gates — adapter modules
+        run: |
+          set -uo pipefail
+          count=0
+          failed=""
+          for mod in adapters/*/go.mod; do
+            [ -e "$mod" ] || continue
+            dir="$(dirname "$mod")"
+            count=$((count + 1))
+            echo "::group::gates $dir"
+            if ! (cd "$dir" && bash "${GITHUB_WORKSPACE}/${GATES}" 90.0); then
+              failed="$failed $dir"
+            fi
+            echo "::endgroup::"
+          done
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no adapters/*/go.mod found"
+            exit 1
+          fi
+          if [ -n "$failed" ]; then
+            echo "::error::gates failed in:$failed"
+            exit 1
+          fi
+          echo "gates passed in $count adapter modules"
 
   # Differential / cross-verification tests of chainpq's stdlib crypto/mldsa
   # backend against liboqs, used strictly as an out-of-process test oracle. It is
@@ -114,10 +126,10 @@ jobs:
       LIBOQS_VERSION: "0.16.0"
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.x"
           check-latest: true

@@ -58,12 +58,16 @@ type Options struct {
 // concurrent use, and must be created with NewFromSeed. Its zero value is not
 // usable. The key is secret: it never serializes and never appears in logs,
 // errors, or String. It is always used through a pointer and must not be
-// copied — the _ noCopy field makes `go vet -copylocks` enforce this at build
-// time.
+// copied — the _ noCopy field makes `go vet -copylocks` report a copy. That is
+// a vet check, not a compiler error, and Format has a pointer receiver, so a
+// copied Key is formatted by reflection. The backend key is therefore held
+// behind the sk accessor closure, not in a pointer field: fmt prints a func as
+// an address under every verb, whereas it follows a pointer under the verbs a
+// pointer does not support (%s, %q) and would dump the private key.
 type Key struct {
 	_      noCopy
 	scheme derivation.Scheme
-	sk     *mldsa.PrivateKey
+	sk     func() *mldsa.PrivateKey
 }
 
 // MLDSA65Key is retained for backward compatibility and is an alias for Key:
@@ -75,7 +79,7 @@ type MLDSA65Key = Key
 // must be one of derivation.MLDSA44, MLDSA65, or MLDSA87 or it returns a wrapped
 // chainpq.ErrUnsupportedScheme. xi must be exactly 32 bytes or it returns a
 // wrapped chainpq.ErrInvalidSeedLength; if the crypto/mldsa backend is
-// unavailable (for example under the FIPS 140-3 Go module) it returns a wrapped
+// unavailable (for example under FIPS 140-3 module v1.0.0) it returns a wrapped
 // chainpq.ErrMLDSAUnavailable. No error carries the seed or any other secret.
 func NewFromSeed(scheme derivation.Scheme, xi []byte) (*Key, error) {
 	params, err := paramsFor(scheme)
@@ -89,7 +93,7 @@ func NewFromSeed(scheme derivation.Scheme, xi []byte) (*Key, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Key{scheme: scheme, sk: sk}, nil
+	return &Key{scheme: scheme, sk: func() *mldsa.PrivateKey { return sk }}, nil
 }
 
 // NewMLDSA65FromSeed builds an ML-DSA-65 key from the 32-byte xi seed. It is a
@@ -108,7 +112,7 @@ func (k *Key) Scheme() derivation.Scheme {
 // (1312, 1952, or 2592 bytes for ML-DSA-44/65/87). The public key is not secret
 // and is safe to publish, log, or fingerprint.
 func (k *Key) PublicKey() []byte {
-	return k.sk.PublicKey().Bytes()
+	return k.sk().PublicKey().Bytes()
 }
 
 // Sign returns an ML-DSA signature over message using opts for the signing
@@ -116,7 +120,7 @@ func (k *Key) PublicKey() []byte {
 // via crypto/rand. It returns a wrapped error on failure (for example a context
 // longer than 255 bytes); the error never carries the message or the key.
 func (k *Key) Sign(message []byte, opts *Options) ([]byte, error) {
-	sig, err := k.sk.Sign(rand.Reader, message, toBackendOptions(opts))
+	sig, err := k.sk().Sign(rand.Reader, message, toBackendOptions(opts))
 	if err != nil {
 		return nil, fmt.Errorf("chainpq: %s sign: %w", k.scheme, err)
 	}

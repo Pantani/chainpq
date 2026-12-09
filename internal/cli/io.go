@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,7 +26,7 @@ const maxMnemonicLen = 1024
 //
 // The returned string is secret. Never log it, never embed it in an error.
 func readMnemonic(src io.Reader) (string, error) {
-	buf, err := readLineBytes(src, maxMnemonicLen)
+	buf, err := readLineBytes(src, maxMnemonicLen, "mnemonic")
 	if err != nil {
 		return "", err
 	}
@@ -38,18 +39,20 @@ func readMnemonic(src io.Reader) (string, error) {
 
 // readLineBytes reads from src one byte at a time until '\n' or EOF, returning
 // the bytes before the newline. It rejects any line whose body exceeds maxLen.
-func readLineBytes(src io.Reader, maxLen int) ([]byte, error) {
+// what names the input in error messages ("mnemonic", "keyring passphrase"),
+// so a failure reading one secret is never reported as the other.
+func readLineBytes(src io.Reader, maxLen int, what string) ([]byte, error) {
 	buf := make([]byte, 0, 256)
 	for {
 		b, eof, err := readOneByte(src)
 		if err != nil {
-			return nil, fmt.Errorf("read mnemonic: %w", err)
+			return nil, fmt.Errorf("read %s: %w", what, err)
 		}
 		if eof || b == '\n' {
 			return buf, nil
 		}
 		if len(buf) >= maxLen {
-			return nil, fmt.Errorf("mnemonic input exceeds %d bytes", maxLen)
+			return nil, fmt.Errorf("%s input exceeds %d bytes", what, maxLen)
 		}
 		buf = append(buf, b)
 	}
@@ -135,17 +138,43 @@ func readHexFile(path string) ([]byte, error) {
 	return hex.DecodeString(strings.Join(strings.Fields(string(data)), ""))
 }
 
+// syncWriteCloser is the subset of *os.File writeMnemonicFile needs. The
+// mnemonicSink seam lets tests inject a fake whose Write, Sync, or Close fails.
+type syncWriteCloser interface {
+	io.Writer
+	Sync() error
+	Close() error
+}
+
+// mnemonicSink adapts the opened file for writeMnemonicFile. Production code
+// returns the file itself; tests rebind it to force a write-path failure.
+var mnemonicSink = func(f *os.File) syncWriteCloser { return f }
+
 // writeMnemonicFile writes phrase to path with mode 0600. It returns an error
 // if the file already exists, so a caller cannot accidentally overwrite an
-// existing backup. The phrase itself is never embedded in the error.
+// existing backup. The file is the only copy of a freshly generated mnemonic,
+// so success is reported only once the bytes are written, synced to disk, and
+// the file closed without error; on any failure the partial file is removed so
+// it cannot be mistaken for a backup. The phrase is never embedded in the
+// error.
 func writeMnemonicFile(path, phrase string) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // path is operator-supplied by design.
 	if err != nil {
 		return fmt.Errorf("open mnemonic-out file: %w", err)
 	}
-	defer f.Close() //nolint:errcheck // close error does not affect write correctness here.
-	if _, err := io.WriteString(f, phrase+"\n"); err != nil {
+	if err := writeSyncClose(mnemonicSink(f), phrase+"\n"); err != nil {
+		_ = os.Remove(path)
 		return fmt.Errorf("write mnemonic: %w", err)
 	}
 	return nil
+}
+
+// writeSyncClose writes s, syncs, and closes f, always attempting all three so
+// the descriptor is never leaked, and returns the joined errors (nil when all
+// three succeed).
+func writeSyncClose(f syncWriteCloser, s string) error {
+	_, werr := io.WriteString(f, s)
+	serr := f.Sync()
+	cerr := f.Close()
+	return errors.Join(werr, serr, cerr)
 }

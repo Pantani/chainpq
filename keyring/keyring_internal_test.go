@@ -98,7 +98,7 @@ func TestMetadataUnmarshalBadOuterJSON(t *testing.T) {
 // tests inside the keyring package.
 func newInternalKeyring(t *testing.T) *File {
 	t.Helper()
-	k, err := Open(t.TempDir())
+	k, err := Open(privateDir(t))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -121,4 +121,16 @@ func writeHandcraftedEntry(t *testing.T, dir, name string, blob sealedBlob) {
 	if err := os.WriteFile(filepath.Join(dir, name+".json"), data, 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
+}
+
+// privateDir returns a fresh temporary directory narrowed to mode 0700.
+// testing.TB.TempDir creates its directories with the process umask
+// applied to 0777 (typically 0755), which keyring.Open refuses.
+func privateDir(tb testing.TB) string {
+	tb.Helper()
+	dir := tb.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		tb.Fatalf("Chmod: %v", err)
+	}
+	return dir
 }

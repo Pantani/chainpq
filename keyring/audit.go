@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 )
 
@@ -96,8 +95,8 @@ func errClass(err error) string {
 // / lock / sync failure branches without a real filesystem disaster.
 // Production code binds the real functions; tests rebind them.
 var (
-	auditFlockEx = func(fd int) error { return syscall.Flock(fd, syscall.LOCK_EX) }
-	auditFlockUn = func(fd int) error { return syscall.Flock(fd, syscall.LOCK_UN) }
+	auditFlockEx = flockExclusive
+	auditFlockUn = flockUnlock
 )
 
 // appendAudit writes one record to <Dir>/audit.log. It is a no-op when

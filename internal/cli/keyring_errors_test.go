@@ -14,7 +14,7 @@ import (
 // them.
 func badDir(t *testing.T) string {
 	t.Helper()
-	root := t.TempDir()
+	root := privateDir(t)
 	blocker := filepath.Join(root, "blocker")
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
 		t.Fatalf("WriteFile blocker: %v", err)
@@ -83,7 +83,7 @@ func TestKeyring_DeleteOpenFails(t *testing.T) {
 // flow still signs (zero-length message is valid for ML-DSA).
 func TestKeyring_SignZeroMessage(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
 	}
@@ -98,7 +98,7 @@ func TestKeyring_SignZeroMessage(t *testing.T) {
 // TestKeyring_SignMessageFile exercises --message-file.
 func TestKeyring_SignMessageFile(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
 	}
@@ -118,7 +118,7 @@ func TestKeyring_SignMessageFile(t *testing.T) {
 // encodeSignature inside signAndEmit.
 func TestKeyring_SignBase64Format(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
 	}

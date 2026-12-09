@@ -63,6 +63,13 @@ m / 83696968' / 505153' / coin_type' / 201' / account' / index'
 | Account | `account'` | BIP-44 account |
 | Key | `index'` | key index |
 
+The application number `505153'` is **self-assigned by the PQHD draft**. It is
+not one of the applications BIP-85 itself lists (checked 2026-12-09 against
+BIP-85 version 2.1.1, whose text mentions neither the number nor PQHD), so
+nothing outside the draft reserves it, and avoiding a collision with another
+BIP-85 application is the draft's to manage. chainpq uses the number because
+the pinned draft does; that is not a claim of registration.
+
 Every level is hardened. `coin_type`, `scheme`, `account`, `index` MUST each be
 in `[0, 2^31)`. If BIP-32 reports an invalid master/child key (`parse256(IL) >= n`
 or a zero key), derivation MUST fail — MUST NOT skip to the next index.

@@ -24,15 +24,19 @@
     "commit": "152d72686270a3cfafe77d5ce8e16fcfb6ff0ce7",
     "path": "tests/data/slip10_ml_dsa_65_vectors.json",
     "sha256": "e9f4d9edfa1ff4ea1c8635ca52d5422bd9b5563d88544c15e1bcaccdf9d61f7d",
+    "pin_stability": "Checked 2026-12-09: the pinned commit is the head of an open, unmerged upstream pull request (#22) and the vector file does not exist on the upstream default branch. A rebase or force-push upstream could make the commit unreachable; the in-repo copy and its digest are then the only record. The file at the pinned commit still matches the sha256 below.",
     "note": "sha256 is of the upstream source file at that commit; official_mldsa65_vectors.json below is a reshaped subset of it, so its own digest differs."
   },
+  "files_note": "Every file in this directory except PROVENANCE.json itself is listed here with its SHA-256. TestPinnedFileDigests enforces the record: a changed byte, an unlisted file, or a listed-but-missing file fails the suite.",
   "files": {
     "official_mldsa65_vectors.json": {
+      "sha256": "9edc79785ac94a47800620b66c47f6efb47f36d96840d199cf6dfefb2a08aa03",
       "origin": "near/near-slip10 PR #22 tests/data/slip10_ml_dsa_65_vectors.json (mirrors NEP-649 vectors), reshaped: kept seed/path/node_secret/chain_code/public_key (the raw 1952-byte FIPS 204 key, no prefix), dropped the expanded private_key (not exposed by chainpq's signature API). INDEPENDENT golden vectors.",
       "independence": "Produced by NEAR's own Rust SLIP-0010 tool and cross-identical to the SLIP-0010 ML-DSA extension inline vectors; those are ACVP-checked. chainpq does not share code with either source.",
       "assertions": "For each row: chainpq SLIP-0010 derivation reproduces node_secret (xi) and chain_code; signature.NewMLDSA65FromSeed(xi).PublicKey() reproduces public_key exactly (1952 bytes, no stripping)."
     },
     "account_mldsa65.json": {
+      "sha256": "9024e71e609d009f9eec6ba37f0430e99b154a6b185edbf0c3b820119cbb5372",
       "origin": "chainpq end-to-end regression vector for the full BIP-39 mnemonic -> NEAR account flow.",
       "mnemonic": "standard BIP-39 'abandon abandon ... about' (the same mnemonic and NEAR default path m/44'/397'/0' used by near/near-slip10's own mnemonic test).",
       "independent_cross_checks": [
@@ -42,6 +46,26 @@
         "public_key correctness is inherited transitively: xi is independently fixed above, and the xi -> public_key map (ML-DSA KeyGen) is proven byte-exact by official_mldsa65_vectors.json."
       ],
       "note": "No published NEAR-wallet mnemonic->ML-DSA-65 vector exists yet (NEP-649 ships only raw-seed vectors); this vector proves the mnemonic->account composition from independently verifiable parts."
+    },
+    "account_mldsa65_rows.json": {
+      "sha256": "63d11edff66d089d308be0f4d28951095d88fa9438fb3af464167aa0367ab1b9",
+      "origin": "chainpq-built regression vectors widening the mnemonic -> NEAR account evidence beyond account_mldsa65.json. NOT vectors published by a NEAR wallet or by NEP-649 (which ships raw-seed vectors only). Captured 2026-12-09.",
+      "rows": [
+        "12-word 'abandon ... about', empty passphrase, account 1",
+        "24-word 'abandon ... art', empty passphrase, account 0",
+        "24-word 'abandon ... art', passphrase 'TREZOR', account 0",
+        "12-word 'legal winner ... yellow', passphrase 'TREZOR', account 1",
+        "24-word 'zoo ... vote', passphrase 'caf\u00e9' stored precomposed (NFKD decomposes it to e + U+0301), account 0",
+        "12-word 'zoo ... wrong', passphrase U+FB01 U+212B stored as compatibility characters (only the K in NFKD maps them: 'fi' + A + U+030A), account 1"
+      ],
+      "mnemonics": "Only published BIP-39 test mnemonics (the canonical Trezor English vectors, also in testdata/bip39/trezor_vectors.json). No mnemonic was generated for this file.",
+      "how_produced": "Every field of every row was written by a standalone Python script that shares no code with chainpq, and the Go tests then reproduce the same bytes. Per layer: bip39_seed = hashlib.pbkdf2_hmac('sha512', NFKD(mnemonic), 'mnemonic' + NFKD(passphrase), 2048, 64); node_secret (xi) and chain_code = SLIP-0010 hardened walk with hmac/hashlib.sha512, key 'ML-DSA-65 seed', along m/44'/397'/account'; public_key = ML-DSA-65 key generation from xi by an OpenSSL-backed Python cryptography library (not the Go standard library); near_public_key and near_account_key_hash = a local base58 encoder and hashlib.sha3_256 over 'near:ml-dsa-65-pubkey-hash:v1' || public_key.",
+      "generator_self_checks": [
+        "Before emitting, the script reproduced all 12 rows of official_mldsa65_vectors.json (xi, chain code, and the 1952-byte public key) and every field of account_mldsa65.json.",
+        "Every mnemonic used is present in the published Trezor BIP-39 vectors, and the script's PBKDF2 reproduced the published 'TREZOR' seed for each."
+      ],
+      "independence": "Seed level (bip39_seed, xi, chain code) and public-key level (public_key and both NEAR strings) are both reproduced outside chainpq's Go code. The script itself is not vendored in this repository.",
+      "assertions": "TestAccountRows, for each row: mnemonic.ToSeed reproduces bip39_seed; the SLIP-0010 walk reproduces node_secret and chain_code; DeriveMLDSA65Seed reproduces node_secret; DeriveKey(...).PublicKey() reproduces public_key; PublicKeyString and AccountKeyHash reproduce the NEAR strings. adapters/near TestNEP649KeyThroughAdapter additionally signs and verifies with the account_mldsa65.json key."
     }
   },
   "captured": "2026-12-08"

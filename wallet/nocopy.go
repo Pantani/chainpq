@@ -6,8 +6,10 @@ package wallet
 // Lock/Unlock methods, which is what -copylocks looks for. Copying a Wallet
 // would leave two handles sharing the same retained xi buffer and private
 // key, so a copy that then called Destroy on one would silently corrupt the
-// other; -copylocks catches that at build time, including a bare
-// `fmt.Printf("%+v", *w)` dereference.
+// other; -copylocks reports that, including a bare `fmt.Printf("%+v", *w)`
+// dereference. It is a vet check, not a compiler error: `go build`, `go run`,
+// and `go test` still accept the copy, so Wallet additionally keeps its
+// retained secret out of reach of reflection (see the Wallet doc).
 //
 // Used as `_ noCopy` in Wallet so it takes no memory and has no public API
 // surface.

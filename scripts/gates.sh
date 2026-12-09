@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Run all chainpq quality gates. Exit non-zero on first hard failure.
 # Usage: bash scripts/gates.sh [coverage_min]
+# Runs against the Go module in the current directory; CI and `make gates-all`
+# invoke it once from the root and once from inside each adapters/<chain>.
 set -uo pipefail
 
 COV_MIN="${1:-90.0}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FAIL=0
 hr() { printf '\n==== %s ====\n' "$1"; }
 
@@ -28,6 +31,15 @@ go test ./... || FAIL=1
 
 hr "go test -race"
 go test -race ./... || FAIL=1
+
+# The build-tagged end-to-end tests (//go:build e2e) are not part of `./...`.
+# Only the root module has an e2e/ package; adapter modules skip this step.
+hr "go test -race -tags=e2e ./e2e/"
+if [ -d e2e ]; then go test -race -tags=e2e ./e2e/ || FAIL=1; else echo "SKIP (no e2e/ in this module)"; fi
+
+# Every Fuzz* target must have a persisted seed corpus under testdata/fuzz/.
+hr "fuzz corpus persisted"
+bash "$SCRIPT_DIR/check-fuzz-corpus.sh" . || FAIL=1
 
 hr "coverage >= ${COV_MIN}% per package"
 go test -coverprofile=cover.out ./... >/dev/null 2>&1 || true

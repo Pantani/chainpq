@@ -39,8 +39,8 @@ inequality for a random 24-word mnemonic.
 | Spec | What it fixes | Where |
 |------|---------------|-------|
 | NEAR **NEP-649** (Wallet Standard; Requires NEP-645) | the mnemonic → ML-DSA-65 derivation (SLIP-0010, key string `"ML-DSA-65 seed"`, path `m/44'/397'/index'`) — **Final** | `near/NEPs` (`nep-0649.md`) |
-| SLIP-0010 ML-DSA extension | the generic SLIP-0010 rules for ML-DSA (hardened-only, `I_L` → FIPS 204 seed) and the keyGen-ACVP-checked vectors | `satoshilabs/slips` |
-| `near/near-slip10` | NEAR's own reference tool; `tests/data/slip10_ml_dsa_65_vectors.json` mirrors the NEP-649 vectors | pinned commit in `PROVENANCE.json` |
+| SLIP-0010 ML-DSA extension (**open upstream pull request, not a merged SLIP**) | the generic SLIP-0010 rules for ML-DSA (hardened-only, `I_L` → FIPS 204 seed) and the keyGen-ACVP-checked vectors; the text may still change before or instead of merging, so NEP-649 (Final) is the normative source here | `satoshilabs/slips` (pull request, unmerged as of 2026-12-09) |
+| `near/near-slip10` | NEAR's own reference tool; `tests/data/slip10_ml_dsa_65_vectors.json` mirrors the NEP-649 vectors | pinned commit in `PROVENANCE.json`; that commit is the head of an open, unmerged upstream pull request and the file is not on the upstream default branch (checked 2026-12-09), so the in-repo copy and its recorded digest are the durable record |
 | NEP-645 (on-chain representation) | the `ml-dsa-65:` / `ml-dsa-65-hash:` string forms and the SHA3-256 domain tag | NEAR protocol docs (access keys) |
 | ML-DSA primitive | FIPS 204 key generation from the 32-byte seed | Go stdlib `crypto/mldsa`, not hand-rolled |
 
