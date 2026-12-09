@@ -20,7 +20,8 @@ import (
 // unreachable in CI. Production code binds the real functions; tests
 // rebind them to exercise the wrapped-error paths.
 var (
-	osRename         = os.Rename
+	osLink           = os.Link
+	checkPlatform    = platformSupported
 	osSyncDir        = syncDir
 	osCreateTempFile = func(dir, pattern string) (tempFile, error) {
 		return os.CreateTemp(dir, pattern)
@@ -100,15 +101,23 @@ func Open(dir string) (*File, error) {
 
 // OpenWithOptions prepares a File rooted at dir, creating the
 // directory at mode 0700 if it does not already exist. OpenWithOptions
-// always finishes by Stat-ing dir and tightening it if its mode leaks
-// any group/other bits so the on-disk invariant the docs promise — a
-// 0700 directory containing 0600 entry files — holds whether the
-// directory was pre-existing, is freshly created, or materialised
-// through a TOCTOU race between OpenWithOptions's own Stat and its own
-// MkdirAll. A non-directory at dir is rejected with a clear error.
+// always finishes by Stat-ing dir and refusing it, with a wrapped
+// ErrInsecureDir, if its mode grants any group/other bit, so the
+// on-disk invariant the docs promise — a 0700 directory containing 0600
+// entry files — holds whether the directory was pre-existing or
+// materialised through a TOCTOU race between OpenWithOptions's own Stat
+// and its own MkdirAll. It never changes the mode of a directory it did
+// not create: opening a keyring, including for a read, must not alter
+// permissions on a path the caller may have pointed at by mistake. A
+// non-directory at dir is rejected with a clear error. On an operating
+// system where those guarantees cannot be kept (anything but Linux,
+// macOS, and the BSDs) it returns ErrUnsupportedPlatform.
 func OpenWithOptions(dir string, opts Options) (*File, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("keyring: empty directory path")
+	}
+	if err := checkPlatform(); err != nil {
+		return nil, err
 	}
 	budget, err := resolveArgon2Budget(opts.MaxArgon2MemKiB)
 	if err != nil {
@@ -117,7 +126,7 @@ func OpenWithOptions(dir string, opts Options) (*File, error) {
 	if err := ensureDir(dir); err != nil {
 		return nil, err
 	}
-	f, err := tightenDir(dir)
+	f, err := checkDir(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +155,7 @@ func resolveArgon2Budget(opt uint32) (uint32, error) {
 
 // ensureDir creates dir (and parents) at mode 0700 when nothing is
 // there. A pre-existing non-directory is caught here with a clear
-// error so Open does not attempt to tighten a regular file.
+// error.
 func ensureDir(dir string) error {
 	info, err := os.Stat(dir)
 	switch {
@@ -165,13 +174,15 @@ func ensureDir(dir string) error {
 	}
 }
 
-// tightenDir re-stats dir after ensureDir and chmods it back to 0700
-// when any group/other bit is set. The re-stat is deliberate: another
-// process could have created dir with a permissive mode between
-// ensureDir's Stat and its MkdirAll, and os.MkdirAll accepts an
-// already-present directory without changing its mode. Enforcing
-// 0700 here closes that window.
-func tightenDir(dir string) (*File, error) {
+// checkDir re-stats dir after ensureDir and refuses it when any
+// group/other bit is set. The re-stat is deliberate: another process
+// could have created dir with a permissive mode between ensureDir's
+// Stat and its MkdirAll, and os.MkdirAll accepts an already-present
+// directory without changing its mode. A directory ensureDir created
+// itself is 0700 (the umask can only clear bits), so a permissive mode
+// here always means the directory came from somewhere else, and the
+// owner — not this call — decides whether to narrow it.
+func checkDir(dir string) (*File, error) {
 	info, err := os.Stat(dir)
 	if err != nil {
 		return nil, fmt.Errorf("keyring: stat %s: %w", dir, err)
@@ -180,9 +191,8 @@ func tightenDir(dir string) (*File, error) {
 		return nil, fmt.Errorf("keyring: %s is not a directory", dir)
 	}
 	if perm := info.Mode().Perm(); perm&0o077 != 0 {
-		if err := os.Chmod(dir, perm&^fs.FileMode(0o077)); err != nil {
-			return nil, fmt.Errorf("keyring: tighten %s to 0700: %w", dir, err)
-		}
+		return nil, fmt.Errorf("%w: %s has mode %#o; remove group/other access (chmod 700)",
+			ErrInsecureDir, dir, perm)
 	}
 	return &File{Dir: dir}, nil
 }
@@ -196,9 +206,12 @@ func tightenDir(dir string) (*File, error) {
 // do not produce a valid wallet (bad mnemonic, scheme unsupported by
 // this build). On success it returns the Metadata written.
 //
-// Failure modes. Before the atomic rename, no file is left behind: the
-// temporary file is removed and the keyring directory is unchanged.
-// After the rename, the entry is visible on disk but may not yet be
+// Failure modes. Before the entry is published under its final name,
+// no file is left behind: the temporary file is removed and the keyring
+// directory is unchanged. Publication is a hard link, which the
+// filesystem refuses when the name is already taken, so two concurrent
+// Stores of one name yield exactly one success and one ErrExists and
+// never replace an entry. After publication the entry is visible on disk but may not yet be
 // durable; Store then fsyncs the directory and, if that fsync fails,
 // returns an error wrapping ErrPublishedNotDurable so the caller can
 // distinguish a half-landed write from a never-published one. Neither
@@ -284,15 +297,17 @@ func sealPayload(mnemonic, bip39Pass string, kek, aad []byte) (sealedBlob, error
 }
 
 // writeEntry writes the entry file atomically with mode 0600. The
-// sequence is tempfile + write + fsync + rename + dir fsync; CreateTemp
+// sequence is tempfile + write + fsync + link + dir fsync; CreateTemp
 // already creates the file at mode 0600 on Unix, so no explicit chmod
 // is needed. The two fsyncs matter on Linux: the file contents and the
 // directory entry are durable storage only after they have both been
-// synced to disk, and a power loss between rename and fsync-dir can
+// synced to disk, and a power loss between link and fsync-dir can
 // otherwise leave the backup missing or incomplete. On any failure the
 // tempfile is best-effort removed so the directory is left clean. An
 // existing entry under the same name is rejected with ErrExists; Store
-// never overwrites silently.
+// never overwrites silently. The early Stat is only a fast path that
+// skips the tempfile for the common case; the guarantee comes from
+// publish.
 func (k *File) writeEntry(name string, e entryFile) error {
 	data, err := marshalEntry(e)
 	if err != nil {
@@ -306,11 +321,10 @@ func (k *File) writeEntry(name string, e entryFile) error {
 	if err != nil {
 		return err
 	}
-	if err := osRename(tmpName, path); err != nil {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("keyring: rename: %w", err)
+	if err := publish(tmpName, path, name); err != nil {
+		return err
 	}
-	// After the rename, the entry is already visible under its final
+	// After publish, the entry is already visible under its final
 	// name. A directory-sync failure from here on is a durability
 	// problem, not a publication one — the file is on disk and Load
 	// will find it; it may just not survive a power loss until the
@@ -320,6 +334,28 @@ func (k *File) writeEntry(name string, e entryFile) error {
 		return fmt.Errorf("%w: keyring: sync dir: %w", ErrPublishedNotDurable, err)
 	}
 	return nil
+}
+
+// publish gives the fully written tempfile its final name without ever
+// replacing an existing entry, then removes the temporary name. It uses
+// a hard link rather than a rename because rename(2) silently replaces
+// its target: with a check-then-rename, two concurrent Stores of the
+// same name both pass the check and the second rename destroys the
+// first entry. link(2) fails with EEXIST instead, atomically, so the
+// loser gets ErrExists and the winner's entry is untouched. The keyring
+// directory must therefore live on a filesystem that supports hard
+// links.
+func publish(tmpName, path, name string) error {
+	err := osLink(tmpName, path)
+	_ = os.Remove(tmpName)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, fs.ErrExist):
+		return fmt.Errorf("%w: %q", ErrExists, name)
+	default:
+		return fmt.Errorf("keyring: publish: %w", err)
+	}
 }
 
 // writeTempFile creates a temp file in dir, writes data, fsyncs it to
@@ -411,7 +447,9 @@ func unsealAndRestore(e entryFile, kek []byte) (*wallet.Wallet, error) {
 	defer wipe.Bytes(pt)
 	var payload sealedPayload
 	if err := json.Unmarshal(pt, &payload); err != nil {
-		return nil, fmt.Errorf("%w: payload: %w", ErrCorrupt, err)
+		// The JSON error is deliberately not wrapped: it describes
+		// decrypted plaintext and may quote a fragment of it.
+		return nil, fmt.Errorf("%w: payload", ErrCorrupt)
 	}
 	w, err := wallet.Restore(payload.Mnemonic, payload.Passphrase, e.Metadata.Params())
 	if err != nil {

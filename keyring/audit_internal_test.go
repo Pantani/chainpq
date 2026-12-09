@@ -47,7 +47,7 @@ func TestAppendAuditNilReceiver(t *testing.T) {
 // nothing — and does not create audit.log on first call.
 func TestAppendAuditDisabled(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	k := &File{Dir: dir, audit: false}
 	k.appendAudit(auditOpStore, "x", nil)
 	if _, err := os.Stat(filepath.Join(dir, AuditFileName)); !errors.Is(err, os.ErrNotExist) {
@@ -73,7 +73,7 @@ func TestWriteAuditLineFlockFailure(t *testing.T) {
 	orig := auditFlockEx
 	t.Cleanup(func() { auditFlockEx = orig })
 	auditFlockEx = func(int) error { return errors.New("forced flock-ex failure") }
-	err := writeAuditLine(t.TempDir(), []byte("{}\n"))
+	err := writeAuditLine(privateDir(t), []byte("{}\n"))
 	if err == nil {
 		t.Fatal("writeAuditLine with forced flock-ex failure: want error, got nil")
 	}

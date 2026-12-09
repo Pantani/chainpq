@@ -32,7 +32,7 @@ func FuzzLoadEntry(f *testing.F) {
 	// Unknown KDF name — must land on validateBlob's default branch.
 	f.Add([]byte(`{"version":1,"metadata":{"scheme":"ML-DSA-65"},"sealed":{"kdf":{"algorithm":"scrypt","salt":""},"aead":{"algorithm":"xchacha20-poly1305","nonce":"","ciphertext":""}}}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		dir := t.TempDir()
+		dir := privateDir(t)
 		k, err := keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})
 		if err != nil {
 			t.Fatalf("Open: %v", err)
@@ -59,7 +59,7 @@ func FuzzName(f *testing.F) {
 	f.Add("a/b")
 	f.Add("ação")
 	f.Fuzz(func(t *testing.T, name string) {
-		k, err := keyring.OpenWithOptions(t.TempDir(), keyring.Options{NoAudit: true})
+		k, err := keyring.OpenWithOptions(privateDir(t), keyring.Options{NoAudit: true})
 		if err != nil {
 			t.Fatalf("Open: %v", err)
 		}

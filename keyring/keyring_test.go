@@ -6,12 +6,63 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/keyring"
 )
+
+// TestStoreConcurrentSameName proves Store never replaces an entry even
+// when several callers race for one name: exactly one succeeds, every
+// other gets ErrExists, and the surviving entry is the winner's (it
+// loads under the winner's KEK). A check-then-rename publish fails this
+// test by reporting success to every caller.
+func TestStoreConcurrentSameName(t *testing.T) {
+	t.Parallel()
+	const writers = 8
+	k := newKeyring(t)
+
+	var (
+		wg      sync.WaitGroup
+		start   = make(chan struct{})
+		errs    = make([]error, writers)
+		winners atomic.Int32
+	)
+	for i := range writers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			kek := []byte{'k', byte('0' + i)}
+			_, errs[i] = k.Store("same", defaultParams(), testMnemonic, "", kek)
+			if errs[i] == nil {
+				winners.Add(1)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	if got := winners.Load(); got != 1 {
+		t.Fatalf("%d concurrent Stores succeeded, want exactly 1", got)
+	}
+	for i, err := range errs {
+		if err == nil {
+			w, _, lerr := k.Load("same", []byte{'k', byte('0' + i)})
+			if lerr != nil {
+				t.Fatalf("Load with the winner's KEK: %v", lerr)
+			}
+			w.Destroy()
+			continue
+		}
+		if !errors.Is(err, keyring.ErrExists) {
+			t.Fatalf("losing Store %d err = %v, want ErrExists", i, err)
+		}
+	}
+}
 
 // testMnemonic is a valid 24-word BIP-39 phrase from the public Trezor
 // vectors. It is NOT secret and NOT in use as a real wallet seed.
@@ -36,7 +87,7 @@ func defaultParams() derivation.Params {
 // straight-line sequence.
 func newKeyring(t *testing.T) *keyring.File {
 	t.Helper()
-	k, err := keyring.Open(t.TempDir())
+	k, err := keyring.Open(privateDir(t))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -268,7 +319,7 @@ func TestOpenRejectsEmptyDir(t *testing.T) {
 // TestOpenCreatesDir proves Open creates a missing directory.
 func TestOpenCreatesDir(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
+	root := privateDir(t)
 	nested := filepath.Join(root, "a", "b", "c")
 	if _, err := keyring.Open(nested); err != nil {
 		t.Fatalf("Open: %v", err)
@@ -379,7 +430,7 @@ func TestMetadataParams(t *testing.T) {
 // than silently clamping it.
 func TestOpenWithOptionsRejectsBudgetOutOfRange(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	// Below the floor.
 	if _, err := keyring.OpenWithOptions(dir, keyring.Options{MaxArgon2MemKiB: 4 * 1024}); err == nil {
 		t.Fatalf("OpenWithOptions 4 MiB: want error, got nil")
@@ -396,7 +447,7 @@ func TestOpenWithOptionsRejectsBudgetOutOfRange(t *testing.T) {
 // deferred-finding reply made.
 func TestLoadDefaultBudgetAcceptsShippedEntry(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	kStore, err := keyring.Open(dir)
 	if err != nil {
 		t.Fatalf("Open (store): %v", err)
@@ -423,7 +474,7 @@ func TestLoadDefaultBudgetAcceptsShippedEntry(t *testing.T) {
 // MiB so the test does not depend on Store ever raising its default.
 func TestLoadRejectsEntryOverBudget(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	kStore, err := keyring.Open(dir)
 	if err != nil {
 		t.Fatalf("Open (store): %v", err)
@@ -448,7 +499,7 @@ func TestLoadRejectsEntryOverBudget(t *testing.T) {
 // is 64 MiB, so a 128 MiB budget always accepts it.
 func TestLoadRaisedBudgetAcceptsEntry(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	kStore, err := keyring.Open(dir)
 	if err != nil {
 		t.Fatalf("Open (store): %v", err)
@@ -466,4 +517,16 @@ func TestLoadRaisedBudgetAcceptsEntry(t *testing.T) {
 		t.Fatalf("Load with 128 MiB budget: %v", err)
 	}
 	w.Destroy()
+}
+
+// privateDir returns a fresh temporary directory narrowed to mode 0700.
+// testing.TB.TempDir creates its directories with the process umask
+// applied to 0777 (typically 0755), which keyring.Open refuses.
+func privateDir(tb testing.TB) string {
+	tb.Helper()
+	dir := tb.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		tb.Fatalf("Chmod: %v", err)
+	}
+	return dir
 }

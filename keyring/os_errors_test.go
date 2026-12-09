@@ -1,6 +1,7 @@
 package keyring_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -41,7 +42,7 @@ func skipIfPermsIneffective(t *testing.T, dir string, mask os.FileMode, probe fu
 // rather than a directory forces MkdirAll to ENOTDIR on Unix.
 func TestOpenMkdirFails(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
+	root := privateDir(t)
 	blocker := filepath.Join(root, "blocker")
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
@@ -137,23 +138,51 @@ func TestListUnreadableDir(t *testing.T) {
 	}
 }
 
-// TestOpenTightensDirPerms proves Open narrows an existing directory
-// whose mode leaks group/other bits to 0700.
-func TestOpenTightensDirPerms(t *testing.T) {
+// TestOpenRefusesPermissiveDir proves Open refuses an existing
+// directory whose mode grants group/other access, with ErrInsecureDir,
+// and leaves that mode exactly as it found it: Open must not chmod a
+// directory it did not create.
+func TestOpenRefusesPermissiveDir(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	if err := os.Chmod(root, 0o755); err != nil {
+	for _, mode := range []os.FileMode{0o755, 0o750, 0o701} {
+		root := privateDir(t)
+		if err := os.Chmod(root, mode); err != nil {
+			t.Fatalf("Chmod: %v", err)
+		}
+		if _, err := keyring.Open(root); !errors.Is(err, keyring.ErrInsecureDir) {
+			t.Fatalf("Open on mode %#o: err = %v, want ErrInsecureDir", mode, err)
+		}
+		info, err := os.Stat(root)
+		if err != nil {
+			t.Fatalf("Stat: %v", err)
+		}
+		if perm := info.Mode().Perm(); perm != mode {
+			t.Fatalf("Open changed mode %#o to %#o; it must not chmod", mode, perm)
+		}
+	}
+}
+
+// TestOpenAcceptsOwnerOnlyDir proves a pre-existing 0700 directory, and
+// one Open creates itself, are both accepted.
+func TestOpenAcceptsOwnerOnlyDir(t *testing.T) {
+	t.Parallel()
+	root := privateDir(t)
+	if err := os.Chmod(root, 0o700); err != nil {
 		t.Fatalf("Chmod: %v", err)
 	}
 	if _, err := keyring.Open(root); err != nil {
-		t.Fatalf("Open: %v", err)
+		t.Fatalf("Open on 0700 dir: %v", err)
 	}
-	info, err := os.Stat(root)
+	fresh := filepath.Join(root, "new", "nested")
+	if _, err := keyring.Open(fresh); err != nil {
+		t.Fatalf("Open creating dir: %v", err)
+	}
+	info, err := os.Stat(fresh)
 	if err != nil {
 		t.Fatalf("Stat: %v", err)
 	}
 	if perm := info.Mode().Perm(); perm != 0o700 {
-		t.Fatalf("Open left mode %#o, want 0700", perm)
+		t.Fatalf("Open created dir with mode %#o, want 0700", perm)
 	}
 }
 
@@ -162,7 +191,7 @@ func TestOpenTightensDirPerms(t *testing.T) {
 // entry files next to an unrelated file.
 func TestOpenRejectsNonDirectory(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
+	root := privateDir(t)
 	path := filepath.Join(root, "f")
 	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)

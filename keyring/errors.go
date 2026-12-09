@@ -44,7 +44,20 @@ var (
 	// the format ceiling (256 MiB) is the ultimate upper bound.
 	ErrMemoryBudgetExceeded = errors.New("keyring: entry's argon2id memory exceeds caller budget")
 
-	// ErrPublishedNotDurable reports a narrow, post-rename failure in
+	// ErrInsecureDir reports that the keyring directory already exists
+	// with a mode that grants group or other access. Open refuses it
+	// rather than changing the mode of a directory it did not create;
+	// the owner narrows it (chmod 700) and retries. The error names the
+	// directory and its mode, neither of which is secret.
+	ErrInsecureDir = errors.New("keyring: directory is accessible to group or other")
+
+	// ErrUnsupportedPlatform reports that the keyring refuses to run on
+	// this operating system. Its guarantees (0700 directory, 0600 entry
+	// files, flock-serialized audit log) rest on Unix semantics; it is
+	// supported on Linux, macOS, and the BSDs only.
+	ErrUnsupportedPlatform = errors.New("keyring: unsupported operating system (Linux, macOS, and BSD only)")
+
+	// ErrPublishedNotDurable reports a narrow, post-publication failure in
 	// Store: the entry file is already visible under its final name
 	// (Load will find it) but the directory fsync that would make the
 	// rename durable did not succeed. A later Store of a different

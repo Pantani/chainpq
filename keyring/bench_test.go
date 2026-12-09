@@ -11,7 +11,7 @@ import (
 // temp-file write. Dominated by Argon2id at the shipped default
 // (time=3, memory=64 MiB, threads=4).
 func BenchmarkStore(b *testing.B) {
-	dir := b.TempDir()
+	dir := privateDir(b)
 	k, err := keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})
 	if err != nil {
 		b.Fatalf("Open: %v", err)
@@ -31,7 +31,7 @@ func BenchmarkStore(b *testing.B) {
 // BenchmarkLoad measures the Load cycle: Argon2id derivation,
 // XChaCha20 open, and wallet.Restore. Dominated by Argon2id.
 func BenchmarkLoad(b *testing.B) {
-	dir := b.TempDir()
+	dir := privateDir(b)
 	k, err := keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})
 	if err != nil {
 		b.Fatalf("Open: %v", err)
