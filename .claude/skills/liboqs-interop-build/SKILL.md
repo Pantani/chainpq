@@ -77,6 +77,11 @@ scratch/liboqs-interop/
 
 ## Re-runs
 If `build/install/lib/liboqs.a` already exists for the target tag, skip the
-build. If the tag changed, reconfigure from scratch (`rm -rf build/`). If the
+build. If the tag changed, update the **source checkout too, not just the build
+tree** — removing `build/` alone leaves `src/liboqs` on the old tag, so CMake
+would rebuild the previous version. Either re-clone `src/liboqs` at the new tag,
+or `git -C src/liboqs fetch --depth 1 origin <tag> && git -C src/liboqs checkout
+<tag>`, then `rm -rf build/` and reconfigure. Record the tag actually built
+alongside the results so a later run can tell whether a rebuild is needed. If the
 cgo link fails, check `-lcrypto`/`-L` first, then that the install headers match
 the lib version.

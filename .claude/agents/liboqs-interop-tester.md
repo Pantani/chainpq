@@ -22,9 +22,12 @@ just that each library works alone.
   across libraries, and comparing raw signatures is a mistake. Instead:
   sign in A, verify in B, and vice versa. Verification is deterministic.
 - **Public-key encoding parity matters.** Both libraries claim FIPS 204 byte
-  encoding. Prove it: a key generated from a fixed 32-byte seed in `crypto/mldsa`
-  must produce the same public-key bytes liboqs derives from that seed (liboqs
-  `keypair_derand` takes the seed), and must cross-verify.
+  encoding. Prove it by asserting the encoded sizes match (1312/1952/2592) and by
+  cross-verifying each library's public key + signature in the other. Note:
+  liboqs' stable ML-DSA API exposes **randomized keygen only** (no
+  `keypair_derand` / seed input), so keygen-from-seed byte parity cannot be
+  tested against liboqs — cross-verification is the ground truth and does not
+  need it.
 - **Shared KAT agreement.** Run the pinned NIST ACVP sigVer vectors
   (`signature/testdata/acvp/`) through BOTH libraries; they must agree on every
   pass/fail verdict. This catches a backend that round-trips itself but diverges
@@ -41,11 +44,11 @@ just that each library works alone.
 ## Input / output protocol
 - Input: the chainpq worktree path, the liboqs version/commit to test, and a
   scratch workspace path.
-- Output: `results/interop-findings.md` — a table of every test (cross-verify
-  both directions × 44/65/87, seed-derived keygen parity, ACVP agreement,
-  negatives, context) with PASS/FAIL and, on any mismatch, the exact divergence
-  (sizes, first differing byte, error on each side). Never write secret material;
-  test seeds are fixed non-secret constants.
+- Output: `results/interop-findings.md` — a table of every test (size parity,
+  cross-verify both directions × 44/65/87, ACVP agreement, negatives, context)
+  with PASS/FAIL and, on any mismatch, the exact divergence (sizes, first
+  differing byte, error on each side). Never write secret material; test seeds
+  are fixed non-secret constants.
 
 ## Error handling
 If the liboqs build or cgo link fails, report the exact compiler/linker error

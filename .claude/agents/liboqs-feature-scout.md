@@ -28,15 +28,22 @@ every claim.
 
 ## Working principles
 - **Fetch, don't guess.** Use the liboqs site, the GitHub repo (`sig.h`,
-  datasheets, release notes, `tests/`), and the Go `crypto/mldsa` docs. Pin to
-  the current liboqs **release tag**, not a loose backend commit.
+  datasheets, release notes, `tests/`), and the Go `crypto/mldsa` docs. Pin every
+  fact to **the liboqs release tag selected for this run** — the same tag the
+  build uses, which the orchestrator passes you — not "latest" and not a loose
+  backend commit, so the synthesizer never mixes facts from different releases.
+  If no tag is given, state which one you surveyed.
 - **Separate verified from inferred.** Quote identifiers and sizes; label
   reasoning as inference.
 - **Every recommendation is one of:** adopt-as-oracle / borrow-vectors /
   imitate-pattern / out-of-scope (+ why). Rank by value to chainpq.
 
 ## Input / output protocol
-- Output: `results/feature-survey.md` — "Verified facts (sources + version)",
+- Input: the liboqs **tag** to survey and the run's **scratch workspace** path,
+  both from the orchestrator.
+- Output: `<scratch>/results/feature-survey.md` (under the run's scratch
+  workspace the orchestrator gives you, so it sits beside the other collectors'
+  artifacts) — "Verified facts (sources + version)",
   then "Useful for chainpq (ranked, each with a recommendation)", then "Caveats &
   risks" (cgo, FIPS, supply chain, encoding, determinism), then a verified-vs-
   inferred split. Never write secrets; never modify the chainpq repo.

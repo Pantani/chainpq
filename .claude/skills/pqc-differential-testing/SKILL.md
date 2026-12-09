@@ -35,6 +35,13 @@ every differential test on verification instead.
 3. **Negative cases.** Tamper the signature, tamper the message, use a
    wrong-length key, use a wrong context — both libraries must **reject
    identically**. Agreement on rejection matters as much as agreement on accept.
+   One caveat for the wrong-length key: liboqs' verify takes a public-key pointer
+   with **no length argument** — it reads exactly `length_public_key` bytes. A
+   short key is an out-of-bounds read, and a key with an extra byte can verify in
+   liboqs while chainpq rejects it on length. So the cgo bridge must validate
+   `len(pk)` against the scheme's expected size and classify a mismatch as a
+   **bridge-side rejection**, not a liboqs verdict — otherwise the two "reject"
+   for different reasons (or liboqs reads out of bounds).
 
 4. **Context / domain separation (FIPS 204).** Sign with a non-empty context in
    A, verify with the same context in B (succeed) and with empty/wrong context

@@ -20,12 +20,16 @@ in one scratch workspace all agents read.
 - `interop-report-synthesizer` (lead) → reconciles with `docs/`
 
 ## Phase 0: context check (initial vs re-run vs partial)
-Look for the scratch workspace and prior artifacts:
-- No `scratch/liboqs-interop/` → **initial run**: do everything.
-- Artifacts exist + user asks for one part ("just re-benchmark", "rebuild the
-  bridge") → **partial re-run**: re-invoke only that agent; reuse the rest.
-- Artifacts exist + liboqs tag changed or user gives a new target → **new run**:
-  move prior results to `results_prev/`, rebuild.
+Look for the scratch workspace and prior artifacts, and decide **in this order**
+(a changed target always wins over a partial re-run, so a re-benchmark never
+reuses a stale build of a different version):
+1. No `scratch/liboqs-interop/` → **initial run**: do everything.
+2. The requested liboqs tag differs from the one the prior build used (read it
+   from the prior artifacts), or the user gives a new target → **new run**: move
+   prior results to `results_prev/` and rebuild — even if the user asked for only
+   one part (e.g. "re-benchmark 0.16.0" when the build is 0.15.0 rebuilds first).
+3. Same tag + user asks for one part ("just re-benchmark", "rebuild the bridge")
+   → **partial re-run**: re-invoke only that agent; reuse the rest.
 Confirm the plan in one line before a long build.
 
 ## Phase 1: build (shared, sequential — do first)

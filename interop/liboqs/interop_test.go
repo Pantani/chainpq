@@ -125,6 +125,34 @@ func TestLiboqsSignChainpqVerify(t *testing.T) {
 	}
 }
 
+// TestBridgeRejectsWrongLengthKey: the bridge validates the public-key length
+// before calling liboqs (which takes no length argument), so a short or
+// extra-byte key is rejected as a bridge-side failure, not read out of bounds.
+func TestBridgeRejectsWrongLengthKey(t *testing.T) {
+	for _, s := range schemes {
+		t.Run(s.name, func(t *testing.T) {
+			key, err := signature.NewFromSeed(s.ch, fixedSeed(byte(s.oqs)))
+			if err != nil {
+				t.Fatalf("keygen: %v", err)
+			}
+			pk := key.PublicKey()
+			sig, err := key.Sign(testMsg, nil)
+			if err != nil {
+				t.Fatalf("sign: %v", err)
+			}
+			if !liboqs.Verify(s.oqs, pk, testMsg, sig, nil) {
+				t.Fatal("correct-length key should verify")
+			}
+			if liboqs.Verify(s.oqs, pk[:len(pk)-1], testMsg, sig, nil) {
+				t.Error("short key must be rejected by the bridge")
+			}
+			if liboqs.Verify(s.oqs, append(append([]byte(nil), pk...), 0x00), testMsg, sig, nil) {
+				t.Error("extra-byte key must be rejected by the bridge")
+			}
+		})
+	}
+}
+
 // TestContextParity: FIPS 204 context domain separation must agree in both
 // directions — same context verifies, a different/empty context is rejected.
 func TestContextParity(t *testing.T) {

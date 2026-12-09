@@ -75,7 +75,18 @@ func cptr(b []byte, scratch *byte) *C.uint8_t {
 func Version() string { return C.GoString(C.xq_version()) }
 
 // Verify verifies sig over msg (with context ctx) under pk using liboqs.
+//
+// liboqs' verify takes a public-key pointer with NO length argument: it reads
+// exactly length_public_key bytes. So a short pk would be an out-of-bounds read,
+// and a pk with an extra byte could verify in liboqs while chainpq rejects it on
+// length. We therefore validate the pk length here and treat a mismatch as a
+// bridge-side rejection (return false) — distinct from a liboqs verdict on a
+// correctly sized key. (sig carries its own length argument, so liboqs bounds it.)
 func Verify(scheme int, pk, msg, sig, ctx []byte) bool {
+	want, ok := oqsPKLen[scheme]
+	if !ok || len(pk) != want {
+		return false
+	}
 	var sc byte
 	rc := C.xq_verify(C.int(scheme),
 		cptr(msg, &sc), C.size_t(len(msg)),
