@@ -51,10 +51,20 @@ archives:
       - goos: windows
         formats:
           - zip
+    # Stamp the bundled docs with the commit date too: mod_timestamp only
+    # covers the binary, and GoReleaser otherwise copies each source file's
+    # checkout mtime into the archive, which breaks reproducibility (two clean
+    # checkouts of the same tag would yield different archives/checksums).
     files:
-      - LICENSE
-      - README.md
-      - CHANGELOG.md
+      - src: LICENSE
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: README.md
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: CHANGELOG.md
+        info:
+          mtime: "{{ .CommitDate }}"
 
 checksum:
   name_template: "checksums.txt"
