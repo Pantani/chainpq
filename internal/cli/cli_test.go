@@ -140,7 +140,7 @@ func TestRun_KeysNew_JSON(t *testing.T) {
 }
 
 func TestRun_KeysNew_MnemonicOut(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	path := filepath.Join(dir, "backup.txt")
 	code, stdout, stderr := runCLI(t, []string{"keys", "new", "--mnemonic-out", path}, "")
 	if code != ExitOK {
@@ -166,7 +166,7 @@ func TestRun_KeysNew_MnemonicOut(t *testing.T) {
 }
 
 func TestRun_KeysNew_MnemonicOutJSON(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "backup.txt")
+	path := filepath.Join(privateDir(t), "backup.txt")
 	code, stdout, _ := runCLI(t, []string{"keys", "new", "--mnemonic-out", path, "--json"}, "")
 	if code != ExitOK {
 		t.Fatalf("exit code: got %d", code)
@@ -184,7 +184,7 @@ func TestRun_KeysNew_MnemonicOutJSON(t *testing.T) {
 }
 
 func TestRun_KeysNew_MnemonicOutExistsFails(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "backup.txt")
+	path := filepath.Join(privateDir(t), "backup.txt")
 	if err := os.WriteFile(path, []byte("existing"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestRun_KeysShow_StdinMnemonic(t *testing.T) {
 }
 
 func TestRun_KeysShow_FileAndJSON(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "phrase.txt")
+	path := filepath.Join(privateDir(t), "phrase.txt")
 	if err := os.WriteFile(path, []byte(testMnemonic+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,7 @@ func TestRun_KeysSign_Base64JSON(t *testing.T) {
 }
 
 func TestRun_KeysSign_SeparateFiles(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	mn := filepath.Join(dir, "m.txt")
 	msg := filepath.Join(dir, "msg.bin")
 	if err := os.WriteFile(mn, []byte(testMnemonic+"\n"), 0o600); err != nil {
@@ -390,7 +390,7 @@ func TestRun_KeysSign_MissingMnemonicFile(t *testing.T) {
 }
 
 func TestRun_KeysVerify_OK(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	msgPath := filepath.Join(dir, "msg.bin")
 	if err := os.WriteFile(msgPath, []byte("payload"), 0o600); err != nil {
 		t.Fatal(err)
@@ -433,7 +433,7 @@ func TestRun_KeysVerify_OK(t *testing.T) {
 }
 
 func TestRun_KeysVerify_Mismatch(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	// Build a valid pubkey/signature pair over "A", then verify against "B".
 	signCode, signOut, _ := runCLI(t,
 		[]string{"keys", "sign", "--json"},
@@ -474,7 +474,7 @@ func TestRun_KeysVerify_Mismatch(t *testing.T) {
 }
 
 func TestRun_KeysVerify_Base64(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	signCode, signOut, _ := runCLI(t,
 		[]string{"keys", "sign", "--format", "base64", "--json"},
 		testMnemonic+"\nm")
@@ -549,7 +549,7 @@ func TestRun_KeysVerify_BadPubkey(t *testing.T) {
 }
 
 func TestRun_KeysVerify_BadSigFormat(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	pub := filepath.Join(dir, "pub")
 	sig := filepath.Join(dir, "sig")
 	if err := os.WriteFile(pub, []byte(hex.EncodeToString(bytes.Repeat([]byte{0}, 1952))), 0o600); err != nil {
@@ -632,4 +632,16 @@ func TestPublicView_JSON(t *testing.T) {
 	if fmt.Sprintf("%+v", back) != fmt.Sprintf("%+v", v) {
 		t.Fatalf("round-trip mismatch: %+v vs %+v", back, v)
 	}
+}
+
+// privateDir returns a fresh temporary directory narrowed to mode 0700.
+// testing.TB.TempDir creates its directories with the process umask
+// applied to 0777 (typically 0755), which keyring.Open refuses.
+func privateDir(tb testing.TB) string {
+	tb.Helper()
+	dir := tb.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		tb.Fatalf("Chmod: %v", err)
+	}
+	return dir
 }

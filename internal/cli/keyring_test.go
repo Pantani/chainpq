@@ -25,7 +25,7 @@ func runKeyringAddCmd(t *testing.T, dir string, extraArgs ...string) (int, strin
 // keyring entry through the CLI.
 func TestKeyring_AddShowListSignDelete(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 
 	code, stdout, stderr := runKeyringAddCmd(t, dir)
 	if code != ExitOK {
@@ -76,7 +76,7 @@ func TestKeyring_AddShowListSignDelete(t *testing.T) {
 // TestKeyring_AddJSON exercises the --json output path.
 func TestKeyring_AddJSON(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	code, stdout, stderr := runKeyringAddCmd(t, dir, "--json")
 	if code != ExitOK {
 		t.Fatalf("add --json rc=%d stderr=%s", code, stderr)
@@ -93,7 +93,7 @@ func TestKeyring_AddJSON(t *testing.T) {
 // TestKeyring_ListJSON confirms the --json flag emits a JSON array.
 func TestKeyring_ListJSON(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
 	}
@@ -113,7 +113,7 @@ func TestKeyring_ListJSON(t *testing.T) {
 // TestKeyring_AddKEKFromEnv proves --kek-env wins over stdin for the
 // KEK source.
 func TestKeyring_AddKEKFromEnv(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	t.Setenv("KR_PW", kekTest)
 	args := []string{"keyring", "add", "envtest", "--keyring-dir", dir, "--kek-env", "KR_PW"}
 	code, _, stderr := runCLI(t, args, testMnemonic+"\n")
@@ -131,7 +131,7 @@ func TestKeyring_AddKEKFromEnv(t *testing.T) {
 // TestKeyring_AddDuplicate proves re-adding under the same name fails.
 func TestKeyring_AddDuplicate(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("first add rc=%d stderr=%s", code, stderr)
 	}
@@ -148,7 +148,7 @@ func TestKeyring_AddDuplicate(t *testing.T) {
 // ExitFail and a non-leaky message.
 func TestKeyring_SignWrongKEK(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
 	}
@@ -163,7 +163,7 @@ func TestKeyring_SignWrongKEK(t *testing.T) {
 // TestKeyring_DeleteNoYes proves delete without --yes is refused.
 func TestKeyring_DeleteNoYes(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
 	}
@@ -179,7 +179,7 @@ func TestKeyring_DeleteNoYes(t *testing.T) {
 // TestKeyring_ShowMissing proves show on an unknown name fails cleanly.
 func TestKeyring_ShowMissing(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	code, _, stderr := runCLI(t, []string{"keyring", "show", "ghost", "--keyring-dir", dir}, "")
 	if code != ExitFail {
 		t.Fatalf("show missing rc=%d, want ExitFail; stderr=%s", code, stderr)
@@ -226,7 +226,7 @@ func TestKeyring_HelpArg(t *testing.T) {
 // also works.
 func TestKeyring_FlagsBeforeName(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	args := []string{"keyring", "add", "--keyring-dir", dir, "alt"}
 	stdin := fmt.Sprintf("%s\n%s\n", kekTest, testMnemonic)
 	code, _, stderr := runCLI(t, args, stdin)
@@ -239,7 +239,7 @@ func TestKeyring_FlagsBeforeName(t *testing.T) {
 // with ExitUsage.
 func TestKeyring_AddMissingName(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	code, _, stderr := runCLI(t, []string{"keyring", "add", "--keyring-dir", dir},
 		fmt.Sprintf("%s\n%s\n", kekTest, testMnemonic))
 	if code != ExitUsage {
@@ -259,7 +259,7 @@ func TestKeyring_AddBadFlag(t *testing.T) {
 // TestKeyring_AddBadScheme proves derivation flag errors propagate.
 func TestKeyring_AddBadScheme(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	args := []string{"keyring", "add", "test", "--keyring-dir", dir, "--scheme", "nope"}
 	stdin := fmt.Sprintf("%s\n%s\n", kekTest, testMnemonic)
 	code, _, _ := runCLI(t, args, stdin)
@@ -272,7 +272,7 @@ func TestKeyring_AddBadScheme(t *testing.T) {
 // rejected.
 func TestKeyring_AddEmptyKEK(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	stdin := fmt.Sprintf("\n%s\n", testMnemonic) // empty KEK
 	code, _, stderr := runCLI(t, []string{"keyring", "add", "test", "--keyring-dir", dir}, stdin)
 	if code != ExitFail {
@@ -284,7 +284,7 @@ func TestKeyring_AddEmptyKEK(t *testing.T) {
 // as a wallet-restore error without leaking the phrase.
 func TestKeyring_AddBadMnemonic(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	badPhrase := "not actually a bip39 mnemonic phrase at all here nope"
 	stdin := fmt.Sprintf("%s\n%s\n", kekTest, badPhrase)
 	code, _, stderr := runCLI(t, []string{"keyring", "add", "test", "--keyring-dir", dir}, stdin)
@@ -299,7 +299,7 @@ func TestKeyring_AddBadMnemonic(t *testing.T) {
 // TestKeyring_DeleteMissing proves delete on an unknown name fails.
 func TestKeyring_DeleteMissing(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	code, _, _ := runCLI(t, []string{"keyring", "delete", "ghost", "--yes", "--keyring-dir", dir}, "")
 	if code != ExitFail {
 		t.Fatalf("rc=%d, want ExitFail", code)
@@ -309,7 +309,7 @@ func TestKeyring_DeleteMissing(t *testing.T) {
 // TestKeyring_SignJSON confirms the --json path on sign.
 func TestKeyring_SignJSON(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
 	}
@@ -331,7 +331,7 @@ func TestKeyring_SignJSON(t *testing.T) {
 // TestKeyring_SignBadFormat proves the --format flag is validated.
 func TestKeyring_SignBadFormat(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
 	}
@@ -346,7 +346,7 @@ func TestKeyring_SignBadFormat(t *testing.T) {
 // TestKeyring_MnemonicFromFile exercises --mnemonic-file.
 func TestKeyring_MnemonicFromFile(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	mf := filepath.Join(dir, "phrase.txt")
 	if err := writeMnemonicFile(mf, testMnemonic); err != nil {
 		t.Fatalf("write phrase: %v", err)
@@ -362,7 +362,7 @@ func TestKeyring_MnemonicFromFile(t *testing.T) {
 // rejected.
 func TestKeyring_ExtraPositional(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	code, _, _ := runCLI(t, []string{"keyring", "add", "a", "b", "--keyring-dir", dir}, "")
 	if code != ExitUsage {
 		t.Fatalf("rc=%d, want ExitUsage", code)

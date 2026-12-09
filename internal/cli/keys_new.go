@@ -78,8 +78,13 @@ func emitNewStdoutMode(a *newKeysArgs, phrase string, v publicView, stdout, stde
 			publicView: v,
 		})
 	}
-	_, _ = fmt.Fprint(stdout, mnemonicBanner)
-	_, _ = fmt.Fprintf(stdout, "mnemonic:    %s\n\n", phrase)
+	// stdout is the only place this mnemonic exists. If the write fails
+	// (closed pipe, full disk behind a redirect) the wallet was never
+	// delivered, and exiting 0 would tell the caller a backup exists.
+	if _, err := fmt.Fprintf(stdout, "%smnemonic:    %s\n\n", mnemonicBanner, phrase); err != nil {
+		_, _ = fmt.Fprintf(stderr, "chainpq keys new: write mnemonic: %v\n", err)
+		return ExitFail
+	}
 	_ = writeView(stdout, v, false)
 	return ExitOK
 }

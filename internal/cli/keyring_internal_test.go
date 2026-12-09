@@ -57,7 +57,7 @@ func TestWriteKeyringSignJSONError(t *testing.T) {
 // Linux and HOME on darwin so the resolved path lands inside a test
 // directory.
 func TestResolveKeyringDirDefault(t *testing.T) {
-	root := t.TempDir()
+	root := privateDir(t)
 	if runtime.GOOS == "darwin" {
 		t.Setenv("HOME", root)
 	} else {
@@ -87,7 +87,7 @@ func TestPeelLeadingNameEmpty(t *testing.T) {
 // no --keyring-dir flag, relying on the XDG/HOME override. This
 // exercises resolveKeyringDir's empty-flag branch end-to-end.
 func TestKeyring_AddDefaultDir(t *testing.T) {
-	root := t.TempDir()
+	root := privateDir(t)
 	if runtime.GOOS == "darwin" {
 		t.Setenv("HOME", root)
 	} else {
@@ -109,7 +109,7 @@ func TestKeyring_AddDefaultDir(t *testing.T) {
 // return.
 func TestKeyring_AddEmptyMnemonicFile(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	mf := filepath.Join(dir, "empty")
 	// An empty file's first line is empty; readMnemonic rejects it.
 	if err := writeMnemonicFileNoNewline(mf, ""); err != nil {
@@ -133,7 +133,7 @@ func writeMnemonicFileNoNewline(path, content string) error {
 // error branch when readMessage fails after a successful KEK read.
 func TestKeyring_SignMessageFileMissing(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
 	}
@@ -172,7 +172,7 @@ func TestReadKEKEnvEmpty(t *testing.T) {
 // intended message.
 func TestReadMessageOversized(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	mf := filepath.Join(dir, "big")
 	// maxMessageLen+1 bytes so the limited reader hits the limit.
 	data := bytes.Repeat([]byte{'a'}, maxMessageLen+1)
@@ -189,7 +189,7 @@ func TestReadMessageOversized(t *testing.T) {
 // equality.
 func TestReadMessageAtExactLimit(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	mf := filepath.Join(dir, "atlimit")
 	data := bytes.Repeat([]byte{'a'}, maxMessageLen)
 	if err := os.WriteFile(mf, data, 0o600); err != nil {
@@ -249,7 +249,7 @@ func TestLoadMnemonicAndMessageFromStdinAtExactLimit(t *testing.T) {
 // no signature leaking to stdout.
 func TestKeyring_SignOversizedMessage(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := privateDir(t)
 	if code, _, stderr := runKeyringAddCmd(t, dir); code != ExitOK {
 		t.Fatalf("seed add rc=%d stderr=%s", code, stderr)
 	}
