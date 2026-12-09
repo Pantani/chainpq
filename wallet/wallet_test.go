@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -431,6 +432,45 @@ func TestStringRedacted(t *testing.T) {
 	w.Destroy()
 	if got := w.String(); got != "chainpq.Wallet(fingerprint=)" {
 		t.Fatalf("String after Destroy = %q, want empty fingerprint form", got)
+	}
+}
+
+// TestValueFormatDoesNotLeakXi guards the case Format cannot: Format has a
+// pointer receiver, so a Wallet formatted by value (a dereferenced copy) is
+// dumped by reflection instead. No verb may then print the retained xi in any
+// rendering fmt uses for a byte slice — decimal list, hex, Go syntax, or raw
+// bytes. The copy is made through reflect because a plain `*w` is exactly what
+// `go vet -copylocks` rejects; vet is the only tool that does, so the type must
+// be safe on its own.
+func TestValueFormatDoesNotLeakXi(t *testing.T) {
+	t.Parallel()
+	vf := loadVectors(t)
+	base := vf.Cases[0]
+
+	w := mustRestore(t, base.Mnemonic, base.Passphrase, base.params())
+	byValue := reflect.ValueOf(w).Elem().Interface()
+
+	xi, err := hex.DecodeString(base.Inputs.Xi)
+	if err != nil || len(xi) == 0 {
+		t.Fatalf("vector xi: decode failed (len %d): %v", len(xi), err)
+	}
+	renderings := []string{
+		strings.Trim(fmt.Sprintf("%d", xi), "[]"),
+		strings.Trim(fmt.Sprintf("%x", xi), "[]"),
+		strings.Trim(fmt.Sprintf("%X", xi), "[]"),
+		strings.TrimSuffix(strings.TrimPrefix(fmt.Sprintf("%#v", xi), "[]byte{"), "}"),
+		string(xi),
+	}
+
+	for _, verb := range []string{"%v", "%+v", "%#v", "%d", "%x", "%X", "%s", "%q"} {
+		out := fmt.Sprintf(verb, byValue)
+		for i, r := range renderings {
+			if strings.Contains(out, r) {
+				t.Fatalf("Sprintf(%q) of a Wallet value leaked xi (rendering %d)", verb, i)
+			}
+		}
+		assertNoSecret(t, out, base.Mnemonic, base.Passphrase)
+		assertNoSecretHex(t, out, base.Seed, base.Inputs.Xi)
 	}
 }
 

@@ -13,9 +13,9 @@
 //
 // # Secret handling
 //
-// A Wallet keeps only the derived ML-DSA key handle, the derived 32-byte xi
-// seed (retained solely so Destroy can wipe it), and the non-secret derivation
-// Params. It deliberately does not retain the mnemonic or passphrase: those are
+// A Wallet keeps only the derived ML-DSA key handle, a closure over the derived
+// 32-byte xi seed (retained solely so Destroy can wipe it), and the non-secret
+// derivation Params. It deliberately does not retain the mnemonic or passphrase: those are
 // immutable Go strings that cannot be wiped, so holding them would only widen
 // the window a secret lives in memory. The Wallet never marshals, never logs,
 // and its String method is redacted. There is no exported accessor for the
@@ -42,8 +42,8 @@ const fingerprintBytes = 16
 
 // Seams over the collaborators whose failure modes are otherwise unreachable in
 // CI: NewMnemonic24 fails only on a crypto/rand read error, and NewFromSeed
-// fails here only when the crypto/mldsa backend is unavailable (the FIPS 140-3
-// build). Production code binds the real functions; tests rebind them to cover
+// fails here only when the crypto/mldsa backend is unavailable (a FIPS 140-3
+// module v1.0.0 build). Production code binds the real functions; tests rebind them to cover
 // the wrapped-error paths.
 var (
 	newMnemonic24   = mnemonic.NewMnemonic24
@@ -56,12 +56,18 @@ var (
 // usable. It is safe for concurrent signing (the underlying crypto/mldsa key
 // is), but Destroy must not race with other methods. The Wallet holds secret
 // material, so it is always used through a pointer and must not be copied —
-// the _ noCopy field makes `go vet -copylocks` enforce this at build time.
+// the _ noCopy field makes `go vet -copylocks` report a copy. That check runs
+// under `go vet` and the linters only: `go build`, `go run`, and `go test`
+// accept a copy, and Format has a pointer receiver, so a copied value is
+// formatted by reflection. The retained xi is therefore reachable only through
+// the wipeXi closure, never through a field: fmt prints a func as an address
+// under every verb, whereas it follows a slice always and a pointer under the
+// verbs a pointer does not support (%s, %q).
 type Wallet struct {
 	_      noCopy
 	params derivation.Params
 	key    *signature.Key
-	xi     []byte
+	wipeXi func()
 }
 
 // Create generates a fresh 24-word BIP-39 mnemonic and returns the wallet
@@ -89,7 +95,7 @@ func Restore(mnemonic, passphrase string, params derivation.Params) (*Wallet, er
 }
 
 // newWallet derives xi for the inputs and builds the key for the scheme named
-// in params, retaining xi for Destroy. DeriveSeed performs all params and
+// in params, retaining xi (inside the wipeXi closure) for Destroy. DeriveSeed performs all params and
 // mnemonic validation, so the validation lives in exactly one place. On any
 // failure the derived xi is wiped before returning.
 func newWallet(phrase, passphrase string, params derivation.Params) (*Wallet, error) {
@@ -102,7 +108,7 @@ func newWallet(phrase, passphrase string, params derivation.Params) (*Wallet, er
 		wipe.Bytes(xi)
 		return nil, err
 	}
-	return &Wallet{params: params, key: key, xi: xi}, nil
+	return &Wallet{params: params, key: key, wipeXi: func() { wipe.Bytes(xi) }}, nil
 }
 
 // Scheme reports the ML-DSA scheme this wallet uses, as fixed by its creation
@@ -171,7 +177,7 @@ func (w *Wallet) String() string {
 
 // Format writes the same redacted description as String for every value verb,
 // including %#v and %d, so reflection-based formatting never reaches the
-// unexported xi or key fields. %T and %p do not route through Format: they
+// unexported fields. %T and %p do not route through Format: they
 // print the type name and pointer address, which carry no secret material.
 func (w *Wallet) Format(f fmt.State, _ rune) {
 	_, _ = fmt.Fprint(f, w.String())
@@ -186,7 +192,9 @@ func (w *Wallet) Format(f fmt.State, _ rune) {
 // its bytes cannot be zeroed here. Dropping the reference lets the collector
 // reclaim it, but does not guarantee the memory is cleared promptly.
 func (w *Wallet) Destroy() {
-	wipe.Bytes(w.xi)
-	w.xi = nil
+	if w.wipeXi != nil {
+		w.wipeXi()
+	}
+	w.wipeXi = nil
 	w.key = nil
 }
