@@ -16,7 +16,10 @@ readiness. Two reviews are recorded:
 ## 1. Clean-code audit (2026-12-07)
 
 **Scope:** `./...` (root module) plus a full lint/vet/test pass over all 9
-per-module adapters. **Mode:** originally read-only; the four findings were then
+per-module adapters. Manual line-reading covered every core file plus the
+Ethereum adapter (the behavioral-contract, secret-handling, and architecture
+judgments); the other 8 adapters were characterized with `vet`+`test`, **not**
+line-audited. **Mode:** originally read-only; the four findings were then
 acted on at the user's request (see each **Resolution**). **Toolchain:** go
 1.27.4 · golangci-lint 2.15.0. **Standard:** Robert C. Martin's practices (Clean
 Code, SOLID, component principles, Clean Architecture, TDD), adapted to
@@ -216,7 +219,10 @@ no wipe stronger than `Zero()`. Same limits the whole library operates under.
   `newMaster → deriveHardened → combine` (never panics; never returns bytes with
   an error; success leaf is a valid 32-byte nonzero non-overflowing scalar;
   deterministic). `FuzzCombine` drives the scalar add directly (only ever fails
-  with `errInvalidChild`; success child nonzero). Both ran clean for 20 s (6.2M
+  with `errInvalidChild`; success child nonzero) — its success-path cross-check
+  re-applies the same `ModNScalar.SetByteSlice` + `Add` that `combine` uses, so
+  it shares `combine`'s first-32-byte truncation and is a *consistency* check,
+  not an independent oracle. Both ran clean for 20 s (6.2M
   and 8.3M executions, 0 crashers); corpus persisted under
   `experimental/pqhdv010/testdata/fuzz/`.
 

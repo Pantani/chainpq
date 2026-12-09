@@ -19,6 +19,12 @@ Each adapter wires the core library in with a local `replace
 github.com/Pantani/chainpq => ../..`; the module is not published, so consumers
 outside this repository add their own `replace`.
 
+A committed **test-only** module, `interop/liboqs`, exists for the liboqs
+differential-oracle harness (see [LIBOQS-INTEROP.md](LIBOQS-INTEROP.md)). It is
+never imported by the shipped library, its only direct requirement is the core
+via a local `replace`, and it is **excluded** from the per-module inventory
+below.
+
 ## Core library (root module)
 
 | Dependency | Version | License | Why it is used |

@@ -52,7 +52,10 @@ an external blocker; **P3** is a known gap with a concrete obstacle.
 
 Everything below ships with ≥90% per-package coverage, strict complexity budgets
 (cyclomatic ≤6, cognitive ≤8), race-clean tests, fuzzing with a persisted
-corpus, and parity against the pinned official vectors.
+corpus, and parity against the pinned official vectors. The one exception to the
+coverage threshold is the reference CLI (`cmd/chainpq`), a thin shim the
+coverage gate excludes by design (0%); its logic lives in the library packages
+below, which meet the threshold.
 
 **Core library**
 
@@ -100,9 +103,10 @@ experiments, **not** protocol activation. See [adapters/README.md](../adapters/R
 and the per-adapter detail in [COMPATIBILITY.md](COMPATIBILITY.md).
 
 **Hardening & supply chain**: benchmarks, extended fuzzing, `govulncheck` across
-all ten modules (root now **0** reachable, down from 26 after dropping
-`btcd`/`btcutil` for an in-tree hardened BIP-32 — reviewed in
-[ASSURANCE.md](ASSURANCE.md)), dependency/license review
+all ten modules (root now **0**; the 26 prior advisories were all
+non-reachable — flagged in required-but-uncalled modules, not an active risk —
+and were cleared by dropping `btcd`/`btcutil` for an in-tree hardened BIP-32,
+reviewed in [ASSURANCE.md](ASSURANCE.md)), dependency/license review
 ([DEPENDENCIES.md](DEPENDENCIES.md)), CI matrix (Linux + macOS), and a
 test-only liboqs differential oracle ([LIBOQS-INTEROP.md](LIBOQS-INTEROP.md)).
 
