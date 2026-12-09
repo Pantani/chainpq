@@ -113,3 +113,47 @@ jobs:
             exit 1
           fi
           echo "gates passed in $count adapter modules"
+
+  # Differential / cross-verification tests of chainpq's stdlib crypto/mldsa
+  # backend against liboqs, used strictly as an out-of-process test oracle. It is
+  # a separate nested module behind the `liboqs` build tag (cgo), so it is not
+  # part of the root gates and adds no dependency to the shipped library. Its own
+  # job builds a pinned, minimal ML-DSA-only liboqs and runs it with the tag.
+  interop-liboqs:
+    name: interop (liboqs oracle)
+    runs-on: ubuntu-latest
+    env:
+      LIBOQS_VERSION: "0.16.0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+
+      - name: Install build deps
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libssl-dev
+
+      - name: Build liboqs (pinned, minimal ML-DSA static)
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$LIBOQS_VERSION" \
+            https://github.com/open-quantum-safe/liboqs "$RUNNER_TEMP/liboqs"
+          cmake -S "$RUNNER_TEMP/liboqs" -B "$RUNNER_TEMP/liboqs/build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DOQS_MINIMAL_BUILD="SIG_ml_dsa_44;SIG_ml_dsa_65;SIG_ml_dsa_87" \
+            -DOQS_BUILD_ONLY_LIB=ON -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/liboqs/install"
+          cmake --build "$RUNNER_TEMP/liboqs/build" --parallel
+          cmake --install "$RUNNER_TEMP/liboqs/build"
+
+      - name: Differential tests (liboqs oracle)
+        working-directory: interop/liboqs
+        env:
+          CGO_ENABLED: "1"
+          CGO_CFLAGS: "-I${{ runner.temp }}/liboqs/install/include"
+          CGO_LDFLAGS: "-L${{ runner.temp }}/liboqs/install/lib -loqs -lcrypto"
+        run: go test -tags=liboqs -race -v ./...
