@@ -39,11 +39,17 @@ the cgo bridge Go module in `scratch/liboqs-interop/harness`. Everything else
 depends on this, so it is not parallelized. Record the liboqs tag used.
 
 ## Phase 2: collect (parallel — independent)
-Run concurrently once the build exists:
-- `liboqs-interop-tester` → `pqc-differential-testing` → `results/interop-findings.md`
-- `pqc-benchmark-analyst` → `pqc-benchmarking` → `results/benchmark.md`
-- `liboqs-feature-scout` → `liboqs-feature-survey` → `results/feature-survey.md`
-  (the scout reads docs/source and can start in parallel with Phase 1).
+When you invoke each collector, pass it the run's **scratch workspace path** and
+the **liboqs tag** chosen in Phase 0/1, and have it write under
+`<scratch>/results/` so all artifacts sit together. In particular the scout must
+be given both the scratch path (its output goes to `<scratch>/results/`) and the
+selected tag (it surveys that tag, not "latest"). Run concurrently once the
+build exists:
+- `liboqs-interop-tester` → `pqc-differential-testing` → `<scratch>/results/interop-findings.md`
+- `pqc-benchmark-analyst` → `pqc-benchmarking` → `<scratch>/results/benchmark.md`
+- `liboqs-feature-scout` → `liboqs-feature-survey` → `<scratch>/results/feature-survey.md`
+  (the scout reads docs/source and can start in parallel with Phase 1, surveying
+  the selected tag).
 
 ## Phase 3: synthesize
 `interop-report-synthesizer` merges the three artifacts into
