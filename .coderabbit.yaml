@@ -1,0 +1,10 @@
+# CodeRabbit review settings. Path filters only exclude: a pattern without a
+# leading "!" would turn the list into an allowlist and stop all other review.
+reviews:
+  path_filters:
+    # Go native fuzz seed corpora (`go test fuzz v1` files). They are
+    # machine-generated inputs, enforced by scripts/check-fuzz-corpus.sh,
+    # and carry nothing a reviewer can act on; excluding them also keeps a
+    # PR that refreshes corpora under the plan's files-per-review limit,
+    # which counts only files left after these filters.
+    - "!**/testdata/fuzz/**"

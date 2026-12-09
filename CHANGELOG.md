@@ -1205,7 +1205,10 @@ All notable changes to chainpq are recorded here. The format follows
   plus inputs found by a bounded fuzz run (15s per target); no crash was
   found. New `scripts/check-fuzz-corpus.sh` fails when a `Fuzz*` function has
   no non-empty, well-formed corpus directory; it runs inside
-  `scripts/gates.sh` (so in CI for every module) and as `make fuzz-corpus`.
+  `scripts/gates.sh` (so in CI for every module) and as `make fuzz-corpus`. A
+  new `.coderabbit.yaml` excludes `**/testdata/fuzz/**` from automated
+  review: the files are generated inputs, and they pushed this change past
+  the reviewer's files-per-review limit.
 
 - **CI supply chain and local/CI parity.** `gocyclo` v0.6.0, `gocognit`
   v1.2.1, `govulncheck` v1.9.0, and `golangci-lint` v2.15.0 are pinned in the
