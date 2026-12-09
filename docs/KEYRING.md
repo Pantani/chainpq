@@ -17,9 +17,22 @@ user-chosen key-encryption key (KEK).
 | Linux/BSD  | `$XDG_DATA_HOME/chainpq/keyring/` (fallback `~/.local/share/chainpq/keyring/`) |
 | macOS      | `~/Library/Application Support/chainpq/keyring/`               |
 
+The keyring is supported on **Linux, macOS, and the BSDs only**. Its
+guarantees rest on Unix permission bits and `flock(2)`; on any other
+operating system (Windows included) the package compiles but every
+`keyring` command fails with `keyring: unsupported operating system`
+rather than run with weaker protection than this page describes. The
+directory must be on a filesystem that supports hard links, which is
+how an entry gets its final name without ever replacing another.
+
 Each entry is a standalone `<name>.json` file at mode `0600` inside a
 `0700` directory. Override the location with `--keyring-dir DIR` on
-any subcommand; the directory is created on demand. An `audit.log`
+any subcommand; the directory is created on demand at mode `0700`. A
+directory that **already exists** must not grant any group or other
+access: the keyring refuses it with an error naming its mode and
+leaves it untouched, because a command (even a read) must not change
+permissions on a path it did not create. Fix it with `chmod 700 DIR`
+and retry. An `audit.log`
 sits alongside the entry files; see [Audit log](#audit-log) below.
 
 ## Threat model
@@ -40,6 +53,13 @@ sits alongside the entry files; see [Audit log](#audit-log) below.
 - The KEK is **never** accepted as a command-line argument: the CLI
   rejects a missing or empty `--kek-env` variable so a shell with the
   variable unset cannot silently fall back to an empty-password KEK.
+- The two KEK sources are **not byte-equivalent**. A KEK read from
+  stdin is trimmed of surrounding whitespace (so a trailing newline
+  from `echo` does not become part of it); a KEK read from
+  `--kek-env` is used verbatim. A passphrase with a leading or
+  trailing space therefore unlocks an entry through the source that
+  sealed it and not through the other. Avoid surrounding whitespace in
+  a KEK, or always use the same source.
 - The stored plaintext (mnemonic + BIP-39 passphrase) never touches
   disk in the clear. It lives transiently in memory during Store/Load
   and is wiped best-effort when done.
@@ -128,10 +148,15 @@ k, err := keyring.OpenWithOptions(dir, keyring.Options{
   `ErrBadPassphrase` rather than decrypt under swapped derivation
   parameters.
 - Writes are atomic and fsynced: the tempfile is written, synced,
-  renamed into place, and the containing directory is synced before
-  the call returns. A power loss after `Store` returns leaves the
-  entry intact; a crash during the write leaves no half-written file
-  behind.
+  hard-linked to its final name, and the containing directory is
+  synced before the call returns. A power loss after `Store` returns
+  leaves the entry intact; a crash during the write leaves no
+  half-written file behind.
+- An entry is **never replaced**. The final name is created with a
+  hard link, which the filesystem refuses when the name is taken, so
+  two `keyring add` commands racing for one name yield exactly one
+  success and one "already exists" error. (A rename would silently
+  replace the first entry.)
 - No primitive is hand-rolled. Every byte comes from `crypto/rand`,
   `golang.org/x/crypto/argon2`, `golang.org/x/crypto/chacha20poly1305`,
   and `encoding/json`.

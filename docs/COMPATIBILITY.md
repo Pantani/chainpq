@@ -59,6 +59,17 @@ built in FIPS mode here.
 | BIP-39 | — | wordlist SHA-256 `2f5eed53…b24dbda` | `testdata/bip39/` (Trezor `b57a5ad…`) | pinned; parity _pending impl_ |
 | ML-DSA | FIPS 204 | Go stdlib `crypto/mldsa` | ML-DSA-44: pk 1312 B, sig 2420 B · ML-DSA-65: pk 1952 B, sig 3309 B · ML-DSA-87: pk 2592 B, sig 4627 B | sizes asserted in `signature`/`wallet` tests |
 | ML-DSA ACVP (sigVer) | FIPS 204 | NIST `ACVP-Server` commit `c719d09b`, full-file SHA-256 `4854f792…9173a` | `signature/testdata/acvp/ml-dsa-sigver.json` (external/pure/externalMu=false subset, secret keys stripped) | pinned; `signature.Verify` matches **45/45** NIST expected results (9 valid + 36 invalid), 15 × ML-DSA-44/65/87, contexts up to 255 B — an independent FIPS 204 oracle beyond the Go stdlib's own suite |
+| ML-DSA signing KAT (seed-keyed) | FIPS 204 | C2SP Wycheproof commit `20b25694`, Apache-2.0; per-file SHA-256 of the three upstream files in the vector file's `_source` | `signature/testdata/wycheproof/ml-dsa-sign-seed.json` (documented subset; `rnd` cases excluded) | pinned; deterministic signing is byte-identical for **133/133** valid cases (91 message + 42 external-mu) and the **12** invalid cases are rejected, across ML-DSA-44/65/87 (38 / 54 / 53 cases); internal test, no exported deterministic API |
+
+**FIPS 204 errata check (2026-12-09).** The standards body's publication page
+for FIPS 204 still lists the final of 2024-08-13 as the current document, with
+no supersession or withdrawal notice. It carries a planning note dated
+2026-07-31 that points to an errata spreadsheet of several minor issues to be
+corrected in a future update or revision. chainpq has read that note but has
+**not** reviewed the spreadsheet item by item, so it makes no claim about
+whether any listed issue touches encodings, key generation, or verification
+acceptance; an erratum in one of those areas would be a reason to re-check the
+pinned known-answer vectors. Nothing in the note changes a pin above.
 
 ## ML-DSA-65 constants (FIPS 204)
 
@@ -94,16 +105,51 @@ above (`signature/testdata/acvp/`).
   signing is hedged (randomized) by default in both libraries, so the same
   (key, message, context) produces a different signature on every call. Signature
   validity is verifier-defined and does not require reproducible bytes.
-- **Deterministic byte-identity is NOT achievable from chainpq.** noble's
-  `extraEntropy: false` sets `rnd = 0^32` and **reproduces the NIST deterministic
-  KAT byte-for-byte** (the FIPS 204 canonical deterministic signature). The Go
-  `crypto/mldsa` backend exposes **no** deterministic path: `PrivateKey.Sign`
-  returns a fresh randomized signature on every call even when handed a constant
-  all-zero randomness reader (three constant-input runs → three different
-  signatures). So chainpq cannot emit the canonical deterministic signature, and
-  **sigGen** KAT coverage (and any reproducible-signature feature) is blocked on
-  the backend until the stdlib exposes a deterministic / external-µ interface.
-  See [SECURITY.md](SECURITY.md).
+- **Deterministic byte-identity is available from the backend, and chainpq does
+  not expose it.** noble's `extraEntropy: false` sets `rnd = 0^32` and
+  **reproduces the NIST deterministic KAT byte-for-byte** (the FIPS 204
+  canonical deterministic signature). The Go `crypto/mldsa` backend has the same
+  capability under a separate method: `PrivateKey.SignDeterministic`, plus
+  external-mu signing through `crypto.MLDSAMu`. `PrivateKey.Sign` is the hedged
+  method and ignores its reader argument, so it returns a fresh signature on
+  every call even when handed a constant reader. chainpq's `signature.Key.Sign`
+  uses the hedged method by choice and its public API has no deterministic
+  signing; the deterministic method is called in tests only. See
+  [SECURITY.md](SECURITY.md).
+
+> **Correction (2026-12-09).** This section previously said the backend had no
+> deterministic path and that sigGen coverage was blocked on it. The 2026-12-08
+> check only gave `PrivateKey.Sign` a constant reader and did not try
+> `SignDeterministic`.
+
+### Signing known answers
+
+Signing is checked in CI against the pinned seed-keyed vectors in the table above
+(`signature/testdata/wycheproof/ml-dsa-sign-seed.json`, run by
+`signature/wycheproof_sign_internal_test.go`). For each case the test builds the
+key from the vector's 32-byte seed with `signature.NewFromSeed`, compares the
+public key, signs with the backend's deterministic method under the vector's
+context, requires a byte-identical signature, and verifies it through
+`signature.Verify`. Cases that give only a pre-hashed `mu` are signed through
+`crypto.MLDSAMu` and compared byte-for-byte; they cannot be verified, because
+there is no message and `crypto/mldsa` does not verify against an external `mu`.
+The invalid cases (a 256-byte context; seeds of 0, 31, and 33 bytes) must be
+rejected.
+
+The pin is a subset of the upstream files, 145 of 287 cases. What is left out:
+
+- **Explicit `rnd` (3 cases, one per parameter set).** `crypto/mldsa` has no way
+  to inject `rnd`: `Sign` draws its own and `SignDeterministic` fixes it to zero.
+- **Thinning for size (139 cases).** Within each upstream test group, of the
+  cases with no context that share the same flags, the first 2 are kept. Every
+  case with a context, every invalid case, and every other test group is
+  retained. The dropped test-case ids are listed per file in the vector file.
+
+**NIST ACVP sigGen stays unpinned**, for a reason other than determinism: its
+cases carry only the expanded private key, and `crypto/mldsa` imports the
+32-byte seed only, so no ACVP sigGen key can be loaded through the standard
+library. The same applies to the upstream vector files keyed by an expanded
+private key.
 
 ## Blockchain adapters
 
@@ -123,11 +169,11 @@ natively accept its ML-DSA-65 keys.
 | Cosmos SDK | v0.55.2 (`adapters/cosmos`) | ✅ signature/format parity + account-address derivation | cross-verify both directions holds; account address = `SHA256(pubkey)[:20]` via the SDK's own `mldsa65.PubKey.Address()` (see below); **mnemonic**-level derivation parity ❌ |
 | Cosmos SDK | v0.55.2 (`adapters/cosmos-next`) | ✅ same parity + address, re-asserted through a second, independent Go module graph | second module currently pinning the same `cosmos-sdk v0.55.2` as `adapters/cosmos` but through its own Go module graph, so API/release stability is exercised in CI; a build-info test (`TestLinkedSDKVersion`) asserts the linked version really is v0.55.2. When a newer SDK release adds `crypto/keys/mldsa65`, `adapters/cosmos` moves first while this module holds the previous release, re-establishing the cross-SDK-version matrix |
 | CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
-| Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**; the newer **EIP-8355** Draft 2026-07-30 proposes precompiles for all three parameter sets, but its test vectors have been merged and reverted upstream — its key encoding is not yet stable); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
+| Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**; the newer **EIP-8355** Draft 2026-07-30 proposes precompiles for all three parameter sets; its ML-DSA-65 and ML-DSA-87 verify vectors merged upstream on 2026-11-07 and a pull request to revert them is open — it is still Draft); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
 | Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (none exists — **BIP-360** (Pay-to-Merkle-Root; earlier drafts were named "QuBit" / P2QRH) proposes a new output type that commits only to a script-tree Merkle root and **removes Taproot's key-path spend**, but adds **no** ML-DSA verification opcode) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
-| Sui | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a BLAKE2b-256 intent-prefixed digest | Sui added **native ML-DSA-65** account authentication (flag `0x07`) on **devnet** and **testnet** — the scheme chainpq emits; a late-2026 Sui release ships mainnet enablement, with on-chain activation gated on validator adoption of the enabling protocol version (confirm the live release and protocol version against Sui's own release notes before relying on it); this adapter still verifies **off-chain in Go** and makes no on-chain claim; the 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B; the 3-byte intent prefix is real ({0,0,0} = TransactionData/V0/Sui) but the payload after it is a prototype, **not** Sui's real BCS `TransactionData`; Sender is an opaque id (no address derivation parity). See below |
+| Sui | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a BLAKE2b-256 intent-prefixed digest | Sui accepts **native ML-DSA-65** account authentication (flag `0x07`) — the scheme chainpq emits — and it has been **live on mainnet since 2026-12-09** (protocol version 145, standalone and in the upgraded multisig format); this adapter still verifies **off-chain in Go**, makes no on-chain claim, and does not produce Sui's native signature envelope or address; the 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B; the 3-byte intent prefix is real ({0,0,0} = TransactionData/V0/Sui) but the payload after it is a prototype, **not** Sui's real BCS `TransactionData`; Sender is an opaque id (no address derivation parity). See below |
 | Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
 | NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | NEAR shipped **native ML-DSA-65 access keys** on **mainnet** (v2.13 / NEP-645, mid-2026) — the scheme chainpq emits — so ML-DSA *is* a native key type there now; but this adapter still verifies **off-chain in Go** and its digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction` (NEAR hashes pubkeys with SHA3-256, not SHA-256); account/network ids are carried as hashes (opaque, no address/derivation parity). See below |
 
@@ -370,13 +416,14 @@ demonstrate domain separation for this prototype.
   EIP-8051 is Draft and unshipped — nothing is live on any Ethereum network
   today — so this adapter makes no on-chain claim. (EIP-8164 likewise targets
   ML-DSA-44 native key delegation via EIP-7702. A newer proposal,
-  **EIP-8355** — "Post-Quantum Signature Precompiles", Draft 2026-07-30 —
+  **EIP-8355** — "Precompiles for ML-DSA Verification", Draft 2026-07-30 —
   adds precompiles for *all three* ML-DSA parameter sets at `0x12`/`0x13`/
   `0x14`, which would in principle cover chainpq's ML-DSA-65 as well; but
-  EIP-8355 is also Draft and its upstream test vectors have been merged and
-  reverted once, so the exact key encoding is not yet stable. The adapter
-  remains tracking-only and is not re-pointed until an EIP reaches
-  Review/Last Call with a stable encoding.) See
+  EIP-8355 is also Draft. Its ML-DSA-65 and ML-DSA-87 verify vectors were
+  merged upstream on 2026-11-07; a pull request to revert them is open and
+  unmerged, so nothing has been reverted, but the vector set is not settled
+  either. The adapter remains tracking-only and is not re-pointed until an
+  EIP reaches Review/Last Call with a stable encoding.) See
   [EIP-8051](https://eips.ethereum.org/EIPS/eip-8051) and
   [EIP-8355](https://eips.ethereum.org/EIPS/eip-8355).
 - **The gas number is calldata-ONLY.** `84176` = `(1952 + 3309) × 16` using the
@@ -739,23 +786,28 @@ demonstrate the intent-prefixed, domain-separated construction.
 
 - **This adapter does not use Sui's native ML-DSA — it verifies off-chain in
   Go.** As of late 2026 Sui *has* added **native ML-DSA-65** account
-  authentication (signature flag `0x07`, standalone and as a multisig member) on
-  **devnet** (protocol 139, Oct 2026) and **testnet** (~protocol 143, Nov 2026).
+  authentication (signature flag `0x07`, standalone and as a member of the
+  upgraded multisig format) on **devnet** (protocol 139), **testnet**
+  (protocol 143), and **mainnet** (protocol 145, live since 2026-12-09).
   That is the same FIPS 204 parameter set chainpq emits — a genuine convergence
   point. But this adapter performs its own Go-side `crypto/mldsa` check: it does
   **not** submit to, or depend on, Sui's native verifier, and makes **no**
   on-chain claim. (Historically ML-DSA was verifiable only inside a Move module;
   that is no longer the only path, but it remains the path this adapter does
   *not* take either.)
-- **Native verification on mainnet: enablement shipped late 2026, activation
-  gated on validator adoption.** A late-2026 Sui mainnet release ships the
-  mldsa65 account-authentication feature (building on the devnet/testnet
-  enablements from protocols 139 and ~143 earlier in 2026). On-chain
-  *activation* is a separate step: the feature only becomes effective after
-  validators adopt the enabling protocol version, so "release is out" is not
-  the same as "the feature is live on-chain" — confirm the current live
-  protocol-config against Sui's own release notes or the protocol-config
-  endpoint before relying on native mainnet verification. Sui's own guidance
+- **Native verification is live on Sui mainnet; this adapter does not reach
+  it.** Mainnet moved to protocol version 145, which enables ML-DSA-65
+  account signatures, on 2026-12-09 (checked that day against Sui's own
+  release notes and the live protocol configuration). Natively, Sui signs the
+  BLAKE2b-256 digest of its intent message under the empty FIPS 204 context
+  and wraps signature and public key in its own flagged envelope; from
+  protocol 145 only the upgraded multisig format accepts an ML-DSA-65
+  member. This adapter produces none of those: not the real intent message,
+  not the envelope, not a Sui address, not Sui's multisig encoding. Sui's
+  mnemonic derivation (SLIP-0010 HMAC-SHA512, master key `"ML-DSA-65 seed"`,
+  path `m/94'/784'/0'/0'/<index>'`) is also not implemented, so the same
+  mnemonic yields different keys in chainpq and in a Sui wallet. Mainnet
+  activation does not change chainpq's status or the hard gate. Sui's own guidance
   remains that post-quantum accounts do not keep funds safe at rest yet.
   Sui's separate high-value-vault track uses hash-based
   **SLH-DSA-SHA2-128s** inside Move — a different scheme chainpq does not
@@ -809,11 +861,11 @@ digest the single-key path verifies.
   carries per-member weights and a u16 threshold). It is order-sensitive —
   the member order baked into `mpk.Bytes()` fixes it.
 - **Same gate as the single-key path:** verification happens entirely in Go.
-  Sui has native ML-DSA-65 **single-key** authentication (signature flag
-  `0x07`) on devnet and testnet, and a late-2026 mainnet release that ships
-  enablement with on-chain activation gated on validator adoption of the
-  enabling protocol version; but **no** native k-of-n ML-DSA multisig
-  scheme — this adapter is still verify-in-Go only.
+  Sui has native ML-DSA-65 authentication (signature flag `0x07`) on mainnet
+  since 2026-12-09 (protocol version 145), standalone and as a member of
+  its upgraded weighted-multisig format; this prototype is **not** that
+  format (unweighted members, chainpq descriptor) — it is still
+  verify-in-Go only.
 
 ### Vulnerabilities
 
@@ -1098,8 +1150,12 @@ only to demonstrate domain separation.
   (BIP-85 over a hardened BIP-32 path, SHAKE256 output); NEAR's own
   mnemonic → ML-DSA-65 derivation under **NEP-649** (merged late 2026) is
   SLIP-10 HMAC-SHA512 under `m/44'/397'/…` with the key string
-  `"ML-DSA-65 seed"` — a different scheme, so the same BIP-39 mnemonic
-  yields DIFFERENT keys in chainpq vs. a NEAR wallet. Bytes still cross-verify
+  `"ML-DSA-65 seed"` — a different scheme, so on the PQHD path (the one
+  `wallet`, the CLI, and this adapter's callers use) the same BIP-39 mnemonic
+  yields DIFFERENT keys in chainpq vs. a NEAR wallet. The NEP-649 path exists
+  separately in `experimental/nearnep649` (see the subsection above):
+  vector-checked, not cross-checked against a NEAR wallet, and not used by
+  this adapter. Bytes still cross-verify
   at the shared `xi`/public-key level (FIPS 204 agreement), but mnemonic-level
   interoperability is **not** implied. Account ids and the network id are
   carried only as SHA-256 hashes, `PublicKey` is an opaque 32-byte value, and

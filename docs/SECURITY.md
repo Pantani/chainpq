@@ -68,6 +68,77 @@ derived keys, paths, and byte layout may change between draft revisions.
 - **Large signatures:** ML-DSA-65 uses a 1952-byte public key and 3309-byte
   signature; this affects transaction size, gas, blocks, and networking in any
   integration.
+- **Second derivation path (`experimental/nearnep649`):** the NEP-649 package
+  handles the same inputs as the PQHD path (mnemonic, passphrase, the 64-byte
+  BIP-39 seed) and adds secrets of its own: the SLIP-0010 node key and chain
+  code at every path level, and the 32-byte `xi` it derives. The same no-leak
+  rules apply: none of them reaches an error, log, `String()`, or
+  serialization; the BIP-39 seed and each intermediate node are wiped
+  best-effort; `DeriveKey` wipes the `xi` once the key is built, while an
+  `xi` returned by `DeriveSeed` / `DeriveMLDSA65Seed` is the caller's to
+  protect and wipe. The package is **not** reachable through `wallet` or the
+  CLI, so only code that imports it directly takes on this surface. One
+  mnemonic now leads to two unrelated keys (PQHD and NEP-649); record which
+  path produced a key. The path is unaudited and sits under the same hard
+  gate.
+- **Key material inside the standard library:** `Destroy` wipes what chainpq
+  itself holds (the retained `xi`) and drops its reference to the backend
+  key. It cannot reach inside `crypto/mldsa`: the backend private key keeps
+  the seed and the expanded secret in unexported fields and exposes no wipe
+  method, and open upstream Go issues (golang/go#81795, #81975) record that
+  `GenerateKey` and `NewPrivateKey` currently allocate the private key twice
+  and copy it. Those copies stay in process memory until the garbage
+  collector reclaims them and the memory is reused. `Destroy` therefore ends
+  chainpq's use of a key; it does not erase the key from the process.
+- **Lattice cryptanalysis (statement of 2026-11-30):** ML-DSA rests on
+  module-lattice problems. On 2026-11-30 the Cryptography Incident Review
+  Group published an initial assessment of newly disclosed results whose most
+  prominent claim is a quantum, quasi-polynomial-time algorithm against
+  certain module-lattice problems, including some versions of Ring- and
+  Module-LWE. Per that statement: no improvement was found in classical
+  attacks on mainstream lattice cryptosystems; applied to ML-KEM and ML-DSA,
+  the algorithm currently needs vastly more computation than the best
+  previously known attacks, which are themselves far beyond practical reach;
+  the speed-up is asymptotic in the ring degree, which these standards hold
+  fixed at 256 while raising security through the module rank; and the
+  reported attack "falls far short of compromising the current NIST
+  standards". The statement also expects the attack to be improved and leaves
+  open whether improvements will lower the cost of attacking the standardized
+  parameter sets. It is an initial assessment of results chainpq has not
+  examined and cannot evaluate (statement read 2026-12-09). For chainpq: no
+  implemented parameter set is reported broken and no default changes
+  (ML-DSA-65, scheme index 201, is what the convergent chains verify). The
+  statement recommends the highest security level an application can
+  support; ML-DSA-87 (scheme index 202) is implemented for callers who want
+  it. It also recommends combining schemes built on different mathematical
+  foundations and designing for replacement; chainpq cannot offer the first
+  today, because the hash-based alternative, SLH-DSA (FIPS 205), is blocked
+  on a standard-library `crypto/slhdsa` backend and chainpq hand-rolls no
+  cryptography. Every chainpq key therefore rests on one hardness family.
+  Re-read this note when the underlying results are published and reviewed.
+
+## FIPS 140 modes
+
+What chainpq supports, measured on go1.27.4:
+
+- **Default build** and **`GODEBUG=fips140=on`**: supported.
+- **`GOFIPS140=v1.26.0`** (the frozen, CMVP-validated module that includes
+  ML-DSA): supported for `signature` and `wallet`. Only the ML-DSA primitive
+  runs inside the validated module; nothing else here is validated.
+- **`GOFIPS140=v1.0.0`**: ML-DSA is unavailable (that module predates it), so
+  key construction returns `chainpq.ErrMLDSAUnavailable`.
+- **`GODEBUG=fips140=only`**: **not supported.** That mode rejects every
+  non-approved algorithm and parameter, and chainpq needs three:
+  - BIP-39 seed derivation is PBKDF2 with the salt `"mnemonic" + passphrase`.
+    The mode rejects salts shorter than 128 bits, so derivation fails for any
+    passphrase under 8 bytes (including the empty one) and would succeed for a
+    longer one. Wallet behavior that depends on passphrase length is not a mode
+    chainpq can stand behind, and the salt is fixed by BIP-39.
+  - The keyring derives its key with Argon2id and seals with
+    XChaCha20-Poly1305; neither is an approved algorithm.
+
+  chainpq does not work around these: doing so would change the derived keys
+  or the keyring format.
 
 ## Side-channel posture
 
@@ -98,37 +169,72 @@ electromagnetic, or cache-timing) attacker is made.
 
 ## Signing randomness (hedged, non-deterministic)
 
-chainpq always signs with fresh randomness drawn from `crypto/rand` (the FIPS 204
+chainpq always signs with fresh per-signature randomness (the FIPS 204
 **hedged** default). The same key, message, and context therefore produce a
 **different** signature on every call. This is expected and does not weaken the
 signature: ML-DSA signature validity is defined by the verifier, not by
 reproducibility of the signer's output.
 
-The Go `crypto/mldsa` backend exposes **no deterministic signing path**:
-`PrivateKey.Sign` stays randomized even when handed a fixed (all-zero) randomness
-reader, so chainpq cannot produce the FIPS 204 canonical deterministic signature
-(`rnd = 0^32`). A manual cross-check against an independent implementation
-(noble-post-quantum), which *can* produce that canonical deterministic signature
-and matches the NIST KAT, confirmed this; it is recorded in
-[COMPATIBILITY.md](COMPATIBILITY.md).
+Hedged signing is chainpq's **choice**, not a backend limitation. The Go
+`crypto/mldsa` backend offers three signing paths:
+
+- `PrivateKey.Sign` — hedged. It draws its own randomness and ignores the
+  reader argument, which is why handing it a fixed reader does not make it
+  reproducible.
+- `PrivateKey.SignDeterministic` — the FIPS 204 deterministic variant
+  (`rnd = 0^32`), byte-reproducible for the same key, message, and context.
+- External-mu signing — either method, given `crypto.MLDSAMu`, signs a
+  pre-hashed message representative `mu` instead of the message.
+
+`signature.Key.Sign` calls the hedged path only. chainpq's public API exposes
+neither deterministic nor external-mu signing; the deterministic method is
+called in tests only, to check signing against known answers.
+
+> **Correction (2026-12-09).** Earlier revisions of this section said the
+> backend had no deterministic signing path. That was wrong: the check behind it
+> only passed a constant reader to `PrivateKey.Sign` and never tried
+> `SignDeterministic`.
 
 Implications:
 
 - **Interoperability is unaffected.** A signature from any conformant ML-DSA
   implementation verifies under chainpq and vice versa; byte-identical output was
   never required for interop (keys are identical and signatures cross-verify).
-- **Dependence on the OS CSPRNG.** The per-signature hedge is only as good as
-  `crypto/rand`. A degraded RNG weakens the hedge but does **not** expose the
-  private key — ML-DSA stays secure even under the deterministic `rnd = 0^32`
-  variant — so this is a defense-in-depth property, not a key-recovery risk.
+- **Dependence on the system CSPRNG.** The per-signature hedge is only as good
+  as the randomness source behind it. A degraded RNG weakens the hedge but does
+  **not** expose the private key — ML-DSA stays secure even under the
+  deterministic `rnd = 0^32` variant — so this is a defense-in-depth property,
+  not a key-recovery risk.
 - **Hedged is the conservative default.** Hedged signing is generally preferred
-  over deterministic for resistance to fault and side-channel correlation, so the
-  backend's randomized-only behavior fits chainpq's threat model. It only
-  precludes reproducible-signature features and sigGen known-answer coverage (the
-  committed NIST oracle is therefore sigVer-only; see
-  [COMPATIBILITY.md](COMPATIBILITY.md)).
+  over deterministic for resistance to fault and side-channel correlation, so it
+  fits chainpq's threat model. The cost is that chainpq offers no
+  reproducible-signature feature.
+- **Signing is checked against known answers.** Because the hedged output is not
+  reproducible, the test suite reaches the backend's deterministic method
+  directly and compares it byte-for-byte with pinned third-party seed-keyed
+  signing vectors for ML-DSA-44/65/87 (including the external-mu path), then
+  verifies each result through `signature.Verify`. NIST ACVP **sigGen** vectors
+  stay unpinned for a different reason: their cases carry only the expanded
+  private key, and the backend imports the 32-byte seed only. The committed NIST
+  oracle is therefore sigVer-only. See [COMPATIBILITY.md](COMPATIBILITY.md).
 - **No secret leakage.** Signing emits no secret material on any path (see the
   threat-model notes above).
+
+## Copy protection is a vet check, not a compiler guarantee
+
+`wallet.Wallet` and `signature.Key` carry a no-copy marker that makes
+`go vet -copylocks` (and the linters that run it) report a value copy such as
+`fmt.Printf("%v", *w)`. `go build`, `go run`, and `go test` do **not** reject
+that code, and the redacting `Format`/`String` methods have pointer receivers,
+so a copied value is formatted by reflection. Both types therefore keep their
+secret reachable only through a closure (`Wallet` to wipe the retained `xi`,
+`Key` to reach the backend private key), never through a slice or pointer
+field. `fmt` prints a func as an address under every verb; it follows a slice
+always, and it follows a nested pointer under the verbs a pointer does not
+support (`%s`, `%q`). Regression tests format a `Wallet` value and a `Key`
+value with eight verbs and assert that neither `xi` nor the backend key
+appears. Run `go vet` on code that handles these types: a copy still leaves two
+handles sharing one secret, so `Destroy` on one does not retire the other.
 
 ## Best-effort memory wiping caveat
 

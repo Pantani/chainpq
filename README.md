@@ -63,7 +63,9 @@ go build ./cmd/chainpq
 | Requirement | Detail |
 |-------------|--------|
 | Go | **1.27+** — ML-DSA lives in the standard library `crypto/mldsa`, **new in Go 1.27** (listed as a new package in the Go 1.27 release notes). Go 1.26 and earlier cannot build chainpq |
-| Backend | `crypto/mldsa` must ship with the toolchain; if it is absent at compile time the build fails. Where the package is present but unavailable at runtime (for example a FIPS 140-3 build that disables it), chainpq returns `chainpq.ErrMLDSAUnavailable` rather than falling back to another implementation. Callers can branch on that only with `errors.Is` at runtime |
+| Backend | `crypto/mldsa` must ship with the toolchain; if it is absent at compile time the build fails. Where the package is present but unavailable at runtime (for example a build against FIPS 140-3 Go Cryptographic Module `v1.0.0`, which predates ML-DSA), chainpq returns `chainpq.ErrMLDSAUnavailable` rather than falling back to another implementation. Callers can branch on that only with `errors.Is` at runtime |
+| Platforms | The library packages (`mnemonic`, `derivation`, `signature`, `wallet`, `multisig`, `experimental/*`) are pure Go and build on every `GOOS`. The `keyring` package and the `chainpq keyring` commands are supported on **Linux, macOS, and the BSDs only**: on any other OS (Windows included) the module still compiles, and the keyring refuses to open with `keyring.ErrUnsupportedPlatform`. CI tests Linux and macOS and cross-compiles for Windows |
+| FIPS modes | Supported: the default build, `GODEBUG=fips140=on`, and `GOFIPS140=v1.26.0`. **Not supported:** `GODEBUG=fips140=only` — see [`docs/SECURITY.md`](docs/SECURITY.md#fips-140-modes) |
 | Tested on | Go 1.27.4, darwin/arm64 — see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
 
 chainpq does not roll its own cryptography: ML-DSA-65 is `crypto/mldsa`, and
@@ -195,7 +197,9 @@ Seals the 24-word mnemonic plus the optional BIP-39 passphrase into a file on
 disk under a user-chosen KEK. One file per entry at mode `0600`, inside a
 `0700` directory. Default path is `$XDG_DATA_HOME/chainpq/keyring/` on Linux/BSD
 and `~/Library/Application Support/chainpq/keyring/` on macOS; override with
-`--keyring-dir DIR`.
+`--keyring-dir DIR`. Linux, macOS, and BSD only. A directory that already
+exists must be owner-only (`chmod 700`); the keyring refuses a more permissive
+one instead of changing its mode.
 
 | Command | What it does |
 |---------|--------------|
@@ -247,6 +251,7 @@ Exit codes: `0` success, `1` runtime error, `2` usage error, `3` only
 | `.../mnemonic` | BIP-39: `NewMnemonic24`, `Validate`, `ToSeed`. |
 | `.../derivation` | Non-secret derivation scope: `Params{CoinType, Scheme, Account, Index}`, the `Scheme` registry, and the active ML-DSA schemes `MLDSA44` (200), `MLDSA65` (201), `MLDSA87` (202). Contains no cryptography. |
 | `.../experimental/pqhdv010` | The **draft** PQHD v0.1.0 derivation (`DeriveSeed`; `DeriveMLDSA65Seed` is a retained wrapper). All derivation math lives here, behind the `experimental/` path, to signal its draft status. |
+| `.../experimental/nearnep649` | A **second, separate** ML-DSA-65 derivation: NEAR's NEP-649 path (SLIP-0010 HMAC-SHA512, master key `"ML-DSA-65 seed"`, `m/44'/397'/<account>'`) via `DeriveMLDSA65Seed`, `DeriveKey`, `DeriveSeed`, plus NEAR's `ml-dsa-65:` string forms. Checked against the pinned upstream raw-seed vectors, not cross-checked against a NEAR wallet; the same mnemonic yields different keys here and on the PQHD path. Not reachable through `wallet` or the CLI. See [`docs/NEAR-PARITY.md`](docs/NEAR-PARITY.md). |
 | `.../signature` | ML-DSA wrapper for all three schemes: `NewFromSeed(scheme, xi)`, `(*Key).Sign`, `(*Key).Scheme`, `Verify(scheme, …)`, `Options` (the ML-DSA-65 `NewMLDSA65FromSeed`/`VerifyMLDSA65`/`MLDSA65Key` helpers are retained). The only place the `crypto/mldsa` backend is used. |
 | `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Verify`, `Scheme`, `Fingerprint`, `Destroy`, `String`. |
 | `.../keyring` | Password-encrypted on-disk store: `Open`, `OpenWithOptions`, `Store`, `Load`, `Get`, `List`, `Delete`. Seals the mnemonic + optional BIP-39 passphrase under a user-chosen KEK with Argon2id (`golang.org/x/crypto/argon2`) + XChaCha20-Poly1305 (`golang.org/x/crypto/chacha20poly1305`); every operation appends one audit line. See [`docs/KEYRING.md`](docs/KEYRING.md). |
@@ -265,7 +270,7 @@ into callers of the library. A root `go build ./...` does not walk into them;
 | [`cosmos/`](adapters/cosmos/README.md)           | **Real signature + key-format + address bridge** (uses the SDK's own `crypto/keys/mldsa65`) | **ML-DSA-65** (convergent) | **No** — bridge, not activation |
 | [`cosmos-next/`](adapters/cosmos-next/README.md) | Version-pinned sibling of `cosmos/` for CI matrix across SDK releases | ML-DSA-65 | — |
 | [`near/`](adapters/near/README.md)               | Verifier-contract **prototype** (verify-in-Go) | **ML-DSA-65** mainnet (NEP-645 Final, nearcore v2.13) | Native on mainnet, but **not via this adapter** |
-| [`sui/`](adapters/sui/README.md)                 | Verifier-module **prototype** (verify-in-Go)   | **ML-DSA-65** devnet/testnet (flag `0x07`, mainnet Q1 2027) | Native on devnet/testnet, but **not via this adapter** |
+| [`sui/`](adapters/sui/README.md)                 | Verifier-module **prototype** (verify-in-Go)   | **ML-DSA-65** mainnet since 2026-12-09 (flag `0x07`, protocol version 145) | Native on mainnet, but **not via this adapter** (no Sui envelope or address) |
 | [`aptos/`](adapters/aptos/README.md)             | Verifier-module **prototype** (verify-in-Go)   | AIP-137 → **SLH-DSA** (hash-based, not ML-DSA) | No |
 | [`solana/`](adapters/solana/README.md)           | Verifier-program **prototype** (verify-in-Go)  | Solana recovery keys → **ML-DSA-44** (different param set) | No |
 | [`ethereum/`](adapters/ethereum/README.md)       | Smart-account **prototype** (verify-in-Go)     | EIP-8051 / EIP-8164 → **ML-DSA-44** (different param set) | No |
@@ -306,13 +311,15 @@ code — never the code alone.
   Substrate/Polkadot, NEAR, Aptos, and Sui adapters are Go-only prototypes:
   nothing is verified on-chain, and each digest is a prototype encoding, not
   the chain's real signing payload. **NEAR** has shipped native ML-DSA-65
-  access keys on mainnet (NEP-645 Final, nearcore v2.13), and **Sui** accepts
-  native ML-DSA-65 accounts on devnet/testnet (signature flag `0x07`); a
-  late-2026 Sui release ships mainnet enablement, with on-chain activation
-  gated on validator adoption of the enabling protocol version (confirm the
-  live release and protocol version against Sui's own release notes before
-  relying on it) — but these adapters still verify entirely in Go, not
-  on-chain. Ethereum, Solana, Substrate/Polkadot, and Aptos do not yet accept
+  access keys on mainnet (NEP-645 Final, nearcore v2.13), and **Sui** has accepted
+  native ML-DSA-65 accounts on mainnet since 2026-12-09 (signature flag
+  `0x07`, protocol version 145) — but these adapters still verify entirely
+  in Go, not on-chain, and the Sui adapter does not produce Sui's native
+  signature envelope or address. Mnemonic-level derivation differs as well:
+  on the PQHD path the same BIP-39 mnemonic yields different keys in chainpq
+  than in a NEAR or Sui wallet. NEAR's NEP-649 path exists separately in
+  `experimental/nearnep649` (vector-checked, not wallet-cross-checked); Sui's
+  path is not implemented. Ethereum, Solana, Substrate/Polkadot, and Aptos do not yet accept
   ML-DSA as a native key type. The Bitcoin adapter is **purely illustrative**: Bitcoin Script has no
   ML-DSA opcode and no way to verify ML-DSA on any network (it would need a new
   soft-fork opcode or a nonexistent covenant), so nothing it produces is

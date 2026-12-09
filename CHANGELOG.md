@@ -50,23 +50,26 @@ All notable changes to chainpq are recorded here. The format follows
   round-trips chainpq's own sign/verify would be caught here. Idea from a review
   of noble-post-quantum. Provenance (source commit + full-file SHA-256) is
   recorded in the vector file's `_source` block and `docs/COMPATIBILITY.md`.
-  The finding behind the sigVer-only scope — the Go `crypto/mldsa` backend
-  exposes no deterministic signing path, so signatures are hedged (randomized)
-  and byte-identical output across implementations is not achievable from
-  chainpq, while keygen and cross-verify interop hold (validated against
-  noble-post-quantum, which matches the NIST deterministic KAT) — is documented
-  in `docs/SECURITY.md` and `docs/COMPATIBILITY.md`.
+  The oracle is sigVer-only because NIST ACVP sigGen cases carry only the
+  expanded private key and the Go `crypto/mldsa` backend imports the 32-byte
+  seed only. chainpq signs hedged (randomized) by choice, so its own signatures
+  are not byte-reproducible, while keygen and cross-verify interop hold
+  (validated against noble-post-quantum, which matches the NIST deterministic
+  KAT). See `docs/SECURITY.md` and `docs/COMPATIBILITY.md`.
 
 - **`keyring` package and `chainpq keyring` subcommands.** A
   password-encrypted on-disk store for chainpq wallet backups, sitting
   beside the existing stateless `chainpq keys` flow. Each entry seals
   the 24-word BIP-39 mnemonic and the optional BIP-39 passphrase under
   a user-chosen key-encryption key (KEK):
-  - Cryptographic recipe: PBKDF2-HMAC-SHA512 (600,000 iterations) →
-    AES-256-GCM. Per-entry 32-byte salt and 12-byte nonce from
-    `crypto/rand`. No primitive is hand-rolled; everything comes from
-    the standard library, so the root module's `go.mod` acquires zero
-    new direct or indirect dependencies.
+  - Cryptographic recipe: Argon2id (KEK → key) → XChaCha20-Poly1305,
+    with a per-entry random salt and nonce from `crypto/rand` and the
+    entry metadata bound in as additional data. No primitive is
+    hand-rolled: both come from `golang.org/x/crypto`, which joins the
+    root module as a direct requirement (with `golang.org/x/sys`
+    indirect). An earlier unreleased iteration used PBKDF2-HMAC-SHA512
+    → AES-256-GCM from the standard library; it never shipped. The
+    Security section below records the change and its parameters.
   - On-disk layout: one `<name>.json` file per entry at mode `0600`
     inside a `0700` directory. Default location is
     `$XDG_DATA_HOME/chainpq/keyring/` on Linux/BSD and
@@ -158,8 +161,8 @@ All notable changes to chainpq are recorded here. The format follows
   **Quality gates.** 42 unit tests cover the subcommand surface, exit-code
   taxonomy, JSON envelopes, hex and base64 round-trips, the entropy-failure
   seam on `keys new`, mnemonic / message split across stdin, passphrase-env
-  derivation divergence, and error paths. `internal/cli` reports **90.2%**
-  statement coverage, passes `-race`, `gocyclo -over 6`, `gocognit -over 8`,
+  derivation divergence, and error paths. `internal/cli` reported **90.2%**
+  statement coverage when it was added (it has risen since), passes `-race`, `gocyclo -over 6`, `gocognit -over 8`,
   `go vet`, `golangci-lint`, and `govulncheck`. `cmd/chainpq` is a thin shim
   excluded from the per-package coverage threshold the same way `examples/*`
   is; the `Makefile` `cover` target and `scripts/gates.sh` were updated to
@@ -183,7 +186,8 @@ All notable changes to chainpq are recorded here. The format follows
   no-on-chain-activation caveat. No code change.
 - **Nightly fuzz workflow with corpus caching
   (`.github/workflows/fuzz.yml`).** A new scheduled GitHub Actions workflow
-  runs each of chainpq's 46 Go native fuzz targets for a bounded `FUZZTIME`
+  runs each of chainpq's Go native fuzz targets (46 when the workflow was
+  added) for a bounded `FUZZTIME`
   (`30s` by default; configurable via `workflow_dispatch`). One job per
   module (root + nine adapter submodules) discovers Fuzz* targets
   dynamically with `go test -list`, fuzzes each with `go test -fuzz`, and
@@ -207,8 +211,10 @@ All notable changes to chainpq are recorded here. The format follows
   and field-sensitivity (domain separation), sign→verify plus one-bit-tamper
   rejection, k-of-n threshold and assemble-order-independence properties, and the
   BIP-39 11-bit pack/unpack round-trip for all 2048 indices. Guided by mutation
-  testing (`gremlins`): `multisig` and `mnemonic` reach **100%** statement
-  coverage and **100%** mutation efficacy, `derivation` stays 100% / 100%, and
+  testing (`gremlins`): at the time of this change `multisig` and `mnemonic`
+  reached **100%** statement coverage and **100%** mutation efficacy
+  (`mnemonic` statement coverage has since settled below that as error-path
+  seams were added; `make cover` is the current figure), `derivation` stays 100% / 100%, and
   `experimental/pqhdv010` rises to **95%** efficacy; every adapter keeps its
   ≥94.6% coverage with new invariant assertions rather than line padding. No
   non-test source changed other than the multisig DoS fix above.
@@ -548,6 +554,18 @@ All notable changes to chainpq are recorded here. The format follows
   security-sensitive fuzzer.
 
 ### Changed
+
+- **Platform position stated and enforced: the keyring is Linux, macOS, and
+  BSD only; the module builds everywhere.** The root module did not compile
+  for Windows (`keyring` called `syscall.Flock` unconditionally), and no
+  document named a supported platform. The lock now lives in
+  `keyring/platform_unix.go`; on every other operating system
+  `keyring/platform_other.go` compiles and `keyring.Open` returns the new
+  `keyring.ErrUnsupportedPlatform`, because the `0700`/`0600` guarantees and
+  the `flock`-serialized audit log rest on Unix semantics. `README.md` and
+  `docs/KEYRING.md` state the position. The library packages are pure Go and
+  build on every `GOOS`.
+
 
 - **ROADMAP / SECURITY multisig narrative reframed to match shipped reality.**
   `docs/ROADMAP.md` placed the multisig story under *Near-term (candidates)*
@@ -925,6 +943,65 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Security
 
+- **`keyring.Store` can no longer replace an entry when two writers race for
+  one name.** `writeEntry` checked for an existing entry with `os.Stat` and
+  then published with `os.Rename`, which silently replaces its target: two
+  concurrent `Store` calls for the same name both returned success and one
+  sealed mnemonic was lost (reproduced in-process on every attempt; two
+  `keyring add` commands at once take the same path). The entry is now
+  published with a hard link, which the filesystem refuses atomically when
+  the name is taken, so exactly one caller succeeds and every other gets
+  `ErrExists`. The keyring directory must be on a filesystem that supports
+  hard links. Covered by `TestStoreConcurrentSameName`,
+  `TestWriteEntryLinkExists`, and `TestWriteEntryLinkFails`.
+
+- **`keyring.Open` refuses a permissive pre-existing directory instead of
+  changing its mode (behavior change).** `Open` used to `chmod` any existing
+  directory that granted group or other access down to owner-only — so
+  `chainpq keyring list --keyring-dir ~/Documents` changed the mode of
+  `~/Documents`. It now returns the new `keyring.ErrInsecureDir`, naming the
+  directory and its mode, and leaves the directory untouched; fix it with
+  `chmod 700` and retry. Directories the keyring creates itself are `0700` as
+  before. `TestOpenRefusesPermissiveDir` asserts both the refusal and that
+  the mode is unchanged.
+
+- **`chainpq keys new` no longer exits 0 when the mnemonic was not
+  delivered.** In text mode the freshly generated mnemonic was written to
+  stdout with the error discarded, so a failed write (closed pipe, full disk
+  behind a redirect) exited 0 with the only copy of the phrase lost. With
+  `--mnemonic-out`, the file was neither synced nor its `Close` error
+  checked, so a filesystem that reports write errors at close could leave an
+  empty or truncated "backup" behind a success message. Both paths now fail
+  with a non-zero exit and a diagnostic on stderr; the file path syncs,
+  checks `Close`, and removes the partial file on failure. Covered by
+  `TestKeysNew_StdoutWriteFailureFails`,
+  `TestKeysNew_MnemonicFileWriteFailureFails`, and `TestWriteSyncClose`.
+
+- **A corrupt decrypted keyring payload no longer surfaces the JSON parse
+  error.** `Load` wrapped the `encoding/json` error for the decrypted
+  payload, and that error can quote a fragment of the plaintext it failed
+  on. It now returns `ErrCorrupt` with a fixed `payload` suffix.
+
+
+- **A `wallet.Wallet` or `signature.Key` formatted by value no longer prints
+  secret material.** The redacting `Format` and `String` methods have pointer
+  receivers, so a dereferenced copy (`fmt.Sprintf("%v", *w)`) was formatted by
+  reflection. A `Wallet` value printed the retained 32-byte `xi` for `%v`,
+  `%+v`, `%d`, `%x`, and `%s`; a `Key` value printed the whole backend private
+  key (over 100 KB, seed included) for `%s` and `%q`, the verbs `fmt` does not
+  support for a pointer and answers by following it. The only guard was the
+  no-copy marker, which `go vet -copylocks` reports but `go build`, `go run`,
+  and `go test` accept. Both types now keep the secret reachable only through
+  a closure (`Wallet.wipeXi`, `Key.sk`), which `fmt` prints as an address
+  under every verb; no secret is copied and no exported API changes.
+  Regression tests `TestValueFormatDoesNotLeakXi` and
+  `TestValueFormatDoesNotLeakKey` format a value of each type with eight verbs
+  and reject the decimal, hex, Go-syntax, and raw-byte renderings of `xi` and
+  any backend-key dump. The no-copy comments in `wallet` and `signature` no
+  longer say the check is enforced "at build time", and `docs/SECURITY.md`
+  states the caveat. No derivation, vector, or pin change; keys are
+  unaffected.
+
 - **`chainpq keys sign` no longer silently truncates an over-cap stdin
   message.** When both the mnemonic and the message come from stdin,
   `loadMnemonicAndMessageFromStdin` used `io.ReadAll(io.LimitReader(stdin,
@@ -1111,12 +1188,86 @@ All notable changes to chainpq are recorded here. The format follows
 - **`govulncheck` root module: 26 → 0.** All 26 non-reachable advisories lived
   in a single stale transitive module, `golang.org/x/crypto@v0.0.0-20200622213623`
   (June 2020), that `btcd/btcutil` dragged into the graph. Removing btcd drops it
-  entirely; the root module's `go.mod` now has **no indirect requirements** and
-  root `go.sum` records only the two direct modules. The Cosmos
+  entirely; at the time of this change the root module's `go.mod` had no
+  indirect requirements and root `go.sum` recorded only the two direct modules
+  (since superseded: the keyring adds `golang.org/x/crypto` as a direct
+  requirement and `golang.org/x/sys` as its one indirect). The Cosmos
   adapter's 3 non-reachable advisories are unchanged (confined to the
   `cosmos-sdk` graph). See [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ### Hardening
+
+- **Persisted fuzz corpus for every target, and a gate that enforces it.**
+  All 51 `Fuzz*` targets across the root module and the nine adapter modules
+  now have a committed seed corpus under `testdata/fuzz/<Target>/`
+  (previously 8 of 51, so the "fuzzing with persisted corpus" gate held for
+  the core packages only). The 43 new corpora hold the in-code `f.Add` seeds
+  plus inputs found by a bounded fuzz run (15s per target); no crash was
+  found. New `scripts/check-fuzz-corpus.sh` fails when a `Fuzz*` function has
+  no non-empty, well-formed corpus directory; it runs inside
+  `scripts/gates.sh` (so in CI for every module) and as `make fuzz-corpus`.
+
+- **CI supply chain and local/CI parity.** `gocyclo` v0.6.0, `gocognit`
+  v1.2.1, `govulncheck` v1.9.0, and `golangci-lint` v2.15.0 are pinned in the
+  Makefile, which CI now installs from (`make tools tools-lint`) instead of
+  `@latest`. Every GitHub Action is referenced by full commit SHA with its
+  release as a trailing comment. The CI gate run, the nightly fuzz matrix,
+  and the Dependabot module list are derived from `adapters/*/go.mod`, so a
+  new adapter is gated, fuzzed, and updated without editing them.
+  `scripts/gates.sh` now runs the `e2e`-tagged tests for the root module
+  (`make test-e2e`), matching CI. CI also cross-builds the root module for
+  Windows and FreeBSD and runs the tests under `GODEBUG=fips140=on` and
+  `GOFIPS140=v1.26.0`, so the stated platform and FIPS positions are tested.
+
+- **Pin records are complete and enforced.**
+  `testdata/pqhd-v0.1.0/PROVENANCE.json` now records a SHA-256 for every
+  pinned file (`200.json`, `201.json`, `202.json`, `registry-200.json`,
+  `registry-201.json`, `registry-202.json`), drops the stale "not
+  MVP-required" wording for the ML-DSA-44 and ML-DSA-87 vectors, and
+  generalizes `path_template`; the NEP-649 record does the same for its
+  in-repo vector files. `TestPinnedFileDigests` in `experimental/pqhdv010` and
+  `experimental/nearnep649` fails on a one-byte change, an unlisted file, or a
+  listed-but-missing file; `TestPinnedFileDigestsDetectTampering` proves each
+  failure on a scratch copy, and `TestRegistryExtractsCarryPinnedCommit` ties
+  the registry extracts to `pinned_commit`. This is a record completion, **not
+  a re-pin**: no vector byte, no derivation code, and no `pinned_commit`
+  changed. The three upstream PQHD vector files were re-fetched at the pinned
+  commit and are byte-identical. The NEP-649 record now also states that its
+  upstream source commit is the head of an open, unmerged pull request.
+
+- **Wider NEP-649 mnemonic-level evidence.** `account_mldsa65_rows.json` adds
+  six golden rows (24-word mnemonics, a non-empty passphrase, two passphrases
+  that need NFKD normalization, account 1) using only published BIP-39 test
+  mnemonics. Every field, including the ML-DSA-65 public key and both NEAR
+  strings, was reproduced by a standalone script sharing no code with chainpq
+  (standard-library PBKDF2/HMAC plus a separate ML-DSA implementation);
+  signatures were not independently reproduced. These are chainpq-built
+  regression vectors, not vectors published by a NEAR wallet.
+  `TestNEP649KeyThroughAdapter` in `adapters/near` derives a key with
+  `nearnep649.DeriveKey`, signs and verifies an operation through the adapter,
+  and checks the NEAR public-key string and access-key hash against the golden
+  vector. The import is test-only (the adapter's non-test code still imports
+  nothing from `experimental/*`); `adapters/near/go.mod` gains
+  `golang.org/x/text` as an indirect requirement for it, `go.sum` unchanged.
+
+- **ML-DSA signing known-answer vectors, and a corrected finding.** The docs
+  said the Go `crypto/mldsa` backend had no deterministic signing path. That
+  was wrong: it offers hedged `Sign`, `SignDeterministic`, and external-mu
+  signing; the earlier check only passed a constant reader to `Sign`, which
+  ignores it. chainpq still signs hedged by choice and exports no deterministic
+  signing. Signing is now checked in CI against a pinned subset of third-party
+  seed-keyed ML-DSA signing vectors at
+  `signature/testdata/wycheproof/ml-dsa-sign-seed.json`
+  (`signature/wycheproof_sign_internal_test.go`): 145 cases across
+  ML-DSA-44/65/87 (38 / 54 / 53). For each, the key is built from the vector's
+  seed, the public key is compared, the backend's deterministic signature must
+  be byte-identical (133 valid cases, 42 of them through external-mu), and it
+  is verified through `signature.Verify`; the 12 invalid cases (over-long
+  context, wrong seed length) must be rejected. Cases with an explicit `rnd`
+  are excluded because the backend cannot inject it. Provenance (source commit,
+  per-file SHA-256, license, exclusions) is in the vector file's `_source`
+  block and `docs/COMPATIBILITY.md`; `docs/SECURITY.md` is corrected.
+
 
 - **`go vet -copylocks` now catches a `Wallet` or `Key` being copied by
   value.** Both types already carry pointer-receiver `Format` and
@@ -1132,6 +1283,52 @@ All notable changes to chainpq are recorded here. The format follows
   nine adapter submodules + the root + e2e still build and pass).
 
 ### Documentation
+
+- **FIPS 140 modes documented (`docs/SECURITY.md`).** Supported: the default
+  build, `GODEBUG=fips140=on`, and `GOFIPS140=v1.26.0`. Not supported:
+  `GODEBUG=fips140=only`, which rejects BIP-39's PBKDF2 salt for passphrases
+  under 8 bytes (so derivation would depend on passphrase length) and the
+  keyring's Argon2id and XChaCha20-Poly1305. The `ErrMLDSAUnavailable`
+  comments now name the module that lacks ML-DSA (`v1.0.0`) instead of "the
+  FIPS 140-3 Go module".
+
+- **`docs/KEYRING.md`: KEK sources are not byte-equivalent.** A KEK from
+  stdin is whitespace-trimmed and one from `--kek-env` is used verbatim, so
+  a passphrase with surrounding whitespace unlocks only through the source
+  that sealed it. CLI line-reader errors now name the input they were
+  reading (a keyring-passphrase failure was reported as a mnemonic failure).
+
+- **`[Unreleased]` made self-consistent.** The keyring Added entry described
+  an intermediate PBKDF2 + AES-GCM recipe that never shipped; it now states
+  the shipped Argon2id + XChaCha20-Poly1305 recipe. Point-in-time figures
+  (fuzz-target count, per-package coverage, "no indirect requirements") are
+  marked as such, and the `[v0.1.0-alpha]` heading is marked not yet tagged.
+
+- **Docs refreshed where upstream events overtook them.** Sui ML-DSA-65 is
+  live on mainnet since 2026-12-09 (protocol version 145) while
+  `adapters/sui` stays a verify-in-Go prototype with no native envelope or
+  address; the Sui digest is BLAKE2b-256 everywhere (the adapter README and
+  `docs/ROADMAP.md` said SHA-256); EIP-8355 is titled "Precompiles for ML-DSA
+  Verification", its ML-DSA-65/87 verify vectors merged upstream on
+  2026-11-07 and the revert is an open, unmerged pull request; Stellar
+  protocol 30 is active on the public network. `docs/ROADMAP.md` gains a
+  "Derivation families" section, lists `experimental/nearnep649` in the alpha
+  scope, makes a Sui native-format mode the lead format-bridge candidate,
+  and marks v0.1.0-alpha as not yet tagged. The "same mnemonic, different
+  keys" caveats are qualified to the PQHD path, and the root sentinel
+  comments cover the NEP-649 package.
+
+- **Threat-model notes.** `docs/SECURITY.md` records the second derivation
+  path's secret surface, that `Destroy` cannot reach private-key copies the
+  standard library makes, and the 2026-11-30 statement on a claimed quantum
+  quasi-polynomial attack on certain module-lattice problems (current ML-DSA
+  parameter sets not broken per the statement; ML-DSA-87 / index 202
+  available; algorithm diversity blocked on a stdlib SLH-DSA backend).
+  `docs/DERIVATION.md` notes PQHD's BIP-85 application number is
+  self-assigned and not listed in BIP-85; `docs/COMPATIBILITY.md` records the
+  2026-12-09 FIPS 204 errata check (planning note read, spreadsheet not
+  reviewed).
+
 
 - **Root `README.md` expansion — surface the full feature set up front
   (PR #44, CodeRabbit round 1 follow-ups).** CodeRabbit flagged six
@@ -1219,7 +1416,11 @@ All notable changes to chainpq are recorded here. The format follows
   README verified against the live source to catch any invented or
   renamed symbols.
 
-## [v0.1.0-alpha] — 2026-12-06
+## [v0.1.0-alpha] — 2026-12-06 (not yet tagged)
+
+> No `v0.1.0-alpha` git tag or release exists yet; the date is when this entry
+> was written. Tagging waits for the security fixes recorded under
+> `[Unreleased]` to merge, so the first tag does not freeze known defects.
 
 > **EXPERIMENTAL — DO NOT USE FOR REAL FUNDS.**
 >
