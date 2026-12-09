@@ -124,7 +124,7 @@ is a commitment or a claim of real-funds readiness.)
 | **Cosmos SDK** (`adapters/cosmos`, `mldsa65` key types) | Injective, Celestia (ADR-035), Sei (SIP-5, ML-DSA-44); Cosmos Hub's Gaia v29.2.0 IBC light client already verifies ML-DSA-65 *counterparty* headers (not Hub tx signing) | High — the format/address bridge transfers; HRP and maturity differ per chain |
 | **EVM precompile** (`adapters/ethereum`, EIP-8355) | Polygon (ML-DSA-65 devnet), BNB (ML-DSA-44 PoC), Monad, Ethereum Classic (ECIP-1122) | High — same digest/encoding work; all gated on EIP-8355 leaving Draft with ML-DSA-65 vectors |
 | **Move native** (`adapters/sui`) | — Sui is the ML-DSA-65 member; Aptos (AIP-137) is SLH-DSA, non-convergent | n/a |
-| **Standalone native** | NEAR (live on mainnet); **Stellar** (Soroban contract verification, CAP-87) | **Stellar is the lead new-adapter candidate** — a Go-only verify-in-Go prototype shaped like `adapters/ethereum`, blocked on pinning the CAP-87 host-function interface from the primary `stellar/stellar-protocol` repo first |
+| **Standalone native** | NEAR (live on mainnet); **Stellar** (Soroban host-function verification, CAP-0087) | **Stellar is the lead new-adapter candidate** — CAP-0087 advanced to *Implemented* (assigned to protocol 30) and defines Soroban host functions covering ML-DSA-44/65/87, so the interface is now pinnable and a Go-only verify-in-Go prototype shaped like `adapters/ethereum` is actionable (pin the exact host-function signatures/digest from the primary `stellar/stellar-protocol` repo first). Caveat: "Implemented" means merged into stellar-core / assigned to protocol 30; **mainnet activation of protocol 30 is a separate validator-vote step** (same enablement-vs-activation split as Sui), and real use stays under the hard gate below |
 
 **Watch-only** (an ML-DSA proposal is moving but not yet stable enough to act):
 XRPL (ML-DSA-44 "Quantum" amendment, ~2028), Tezos (ML-DSA-44 Quantumnet
@@ -145,7 +145,12 @@ on the PQHD draft stabilizing.
 
 - **PQHD draft tracking.** Follow PQHD toward v1.0 and re-pin vectors as the
   draft changes. The derivation is expected to change before v1.0; keys are not
-  stable across draft revisions.
+  stable across draft revisions. _(Upstream re-verified 2026-12-08: no drift —
+  still pinned at `c98c938` with zero release tags, nothing to action.)_ When
+  the draft does move, re-pinning is a **coordinated unit landed in one PR** —
+  spec text in [DERIVATION.md](DERIVATION.md) + regenerated
+  `testdata/pqhd-v0.1.0/` vectors + both `PROVENANCE.json` commit/SHA-256 bumps
+  + CHANGELOG — never a bare commit bump.
 - **BIP-85 alignment with the Cosmos effort.** Track the Cosmos SDK
   post-quantum / BIP-85 derivation discussion (cosmos-sdk PR #26872) and align
   chainpq's BIP-85 step and registry indices with whatever consensus emerges, so
@@ -154,7 +159,15 @@ on the PQHD draft stabilizing.
   matrix, only v0.55.1 and v0.55.2 expose `crypto/keys/mldsa65`; the PR #26872
   derivation work has **not** shipped in a newer release, so chainpq's
   mnemonic-level derivation still diverges from the SDK default (byte-level
-  key/signature/address parity holds only for a shared xi seed).
+  key/signature/address parity holds only for a shared xi seed). _(Re-verified
+  2026-12-08: PR #26872 is open and actively worked, and now derives ML-DSA-65
+  keys on chainpq's **exact** PQHD path — same `m/83696968'/505153'/…/201'/…`
+  layout, same BIP-85 `HMAC-SHA512` + SHAKE256-first-32 = xi over a 24-word NFKD
+  mnemonic — making the SDK **default** mnemonic-level identical to chainpq, with
+  legacy shared-BIP44 opt-in behind `--legacy-bip44`. It is still unmerged and
+  in no tagged release. When it merges and ships, stage a parity cross-check in
+  `adapters/cosmos` against `hd.MlDsa65BIP85` and flip the "mnemonic-level
+  derivation diverges" caveat to "converges on the default PQHD path.")_
 - **Additional schemes.** The three active ML-DSA parameter sets — ML-DSA-44
   (200), ML-DSA-65 (201), and ML-DSA-87 (202) — are now implemented behind the
   `signature` wrapper, each gated on its pinned PQHD v0.1.0 vectors (xi parity
@@ -164,7 +177,11 @@ on the PQHD draft stabilizing.
   behind the same wrapper with its own pinned vectors.
 - **ML-KEM (key establishment).** Signatures are not a KEM. If chainpq ever
   needs encryption/key-agreement, ML-KEM (FIPS 203) would be a separate
-  capability, not a change to the signing path.
+  capability, not a change to the signing path. The backend is no longer a
+  blocker — `crypto/mlkem` is in the standard library (FIPS 203, Go 1.26+) and
+  the pinned PQHD registry already defines ML-KEM vector indices upstream — so
+  only a product decision gates a capability. It stays **out of scope**: chainpq
+  is a signature library.
 - **Signature aggregation (out of scope).** ML-DSA (FIPS 204) has no native
   signature aggregation, so every chainpq multisig — Cosmos native or
   verify-in-Go on Sui/Aptos/NEAR/Solana — is a k-of-n *collection* of
