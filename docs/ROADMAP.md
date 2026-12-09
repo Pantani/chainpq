@@ -111,12 +111,14 @@ adapters there still depend on the hard gate below. **Mnemonic-level parity
 caveat**: NEP-649 chose SLIP-10 HMAC-SHA512 for NEAR's ML-DSA-65 mnemonic →
 account-key derivation (key string `"ML-DSA-65 seed"`), not PQHD's BIP-85 /
 SHAKE256 path, so on the PQHD path the same BIP-39 mnemonic yields DIFFERENT keys
-in chainpq vs. a NEAR wallet (bytes still cross-verify at the shared `xi`
-level). The NEP-649 path is available separately in
-`experimental/nearnep649` (vector-checked, not wallet-cross-checked). Sui
-derives the same way on a different path (`m/94'/784'/0'/0'/<index>'`);
-chainpq does not implement it, so a Sui wallet and chainpq also derive
-different keys from one mnemonic. None of this implies real-funds readiness.
+in chainpq vs. a NEAR or Sui wallet (bytes still cross-verify at the shared `xi`
+level). chainpq ships both SLIP-0010 derivations as separate capabilities:
+`experimental/nearnep649` (NEP-649) and `experimental/suiv1853` (Sui, pinned to
+release `mainnet-v1.85.3`), sharing one SLIP-0010 core in
+`internal/slip10mldsa`. Both are tested against upstream vectors (Sui against
+its own CLI keystore vectors, mnemonic → `suiprivkey` → address), neither is
+cross-checked against a live wallet, and both stay derivation-only under the
+hard gate. None of this implies real-funds readiness.
 _(Native-PQ status re-verified 2026-12-09 against each project's own releases
 and live network state.)_
 
@@ -132,7 +134,8 @@ exist:
 
 chainpq keeps PQHD as its default behind `experimental/pqhdv010` and
 implements a chain's native derivation only as a separate version-named
-package. The Cosmos convergence is not general.
+package (`experimental/nearnep649`, `experimental/suiv1853`). The Cosmos
+convergence is not general.
 
 ### Integration scales by adapter family, not by chain
 
@@ -148,7 +151,7 @@ is a commitment or a claim of real-funds readiness.)
 |------------------------|---------------------------------------------------|-------|
 | **Cosmos SDK** (`adapters/cosmos`, `mldsa65` key types) | Injective, Celestia (ADR-035), Sei (SIP-5, ML-DSA-44); Cosmos Hub's Gaia v29.2.0 IBC light client already verifies ML-DSA-65 *counterparty* headers (not Hub tx signing) | High — the format/address bridge transfers; HRP and maturity differ per chain |
 | **EVM precompile** (`adapters/ethereum`, EIP-8355) | Polygon (ML-DSA-65 devnet), BNB (ML-DSA-44 PoC), Monad, Ethereum Classic (ECIP-1122) | High — same digest/encoding work; all gated on EIP-8355 leaving Draft |
-| **Move native** (`adapters/sui`) | — Sui is the ML-DSA-65 member; Aptos (AIP-137) is SLH-DSA, non-convergent | **Sui native-format mode is the lead format-bridge candidate** now that the scheme is live on mainnet: the existing adapter would gain Sui's own digest, signature envelope, address, and upgraded multisig encoding, each pinned from a tagged upstream release first (Go-only, EXPERIMENTAL) |
+| **Move native** (`adapters/sui`) | — Sui is the ML-DSA-65 member; Aptos (AIP-137) is SLH-DSA, non-convergent | Mnemonic-level Sui **derivation parity delivered** (`experimental/suiv1853`, pinned to `mainnet-v1.85.3`, vectors from Sui's own CLI keystore). **Sui native-format mode is the lead format-bridge candidate** now that the scheme is live on mainnet: the verify-in-Go `adapters/sui` prototype would gain Sui's own digest, signature envelope, address, and upgraded multisig encoding, each pinned from a tagged upstream release first (Go-only, EXPERIMENTAL) |
 | **Standalone native** | NEAR (live on mainnet); **Stellar** (Soroban host-function verification, CAP-0087) | **Stellar is a new-adapter candidate** — CAP-0087 advanced to *Implemented* (assigned to protocol 30) and defines Soroban host functions covering ML-DSA-44/65/87, so the interface is now pinnable and a Go-only verify-in-Go prototype shaped like `adapters/ethereum` is actionable (pin the exact host-function signatures/digest from the primary `stellar/stellar-protocol` repo first). Protocol 30 has been **active on the public network since 2026-11-23**. The host functions are contract-callable verifiers, not a native account signer type, so an adapter is contract-verifier shaped with no chain-defined transaction digest. Real use stays under the hard gate below |
 
 **Watch-only** (an ML-DSA proposal is moving but not yet stable enough to act):

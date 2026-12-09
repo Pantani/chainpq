@@ -3,6 +3,8 @@ package nearnep649
 import (
 	"bytes"
 	"testing"
+
+	"github.com/Pantani/chainpq/internal/slip10mldsa"
 )
 
 // FuzzDeriveSeed exercises the SLIP-0010 ML-DSA-65 derivation over arbitrary
@@ -13,7 +15,7 @@ func FuzzDeriveSeed(f *testing.F) {
 	f.Add([]byte("0123456789abcdef"), uint32(0))
 	f.Add(make([]byte, 64), uint32(397))
 	f.Fuzz(func(t *testing.T, seed []byte, level uint32) {
-		path := Path{level & maxIndex}
+		path := Path{level & slip10mldsa.MaxIndex}
 		xi, err := DeriveSeed(seed, path)
 		if err != nil {
 			if xi != nil {
@@ -21,8 +23,8 @@ func FuzzDeriveSeed(f *testing.F) {
 			}
 			return
 		}
-		if len(xi) != xiLen {
-			t.Fatalf("xi length = %d, want %d", len(xi), xiLen)
+		if len(xi) != slip10mldsa.XiLen {
+			t.Fatalf("xi length = %d, want %d", len(xi), slip10mldsa.XiLen)
 		}
 		again, err := DeriveSeed(seed, path)
 		if err != nil {
@@ -46,7 +48,7 @@ func FuzzParsePath(f *testing.F) {
 			return
 		}
 		for _, level := range path {
-			if level > maxIndex {
+			if level > slip10mldsa.MaxIndex {
 				t.Fatalf("parsed level %d exceeds maxIndex", level)
 			}
 		}

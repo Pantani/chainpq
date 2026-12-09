@@ -1,0 +1,46 @@
+{
+  "scheme": "SLIP-0010 HMAC-SHA512 ML-DSA-65 key derivation (shared core)",
+  "status": "chainpq EXPERIMENTAL - not audited, not for real funds. The SLIP-0010 ML-DSA extension these vectors come from is a draft (satoshilabs/slips PR #1968, unmerged); keys are not stable across draft revisions.",
+  "confirmed": {
+    "kdf": "SLIP-0010, HMAC-SHA512",
+    "hmac_key_string": "ML-DSA-65 seed",
+    "hardened_only": true,
+    "node_secret": "I_L (left 32 bytes) used directly as the FIPS 204 ML-DSA KeyGen seed xi",
+    "chain_code": "I_R (right 32 bytes)",
+    "public_key_bytes": 1952
+  },
+  "primary_sources": [
+    {
+      "repo": "MystenLabs/fastcrypto",
+      "tag": "(no tag; revision pinned by Sui release mainnet-v1.85.3 in its root Cargo.toml)",
+      "commit": "a58b2984d6ac827b40c48fc0f2478a46569b5b17",
+      "license": "Apache-2.0",
+      "retrieved": "2026-12-09",
+      "paths": {
+        "fastcrypto/src/slip10.rs": {
+          "sha256": "5456d1bf9853657647d4b25772b249ecf366d0911ae38ec35d88d2a19df9e7df",
+          "fixes": "the hardened-only HMAC-SHA512 walk, 16..64-byte seed, master key string \"ML-DSA-65 seed\""
+        },
+        "fastcrypto-pq/src/slip10.rs": {
+          "sha256": "092df440ba0e6c8246f07705f297dfb627e99e7612a299b8189d5e1edae915fd",
+          "fixes": "derive_mldsa65_keypair: node secret is the FIPS 204 keygen seed"
+        },
+        "fastcrypto-pq/src/tests/mldsa65_tests.rs": {
+          "sha256": "0785df9ff2d2abbd4609e66ddde146424414a496ae7d2c01483cb855bc4495da",
+          "fixes": "slip10_slips1968_vectors: the 12 vectors reshaped into slip10_mldsa65_vectors.json"
+        }
+      },
+      "note": "The upstream test attributes the vectors to satoshilabs/slips PR #1968."
+    }
+  ],
+  "files_note": "Every file in this directory except PROVENANCE.json itself is listed here with its SHA-256. TestPinnedFileDigests enforces the record: a changed byte, an unlisted file, or a listed-but-missing file fails the suite. The sha256 here is of the LOCAL reshaped file; the upstream source file digests are under primary_sources above.",
+  "files": {
+    "slip10_mldsa65_vectors.json": {
+      "sha256": "2fdf2eb4b455a853b7e29da1d4d2d7effcd401a6142a5f8e4c0bd0d3cbbcf7b0",
+      "origin": "MystenLabs/fastcrypto fastcrypto-pq/src/tests/mldsa65_tests.rs slip10_slips1968_vectors() (upstream digest under primary_sources), reshaped to JSON: per row kept seed (hex), indexes (unhardened child numbers; the walk hardens each), chain_code, and pk_sha256 (SHA-256 of the 1952-byte FIPS 204 public key). INDEPENDENT golden vectors.",
+      "independence": "Produced by MystenLabs' Rust SLIP-0010 + mldsa-native stack, which shares no code with chainpq's crypto/mldsa-based signature package.",
+      "assertions": "For each row: slip10mldsa.DerivePath reproduces chain_code; signature.NewMLDSA65FromSeed(node.Key()).PublicKey() hashed with SHA-256 reproduces pk_sha256."
+    }
+  },
+  "captured": "2026-12-09"
+}

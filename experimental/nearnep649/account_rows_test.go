@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Pantani/chainpq/internal/slip10mldsa"
 	"github.com/Pantani/chainpq/mnemonic"
 	"golang.org/x/text/unicode/norm"
 )
@@ -76,12 +77,12 @@ func assertRowSeedLayers(t *testing.T, row accountRow) {
 	if got := hex.EncodeToString(seed); got != row.BIP39Seed {
 		t.Fatalf("bip39 seed = %s, want %s", got, row.BIP39Seed)
 	}
-	leaf, err := derivePath(seed, NEARAccountPath(row.Account))
+	leaf, err := slip10mldsa.DerivePath(seed, NEARAccountPath(row.Account))
 	if err != nil {
-		t.Fatalf("derivePath: %v", err)
+		t.Fatalf("DerivePath: %v", err)
 	}
-	defer leaf.zero()
-	if got := hex.EncodeToString(leaf.chainCode); got != row.ChainCode {
+	defer leaf.Zero()
+	if got := hex.EncodeToString(leaf.ChainCode()); got != row.ChainCode {
 		t.Errorf("chain code = %s, want %s", got, row.ChainCode)
 	}
 	xi, err := DeriveMLDSA65Seed(row.Mnemonic, row.Passphrase, row.Account)
