@@ -15,7 +15,7 @@ GOCOGNIT_VERSION ?= v1.2.1
 GOVULNCHECK_VERSION ?= v1.9.0
 GOLANGCI_LINT_VERSION ?= v2.15.0
 
-.PHONY: all fmt vet lint cyclo cognit test test-race test-e2e fuzz-corpus cover vuln gates gates-all tools tools-lint
+.PHONY: all fmt vet lint cyclo cognit test test-race test-e2e test-timing fuzz-corpus cover vuln gates gates-all tools tools-lint
 
 all: fmt vet lint cyclo cognit test
 
@@ -50,6 +50,12 @@ test-race:
 # test-e2e runs the build-tagged end-to-end tests (root module only).
 test-e2e:
 	$(GO) test -race -tags=e2e ./e2e/
+
+# test-timing runs the dudect-style statistical timing harness for the PQHD
+# derivation path (N4 pre-audit hardening). It is build-tagged `timing`, so it
+# is NOT part of the default test/coverage/race runs; run it deliberately.
+test-timing:
+	$(GO) test -tags=timing -run Timing -count=1 -v ./experimental/pqhdv010/
 
 # fuzz-corpus fails if any Fuzz* target, in the root module or any adapter
 # submodule, has no persisted seed corpus under testdata/fuzz/<Target>/.

@@ -26,6 +26,8 @@ package sui
 // real weighted-multisig address scheme (0x03 flag, per-member weights, u16
 // threshold) — so it can never be mistaken for an address a Sui wallet would
 // produce. Like the single-key adapter's Sender, it is an opaque identifier.
+// For Sui's REAL upgraded-multisig address and signature encoding, use
+// MultisigPublicKey in native_multisig.go.
 
 import (
 	"errors"

@@ -3,13 +3,15 @@
 Internal assurance artifacts, **not** an independent audit. The hard gate in
 [ROADMAP.md](ROADMAP.md) (stable PQHD v1.0 + independent third-party audit +
 dropping the EXPERIMENTAL marker) is unchanged; nothing here implies production
-readiness. Two reviews are recorded:
+readiness. Three reviews are recorded:
 
 1. **[Clean-code audit](#1-clean-code-audit-2026-12-07)** — a whole-repo Go
    clean-code / architecture pass.
 2. **[BIP-32 focused review](#2-bip-32-focused-review-2026-12-06)** — the single
    hand-rolled key-combination file (`experimental/pqhdv010/bip32.go`), the
    highest-value file for the eventual independent audit.
+3. **[Derivation timing measurement](#3-derivation-timing-measurement-2026-12-09)**
+   — a dudect-style statistical timing test over the PQHD derivation path.
 
 ---
 
@@ -238,3 +240,67 @@ node on failure). This does **not** substitute for the independent audit the
 hard gate requires — when that audit happens, `bip32.go` is the single
 highest-value file to put in front of it. Keep this file, its vectors, and its
 fuzzers in lockstep with any PQHD re-pin.
+
+---
+
+## 3. Derivation timing measurement (2026-12-09)
+
+**Scope:** the full PQHD v0.1.0 derivation hot path —
+`pqhdv010.DeriveMLDSA65Seed`, i.e. mnemonic normalization + BIP-39 validation →
+BIP-39 PBKDF2 → hardened BIP-32 scalar walk (`bip32.go`) → BIP-85 HMAC →
+SHAKE256 expansion. The normalization/validation step is itself
+content-dependent (it indexes the word list with secret-derived words and
+branches on their index bits), and it is inside the measured region — not
+excluded. **Harness:**
+`experimental/pqhdv010/timing_test.go` (build-tagged `timing`, run with
+`make test-timing`; excluded from the default test/coverage/race runs, like the
+e2e and liboqs harnesses). **Method:** a dudect-style statistical leakage test —
+Welch's two-sample t-test over percentile-cropped wall-clock samples.
+**Toolchain:** go 1.27.4, Apple-silicon macOS.
+
+### 3.1 Design
+
+Two secret inputs are timed and interleaved by a per-call `crypto/rand` coin: a
+fixed mnemonic **A** and a second mnemonic **B** generated fresh each run (so it
+is not cherry-picked). Both are valid 24-word BIP-39 mnemonics with the empty
+passphrase, so neither is rejected by validation — the only difference is the
+secret content flowing through normalization, validation, and the primitives.
+40 000
+measurements (after a 2 000-call warmup) are collected, each class cropped to
+its fastest 90 % to drop scheduling spikes, then compared with Welch's t. The
+leak threshold is `|t| > 10` (the dudect "clear leak" bar); the test fails above
+it.
+
+A fixed-vs-**random** design was deliberately rejected: repeatedly deriving one
+fixed secret gains a steady branch-predictor/cache advantage a varying-input
+class cannot match. Measured directly, that confound alone produced a spurious
+`|t| ≈ 20` with the fixed class ~0.2 % faster — not a code-path leak. Two
+repeated fixed secrets receive identical microarchitectural treatment, so a
+residual `|t|` reflects genuine content dependence.
+
+### 3.2 Result
+
+| Run | secret A mean | secret B mean | Welch \|t\| | Verdict |
+|-----|---------------|---------------|-------------|---------|
+| 1 (fix-vs-fix) | 416 311 ns | 416 408 ns | **1.15** | PASS (≪ 10) |
+| 2 (fix-vs-fix) | 416 375 ns | 416 364 ns | **0.13** | PASS (≪ 10) |
+| control (fix-vs-random) | — | — | ~20 (artifact) | repetition confound, see §3.1 |
+
+The two secrets derive in statistically indistinguishable time: no
+content-dependent timing is detectable in the derivation path. This is
+consistent with the primitives in play — SHA-512/SHAKE256/HMAC have no
+secret-dependent branches or memory accesses, and the BIP-32 scalar arithmetic
+is delegated to decred's constant-time `ModNScalar` (see §2.3).
+
+### 3.3 Honest scope
+
+- The ML-DSA primitive itself is inherited from the standard-library
+  `crypto/mldsa` backend and is **out of scope** here.
+- The two secret-data-dependent reject branches in `bip32.go`
+  (`newMaster`/`combine` early-returns on an overflowing or zero scalar) fire
+  only with probability below `1/2^127` for valid seeds, so random inputs never
+  exercise them; they stay covered by the §2 review, not by this harness.
+- This is a wall-clock statistical test on a general-purpose machine — evidence
+  against a gross data-dependent-timing bug, **not** a claim of resistance to a
+  physical (power, EM, cache-timing) side-channel attacker. The hard gate and
+  the independent audit it requires are unchanged.
