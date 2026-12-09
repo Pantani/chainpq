@@ -148,9 +148,11 @@ on the PQHD draft stabilizing.
   stable across draft revisions. _(Upstream re-verified 2026-12-08: no drift —
   still pinned at `c98c938` with zero release tags, nothing to action.)_ When
   the draft does move, re-pinning is a **coordinated unit landed in one PR** —
-  spec text in [DERIVATION.md](DERIVATION.md) + regenerated
-  `testdata/pqhd-v0.1.0/` vectors + both `PROVENANCE.json` commit/SHA-256 bumps
-  + CHANGELOG — never a bare commit bump.
+  the `experimental/pqhdv010` derivation code (wherever the new draft changes
+  behavior) + spec text in [DERIVATION.md](DERIVATION.md) + regenerated
+  `testdata/pqhd-v0.1.0/` vectors + the
+  `testdata/pqhd-v0.1.0/PROVENANCE.json` record (its `pinned_commit` and the
+  per-file `files.*.sha256` digests) + CHANGELOG — never a bare commit bump.
 - **BIP-85 alignment with the Cosmos effort.** Track the Cosmos SDK
   post-quantum / BIP-85 derivation discussion (cosmos-sdk PR #26872) and align
   chainpq's BIP-85 step and registry indices with whatever consensus emerges, so
