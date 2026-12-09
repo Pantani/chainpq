@@ -175,7 +175,7 @@ known secret-dependent paths are:
   valid seeds, so the timing signal is confined to that negligible error path.
 
 This posture is established by code review (see
-[BIP32-REVIEW.md](BIP32-REVIEW.md)), **not** by a timing-measurement harness.
+[ASSURANCE.md](ASSURANCE.md#2-bip-32-focused-review-2026-12-06)), **not** by a timing-measurement harness.
 Adding statistical timing tests for the derivation path is on the pre-audit
 hardening list, and no claim of resistance to a physical side-channel (power,
 electromagnetic, or cache-timing) attacker is made.

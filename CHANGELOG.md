@@ -7,6 +7,24 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Documentation reorganized and unified (docs-only; no code change).**
+  `docs/ROADMAP.md` is restructured into a scannable **Status → prioritized
+  "what is next" table → done (alpha scope) → per-chain convergence → hard
+  gate** shape, and is now the single source for status, planning, and the
+  convergence picture (the README and `docs/COMPATIBILITY.md` point to it rather
+  than duplicating it). `docs/NEAR-PARITY.md` and `docs/SUI-PARITY.md` are merged
+  into one `docs/SLIP10-DERIVATIONS.md` (they share the `internal/slip10mldsa`
+  core). The root `CLEAN-CODE-AUDIT.md` and `docs/BIP32-REVIEW.md` are merged
+  into `docs/ASSURANCE.md` (pre-audit internal reviews), clearing the root of
+  that clutter. A new `docs/README.md` indexes the whole doc set. The README's
+  verbatim CLI round-trip and keyring crypto-recipe (which duplicated
+  `docs/CLI.md` / `docs/KEYRING.md`) are condensed to pointers. All cross-links
+  (README, `CLAUDE.md`, `CHANGELOG.md`, and the docs) are updated to the new
+  layout. No derivation, wallet, keyring, signature, or adapter behavior
+  changes.
+
 ### Added
 
 - **Sui mnemonic-level key derivation (`experimental/suiv1853`).** A new,
@@ -30,7 +48,7 @@ All notable changes to chainpq are recorded here. The format follows
   (`FuzzParsePath`, `FuzzDeriveSeed`). This is **derivation and address
   computation only — not a transaction builder, not on-chain activation, and no
   real-funds readiness** — and stays **EXPERIMENTAL** under chainpq's hard gate.
-  Documented in `docs/SUI-PARITY.md` (cross-linked from `docs/DERIVATION.md`).
+  Documented in `docs/SLIP10-DERIVATIONS.md` (cross-linked from `docs/DERIVATION.md`).
 - **Shared SLIP-0010 ML-DSA-65 core (`internal/slip10mldsa`).** The SLIP-0010
   HMAC-SHA512 hardened-only walk, path type/parser, and the seed→`xi` helper
   that NEAR and Sui both use were factored out of `experimental/nearnep649`
@@ -96,7 +114,7 @@ All notable changes to chainpq are recorded here. The format follows
   `FuzzParsePath`). New sentinel `chainpq.ErrInvalidPublicKey`. This is
   **derivation parity only — not on-chain activation and no real-funds
   readiness** — and stays **EXPERIMENTAL** under chainpq's hard gate even though
-  the upstream NEP-649/NEP-645 are Final. Documented in `docs/NEAR-PARITY.md`
+  the upstream NEP-649/NEP-645 are Final. Documented in `docs/SLIP10-DERIVATIONS.md`
   (cross-linked from `docs/DERIVATION.md` and `docs/COMPATIBILITY.md`).
 - **NIST ACVP ML-DSA sigVer known-answer vectors (`signature`).** Pinned a
   subset of the official NIST `ACVP-Server` ML-DSA-sigVer-FIPS204 vectors
@@ -586,7 +604,7 @@ All notable changes to chainpq are recorded here. The format follows
   `FuzzCombine` (the `parse256(Il) + k_par mod n` scalar add) — asserting it
   never panics, never emits an invalid/zero/out-of-range child, and is
   deterministic. A focused correctness and secret-handling review is recorded in
-  [docs/BIP32-REVIEW.md](docs/BIP32-REVIEW.md) and linked from DEPENDENCIES.md.
+  [docs/ASSURANCE.md](docs/ASSURANCE.md) and linked from DEPENDENCIES.md.
 - **`(*Wallet).Verify`.** The wallet now has a verify counterpart to `Sign`:
   `w.Verify(message, sig, opts)` checks a signature against the wallet's own
   public key for its scheme, returning `chainpq.ErrWalletDestroyed` on a
@@ -793,7 +811,7 @@ All notable changes to chainpq are recorded here. The format follows
   prefix); and the three identical best-effort secret-wipe helpers in `wallet`,
   `mnemonic`, and `experimental/pqhdv010` are consolidated into a new
   module-private `internal/wipe` package (`wipe.Bytes`) with its own test. Adds
-  `CLEAN-CODE-AUDIT.md` recording the audit, findings, and resolutions.
+  `docs/ASSURANCE.md` recording the audit, findings, and resolutions.
 
 - **Docs accuracy.** `docs/COMPATIBILITY.md` now cites all three
   `registry-200/201/202.json` files (not just `registry-201.json`) as evidence
@@ -1242,7 +1260,7 @@ All notable changes to chainpq are recorded here. The format follows
   the known secret-dependent paths — BIP-39 word-list indexing and the BIP-32
   overflow/zero reject branches, the latter confined to a <1/2^127 error path —
   are enumerated rather than denied; review-established, not timing-measured — a
-  pre-audit hardening item), cross-referenced from `docs/BIP32-REVIEW.md`.
+  pre-audit hardening item), cross-referenced from `docs/ASSURANCE.md`.
 
 - **`govulncheck` root module: 26 → 0.** All 26 non-reachable advisories lived
   in a single stale transitive module, `golang.org/x/crypto@v0.0.0-20200622213623`

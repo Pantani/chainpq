@@ -5,12 +5,15 @@ cryptographic primitive (see [SECURITY.md](SECURITY.md)). This document lists
 every **direct** dependency per module, its license, and why it is used.
 Licenses were read from the Go module cache (`go env GOMODCACHE`), not assumed.
 
-The repository is **ten** Go modules:
+This inventory covers the **ten** shipped Go modules:
 
 - the **root** library module `github.com/Pantani/chainpq`, and
 - nine isolated blockchain-adapter submodules under `adapters/`: `cosmos`,
   `cosmos-next`, `ethereum`, `bitcoin`, `near`, `aptos`, `sui`, `substrate`,
   and `solana`.
+
+An eleventh module, the test-only `interop/liboqs`, is committed but out of
+scope here (see the note below).
 
 The adapters are separate modules on purpose: their dependency graphs (heavy for
 the Cosmos pair, tiny or empty for the rest) stay out of the core library, so a
@@ -18,6 +21,12 @@ plain `go get github.com/Pantani/chainpq` pulls only the small core set below.
 Each adapter wires the core library in with a local `replace
 github.com/Pantani/chainpq => ../..`; the module is not published, so consumers
 outside this repository add their own `replace`.
+
+A committed **test-only** module, `interop/liboqs`, exists for the liboqs
+differential-oracle harness (see [LIBOQS-INTEROP.md](LIBOQS-INTEROP.md)). It is
+never imported by the shipped library, its only direct requirement is the core
+via a local `replace`, and it is **excluded** from the per-module inventory
+below.
 
 ## Core library (root module)
 
@@ -125,7 +134,7 @@ derivation described above drops that stale `x/crypto` (and the rest of the btcd
 graph) entirely, taking the root module's count from 26 to **0**. That in-tree
 BIP-32 is the only hand-rolled key-combination code in chainpq; it has a focused
 correctness/secret-handling review and dedicated scalar-path fuzzers — see
-[BIP32-REVIEW.md](BIP32-REVIEW.md). The `adapters/cosmos` entries are a pruned
+[ASSURANCE.md](ASSURANCE.md#2-bip-32-focused-review-2026-12-06). The `adapters/cosmos` entries are a pruned
 transitive `go.sum` hash of `cosmos-sdk`'s module graph (`go mod why` confirms
 no btcd package is imported), confined to that submodule.
 
