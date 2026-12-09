@@ -176,10 +176,10 @@ func FuzzToCosmosPubKey(f *testing.F) {
 }
 
 // FuzzVerifyWithCosmos asserts the SDK verifier bridge never panics on untrusted
-// bytes, rejects a wrong-length key with ErrInvalidPubKey and a false verdict,
-// and otherwise returns a verdict with no error. Random signature bytes are
-// essentially never a valid ML-DSA signature, so the point is robustness, not a
-// positive verdict.
+// bytes, rejects a wrong-length key with ErrInvalidPubKey, and for a valid-length
+// key returns either nil (valid) or ErrVerification — never any other error.
+// Random signature bytes are essentially never a valid ML-DSA signature, so the
+// point is robustness and the error-only contract, not a positive verdict.
 func FuzzVerifyWithCosmos(f *testing.F) {
 	valid := fuzzValidPub(f)
 	f.Add(valid, []byte("msg"), make([]byte, SignatureSize))
@@ -188,18 +188,15 @@ func FuzzVerifyWithCosmos(f *testing.F) {
 	f.Add([]byte(nil), []byte(nil), []byte(nil))
 
 	f.Fuzz(func(t *testing.T, pub, msg, sig []byte) {
-		ok, err := VerifyWithCosmos(pub, msg, sig)
+		err := VerifyWithCosmos(pub, msg, sig)
 		if len(pub) != PubKeySize {
 			if !errors.Is(err, ErrInvalidPubKey) {
 				t.Fatalf("len=%d: got %v, want ErrInvalidPubKey", len(pub), err)
 			}
-			if ok {
-				t.Fatalf("wrong-length key reported a true verdict")
-			}
 			return
 		}
-		if err != nil {
-			t.Fatalf("valid-length key returned error: %v", err)
+		if err != nil && !errors.Is(err, ErrVerification) {
+			t.Fatalf("valid-length key returned unexpected error: %v", err)
 		}
 	})
 }
@@ -230,8 +227,8 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		if err != nil {
 			t.Fatalf("chainpq Sign: %v", err)
 		}
-		if ok, err := VerifyWithCosmos(pub, msg, cSig); err != nil || !ok {
-			t.Fatalf("cosmos rejected a valid chainpq signature: ok=%v err=%v", ok, err)
+		if err := VerifyWithCosmos(pub, msg, cSig); err != nil {
+			t.Fatalf("cosmos rejected a valid chainpq signature: %v", err)
 		}
 
 		// cosmos signs (deterministic), chainpq verifies.
@@ -249,7 +246,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		// One-bit signature tamper must fail both engines.
 		badSig := append([]byte(nil), sSig...)
 		badSig[len(badSig)-1] ^= 0x01
-		if ok, _ := VerifyWithCosmos(sPub, msg, badSig); ok {
+		if err := VerifyWithCosmos(sPub, msg, badSig); err == nil {
 			t.Fatalf("cosmos accepted a tampered signature")
 		}
 		if err := signature.VerifyMLDSA65(sPub, msg, badSig, nil); err == nil {
@@ -260,7 +257,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		if len(msg) > 0 {
 			badMsg := append([]byte(nil), msg...)
 			badMsg[0] ^= 0x01
-			if ok, _ := VerifyWithCosmos(sPub, badMsg, sSig); ok {
+			if err := VerifyWithCosmos(sPub, badMsg, sSig); err == nil {
 				t.Fatalf("cosmos accepted a signature over a tampered message")
 			}
 			if err := signature.VerifyMLDSA65(sPub, badMsg, sSig, nil); err == nil {
@@ -368,10 +365,11 @@ func FuzzAssembleMultisig(f *testing.F) {
 			t.Fatalf("1-of-3 assembly of an already-validated part failed: err=%v", err)
 		}
 		multisigOK := VerifyMultisig(mpk1, fuzzMsg, md1) == nil
-		singleOK, serr := VerifyWithCosmos(pubBytes, fuzzMsg, sigBytes)
-		if serr != nil {
+		serr := VerifyWithCosmos(pubBytes, fuzzMsg, sigBytes)
+		if serr != nil && !errors.Is(serr, ErrVerification) {
 			t.Fatalf("VerifyWithCosmos on a member key errored: %v", serr)
 		}
+		singleOK := serr == nil
 		if multisigOK != singleOK {
 			t.Fatalf("1-of-3 multisig verdict %v disagrees with single-key verdict %v", multisigOK, singleOK)
 		}

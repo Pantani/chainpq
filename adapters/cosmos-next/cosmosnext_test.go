@@ -155,12 +155,8 @@ func TestCrossVerifyDirectionA(t *testing.T) {
 				if len(sig) != SignatureSize {
 					t.Fatalf("%s: sig length = %d, want %d", m.name, len(sig), SignatureSize)
 				}
-				ok, err := Verify(pub, m.msg, sig)
-				if err != nil {
-					t.Fatalf("%s: Verify error: %v", m.name, err)
-				}
-				if !ok {
-					t.Fatalf("%s: v0.55.2 SDK rejected a valid chainpq signature", m.name)
+				if err := Verify(pub, m.msg, sig); err != nil {
+					t.Fatalf("%s: v0.55.2 SDK rejected a valid chainpq signature: %v", m.name, err)
 				}
 			}
 		})
@@ -207,8 +203,8 @@ func TestTamperRejectedByBoth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sign: %v", err)
 	}
-	if ok, err := Verify(pub, msg, sig); err != nil || !ok {
-		t.Fatalf("baseline v0.55.2 verify failed: ok=%v err=%v", ok, err)
+	if err := Verify(pub, msg, sig); err != nil {
+		t.Fatalf("baseline v0.55.2 verify failed: %v", err)
 	}
 	if err := signature.VerifyMLDSA65(pub, msg, sig, nil); err != nil {
 		t.Fatalf("baseline chainpq verify failed: %v", err)
@@ -216,8 +212,8 @@ func TestTamperRejectedByBoth(t *testing.T) {
 
 	bad := append([]byte(nil), msg...)
 	bad[0] ^= 0x01
-	if ok, err := Verify(pub, bad, sig); err != nil || ok {
-		t.Fatalf("v0.55.2 SDK accepted a tampered message: ok=%v err=%v", ok, err)
+	if err := Verify(pub, bad, sig); !errors.Is(err, ErrVerification) {
+		t.Fatalf("v0.55.2 SDK verify of a tampered message = %v, want ErrVerification", err)
 	}
 	if err := signature.VerifyMLDSA65(pub, bad, sig, nil); err == nil {
 		t.Fatalf("chainpq accepted a tampered message")
@@ -271,8 +267,13 @@ func TestErrorPaths(t *testing.T) {
 	if _, err := AccountAddress(nil); !errors.Is(err, ErrInvalidPubKey) {
 		t.Fatalf("AccountAddress nil: got %v, want ErrInvalidPubKey", err)
 	}
-	if _, err := Verify(valid[:10], []byte("m"), make([]byte, SignatureSize)); !errors.Is(err, ErrInvalidPubKey) {
+	if err := Verify(valid[:10], []byte("m"), make([]byte, SignatureSize)); !errors.Is(err, ErrInvalidPubKey) {
 		t.Fatalf("Verify short: got %v, want ErrInvalidPubKey", err)
+	}
+	// A well-formed key with a wrong (correct-length) signature must report
+	// ErrVerification, never a nil error — the error-only convention guard.
+	if err := Verify(valid, []byte("m"), make([]byte, SignatureSize)); !errors.Is(err, ErrVerification) {
+		t.Fatalf("Verify invalid-sig: got %v, want ErrVerification", err)
 	}
 }
 

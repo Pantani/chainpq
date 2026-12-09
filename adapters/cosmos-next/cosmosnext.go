@@ -50,6 +50,12 @@ const (
 // ErrInvalidPubKey indicates a public key whose length is not PubKeySize.
 var ErrInvalidPubKey = errors.New("chainpq/adapters/cosmos-next: invalid ml-dsa-65 public key length")
 
+// ErrVerification indicates a well-formed signature that the v0.55.2 SDK
+// verifier rejected. It mirrors the core chainpq signature.Verify convention: a
+// nil error means the signature is valid, so a caller cannot mistake a failed
+// verdict for success by checking only err.
+var ErrVerification = errors.New("chainpq/adapters/cosmos-next: ml-dsa-65 signature verification failed")
+
 // pubBytesOf returns a fresh copy of the FIPS public-key bytes of an SDK private
 // key via the cryptotypes.PubKey interface (so there is no concrete-type
 // assertion to defend against).
@@ -84,13 +90,20 @@ func SignFromSeed(xi, msg []byte) (sig, pub []byte, err error) {
 	return sig, pubBytesOf(priv), nil
 }
 
-// Verify reports the v0.55.2 SDK verdict for sig over msg under pub. It returns a
-// wrapped ErrInvalidPubKey when pub has the wrong length.
-func Verify(pub, msg, sig []byte) (bool, error) {
+// Verify checks sig over msg under pub with the v0.55.2 SDK verifier, following
+// chainpq's core error-only convention (see signature.Verify): it returns nil
+// when the signature is valid, a wrapped ErrInvalidPubKey when pub has the wrong
+// length, and ErrVerification when pub is well-formed but the SDK rejects the
+// signature. Returning the failed verdict as an error prevents a caller from
+// accepting an invalid signature by testing only err.
+func Verify(pub, msg, sig []byte) error {
 	if len(pub) != PubKeySize {
-		return false, fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidPubKey, PubKeySize, len(pub))
+		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidPubKey, PubKeySize, len(pub))
 	}
-	return (&sdkmldsa.PubKey{Key: pub}).VerifySignature(msg, sig), nil
+	if !(&sdkmldsa.PubKey{Key: pub}).VerifySignature(msg, sig) {
+		return ErrVerification
+	}
+	return nil
 }
 
 // AccountAddress derives the account address (SHA256(pub)[:20]) via the v0.55.2

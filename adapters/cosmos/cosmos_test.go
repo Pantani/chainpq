@@ -150,12 +150,8 @@ func TestCrossVerifyDirectionA(t *testing.T) {
 				if len(sig) != SignatureSize {
 					t.Fatalf("%s: sig length = %d, want %d", m.name, len(sig), SignatureSize)
 				}
-				ok, err := VerifyWithCosmos(pub, m.msg, sig)
-				if err != nil {
-					t.Fatalf("%s: VerifyWithCosmos error: %v", m.name, err)
-				}
-				if !ok {
-					t.Fatalf("%s: SDK rejected a valid chainpq signature", m.name)
+				if err := VerifyWithCosmos(pub, m.msg, sig); err != nil {
+					t.Fatalf("%s: SDK rejected a valid chainpq signature: %v", m.name, err)
 				}
 			}
 		})
@@ -271,8 +267,8 @@ func TestNegativeTamper(t *testing.T) {
 	}
 
 	// Sanity: untampered signature verifies in both engines.
-	if ok, err := VerifyWithCosmos(pub, msg, sig); err != nil || !ok {
-		t.Fatalf("baseline SDK verify failed: ok=%v err=%v", ok, err)
+	if err := VerifyWithCosmos(pub, msg, sig); err != nil {
+		t.Fatalf("baseline SDK verify failed: %v", err)
 	}
 	if err := signature.VerifyMLDSA65(pub, msg, sig, nil); err != nil {
 		t.Fatalf("baseline chainpq verify failed: %v", err)
@@ -282,12 +278,8 @@ func TestNegativeTamper(t *testing.T) {
 		t.Parallel()
 		bad := append([]byte(nil), msg...)
 		bad[0] ^= 0x01
-		ok, err := VerifyWithCosmos(pub, bad, sig)
-		if err != nil {
-			t.Fatalf("SDK verify error: %v", err)
-		}
-		if ok {
-			t.Fatalf("SDK accepted a tampered message")
+		if err := VerifyWithCosmos(pub, bad, sig); !errors.Is(err, ErrVerification) {
+			t.Fatalf("SDK verify of a tampered message = %v, want ErrVerification", err)
 		}
 		if err := signature.VerifyMLDSA65(pub, bad, sig, nil); err == nil {
 			t.Fatalf("chainpq accepted a tampered message")
@@ -298,12 +290,8 @@ func TestNegativeTamper(t *testing.T) {
 		t.Parallel()
 		bad := append([]byte(nil), sig...)
 		bad[len(bad)-1] ^= 0x01
-		ok, err := VerifyWithCosmos(pub, msg, bad)
-		if err != nil {
-			t.Fatalf("SDK verify error: %v", err)
-		}
-		if ok {
-			t.Fatalf("SDK accepted a tampered signature")
+		if err := VerifyWithCosmos(pub, msg, bad); !errors.Is(err, ErrVerification) {
+			t.Fatalf("SDK verify of a tampered signature = %v, want ErrVerification", err)
 		}
 		if err := signature.VerifyMLDSA65(pub, msg, bad, nil); err == nil {
 			t.Fatalf("chainpq accepted a tampered signature")
@@ -312,12 +300,8 @@ func TestNegativeTamper(t *testing.T) {
 
 	t.Run("wrong-pubkey", func(t *testing.T) {
 		t.Parallel()
-		ok, err := VerifyWithCosmos(otherPub, msg, sig)
-		if err != nil {
-			t.Fatalf("SDK verify error: %v", err)
-		}
-		if ok {
-			t.Fatalf("SDK accepted a signature under the wrong key")
+		if err := VerifyWithCosmos(otherPub, msg, sig); !errors.Is(err, ErrVerification) {
+			t.Fatalf("SDK verify under the wrong key = %v, want ErrVerification", err)
 		}
 		if err := signature.VerifyMLDSA65(otherPub, msg, sig, nil); err == nil {
 			t.Fatalf("chainpq accepted a signature under the wrong key")
@@ -368,8 +352,18 @@ func TestErrorSentinels(t *testing.T) {
 	})
 	t.Run("VerifyWithCosmos-badpub", func(t *testing.T) {
 		t.Parallel()
-		if _, err := VerifyWithCosmos(valid[:10], []byte("m"), make([]byte, SignatureSize)); !errors.Is(err, ErrInvalidPubKey) {
+		if err := VerifyWithCosmos(valid[:10], []byte("m"), make([]byte, SignatureSize)); !errors.Is(err, ErrInvalidPubKey) {
 			t.Fatalf("got %v, want ErrInvalidPubKey", err)
+		}
+	})
+	t.Run("VerifyWithCosmos-invalid-sig", func(t *testing.T) {
+		t.Parallel()
+		// A well-formed public key with a wrong (but correct-length) signature
+		// must report ErrVerification, never a nil error. This is the regression
+		// guard for the error-only convention: a caller testing only err must not
+		// treat a rejected signature as valid.
+		if err := VerifyWithCosmos(valid, []byte("m"), make([]byte, SignatureSize)); !errors.Is(err, ErrVerification) {
+			t.Fatalf("got %v, want ErrVerification", err)
 		}
 	})
 	t.Run("SignFromSeed-badseed", func(t *testing.T) {
@@ -421,9 +415,8 @@ func TestDeterminismControl(t *testing.T) {
 
 	// Both randomized chainpq signatures verify under the SDK engine.
 	for i, s := range [][]byte{csig1, csig2} {
-		ok, err := VerifyWithCosmos(pub1, msg, s)
-		if err != nil || !ok {
-			t.Fatalf("chainpq sig #%d failed SDK verify: ok=%v err=%v", i+1, ok, err)
+		if err := VerifyWithCosmos(pub1, msg, s); err != nil {
+			t.Fatalf("chainpq sig #%d failed SDK verify: %v", i+1, err)
 		}
 	}
 	// The deterministic SDK signature verifies under chainpq.
