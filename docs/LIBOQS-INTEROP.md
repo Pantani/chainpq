@@ -116,15 +116,40 @@ both), not throughput or security claims.
   `-extmu` / pre-hash paths distinct — separate algorithm identities in liboqs
   and separate code paths in Go.
 
-## Reproduce
+## Continuous integration
 
-The build, the Go↔liboqs cgo bridge, and all artifacts are produced by the
-`liboqs-interop-analysis` harness (`.claude/skills/`, agents in
-`.claude/agents/`) entirely in a transient scratch directory outside the repo
-tree — **nothing from the bridge is committed**. In outline: build liboqs as a
-minimal static lib
-(`-DOQS_MINIMAL_BUILD="SIG_ml_dsa_44;SIG_ml_dsa_65;SIG_ml_dsa_87"
--DOQS_BUILD_ONLY_LIB=ON -DBUILD_SHARED_LIBS=OFF`), link the cgo bridge with
-`-loqs -lcrypto`, and run the differential and benchmark programs with
-`CGO_ENABLED=1`. See `.claude/skills/liboqs-interop-build` and
-`.claude/skills/pqc-differential-testing` for the full recipe.
+The differential tests run in CI as the **`interop-liboqs`** job
+(`.github/workflows/ci.yml`): it installs a pinned, minimal ML-DSA-only liboqs
+(`LIBOQS_VERSION`) and runs the `interop/liboqs` module with
+`go test -tags=liboqs -race`. Any divergence — one library accepting what the
+other rejects, or either disagreeing with a pinned ACVP vector — fails the job.
+
+`interop/liboqs/` is a **separate nested Go module** (like `adapters/<chain>`),
+and its cgo code sits behind the `liboqs` build tag. So the root module's
+`go build ./...`, `go test ./...`, the ≥90% coverage gates, and `govulncheck`
+never reach it; the shipped library imports nothing from it and stays pure-Go,
+stdlib-only. liboqs is a **build-time test dependency of that one module**, never
+a runtime dependency of chainpq.
+
+## Reproduce locally
+
+```sh
+# 1. Build a minimal static liboqs (needs cmake + a C compiler + OpenSSL):
+git clone --depth 1 --branch 0.16.0 https://github.com/open-quantum-safe/liboqs
+cmake -S liboqs -B liboqs/build -DCMAKE_BUILD_TYPE=Release \
+  -DOQS_MINIMAL_BUILD="SIG_ml_dsa_44;SIG_ml_dsa_65;SIG_ml_dsa_87" \
+  -DOQS_BUILD_ONLY_LIB=ON -DBUILD_SHARED_LIBS=OFF \
+  -DCMAKE_INSTALL_PREFIX="$PWD/liboqs/install"
+cmake --build liboqs/build --parallel && cmake --install liboqs/build
+
+# 2. Run the differential tests (and -bench for the benchmark):
+cd interop/liboqs
+CGO_ENABLED=1 \
+  CGO_CFLAGS="-I$OLDPWD/liboqs/install/include" \
+  CGO_LDFLAGS="-L$OLDPWD/liboqs/install/lib -loqs -lcrypto" \
+  go test -tags=liboqs -race ./...
+```
+
+On macOS add `-L/opt/homebrew/lib` (or your OpenSSL prefix) to `CGO_LDFLAGS`. The
+reusable `liboqs-interop-analysis` harness (`.claude/skills/`, `.claude/agents/`)
+automates the build, the bridge, and the benchmark in a transient scratch dir.

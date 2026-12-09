@@ -24,10 +24,16 @@ All notable changes to chainpq are recorded here. The format follows
   would violate the no-non-stdlib-crypto-at-runtime rule. Recommendations: keep
   liboqs as a test-only verify oracle, vendor pinned/checksummed Wycheproof +
   ACVP vectors as an extra negative-test corpus, and treat ML-KEM, stateful-hash
-  sigs, and runtime linkage as out of scope. The liboqs build and the cgo bridge
-  live only in a transient scratch dir and are **not** committed; the reusable
-  `liboqs-interop-analysis` harness (agents in `.claude/agents/`, skills in
-  `.claude/skills/`) can rebuild and re-run them. Documented in
+  sigs, and runtime linkage as out of scope. The oracle is wired into CI as the
+  **`interop-liboqs`** job, which builds a pinned minimal ML-DSA liboqs and runs
+  a new **`interop/liboqs`** module (a separate nested module whose cgo tests sit
+  behind the `liboqs` build tag) with `go test -tags=liboqs -race`. Because it is
+  its own module behind a build tag, the root module's `go build`/`go test`,
+  coverage gates, and `govulncheck` never reach it and the shipped library stays
+  pure-Go, stdlib-only — liboqs is a build-time test dependency of that one
+  module, never a runtime dependency. The reusable `liboqs-interop-analysis`
+  harness (agents in `.claude/agents/`, skills in `.claude/skills/`) automates the
+  build, bridge, and benchmark in a transient scratch dir. Documented in
   `docs/LIBOQS-INTEROP.md`.
 - **NEAR mnemonic-level key derivation (`experimental/nearnep649`).** A
   new, version-named derivation capability that implements **NEP-649** (now
