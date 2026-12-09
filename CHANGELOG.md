@@ -152,6 +152,17 @@ All notable changes to chainpq are recorded here. The format follows
   weaker "an adjacent ERC-8517 is also out of scope here" — a future PR can
   restore the precise relationship once the primary spec has been read.
 
+- **`chainpq keys new --json` encode-failure diagnostic now goes to stderr,
+  not stdout.** `writeJSONOrFail` printed its own error to stdout, which
+  (a) is the single CLI call site that violated the stderr-for-diagnostics
+  convention and (b) corrupted the stdout stream for anyone piping the
+  JSON output into a consumer (for example `chainpq keys new --json | jq`).
+  The function now takes an explicit `stderr io.Writer`, and the two
+  callers (`emitNewFileMode`, `emitNewStdoutMode`) pass it through from
+  `runKeysNew`. Behaviour is unchanged on the happy path; the fix matters
+  only in the otherwise-unreachable encode-failure branch the existing
+  tests already exercise via a `failWriter`-style seam.
+
 ### Security
 
 - **`chainpq keys sign` no longer silently truncates an over-cap stdin
@@ -184,96 +195,6 @@ All notable changes to chainpq are recorded here. The format follows
   defense-in-depth: it does not change any existing API surface, and
   nothing in-tree previously copied either type by value (verified: all
   nine adapter submodules + the root + e2e still build and pass).
-
-### Fixed
-
-- **Docs factual-correction pass (2026-12-08 next-steps harness).** A single
-  bundle of seven doc-only corrections reconciling chainpq's documentation
-  with upstream reality as of 2026-12-08 — no code changes, no vector
-  changes. The corrections are:
-  - **`README.md` Go 1.27 wording.** The requirements table said
-    "`crypto/mldsa` in the stdlib since Go 1.26; chainpq's 1.27+ floor is a
-    conservative minimum", contradicting `doc.go` and `docs/COMPATIBILITY.md`
-    (and Go's own release notes, which list `crypto/mldsa` as a new package in
-    Go 1.27). The line is now "new in Go 1.27 … Go 1.26 and earlier cannot
-    build chainpq."
-  - **Sui mainnet enablement wording.** The ROADMAP, COMPATIBILITY, and README
-    Sui rows previously said "mainnet targeted Q1 2027." A late-2026 Sui
-    mainnet release ships the mldsa65 account-authentication enablement
-    building on the earlier devnet/testnet enablements (protocols 139 / ~143);
-    on-chain *activation* is a separate step gated on validator adoption of
-    the enabling protocol version. Docs now use the hedged wording "a
-    late-2026 Sui release ships mainnet enablement; on-chain activation is a
-    separate step gated on validator adoption — confirm the live release and
-    protocol version against Sui's own release notes before relying on it"
-    rather than claiming a specific calendar quarter or declaring the feature
-    live.
-  - **Aptos AIP number.** The Aptos Improvement Proposal adopting
-    SLH-DSA-SHA2-128s is **AIP-137**
-    (`aip-137-post-quantum-aptos-accounts-via-slh-dsa-sha2-128s.md` in
-    `aptos-foundation/AIPs`; there is no `aip-136.md` — the sequence skips from
-    135 to 137). An earlier pass had mistakenly changed this to "AIP-136" after
-    the bare path `aips/aip-137.md` returned 404 (the repo names files with long
-    slugs, so the bare path never existed); reverted to **AIP-137** across
-    `docs/ROADMAP.md` and `docs/COMPATIBILITY.md`, matching what the adapter docs
-    already stated. Verified against the live `aptos-foundation/AIPs` directory
-    listing (2026-12-08).
-  - **NEAR mnemonic-level derivation parity.** `docs/COMPATIBILITY.md`'s NEAR
-    section only said "chainpq derives xi via PQHD v0.1.0; NEAR key derivation
-    is a different scheme." NEAR's own mnemonic → ML-DSA-65 derivation
-    (NEP-649, merged late 2026) is **SLIP-10 HMAC-SHA512** under
-    `m/44'/397'/…` with the key string `"ML-DSA-65 seed"` — a different scheme
-    from PQHD's BIP-85 / SHAKE256 path, so the same BIP-39 mnemonic yields
-    DIFFERENT keys in chainpq vs. a NEAR wallet. Bytes still cross-verify at
-    the shared `xi` / public-key level (FIPS 204 agreement), but
-    mnemonic-level interoperability is **not** implied. The "No derivation or
-    address parity" caveat now states this explicitly; a parallel caveat for
-    the Cosmos SDK path has long been documented.
-  - **Ethereum EIP-8355 added alongside EIP-8051/8164.** The "Ethereum
-    post-quantum (tracking only)" framing in ROADMAP and the EIP-8051
-    paragraph in COMPATIBILITY previously treated Ethereum's post-quantum
-    story as ML-DSA-44-only. The newer **EIP-8355** ("Post-Quantum Signature
-    Precompiles", Draft 2026-07-30) proposes precompiles for all three ML-DSA
-    parameter sets at `0x12`/`0x13`/`0x14`, which would in principle cover
-    chainpq's ML-DSA-65 as well. The ROADMAP table and the Ethereum section
-    now reference EIP-8355 with the caveat that its upstream test vectors
-    have been merged and reverted once (key encoding not yet stable); the
-    standing decision not to re-point `adapters/ethereum` until an EIP
-    reaches Review/Last Call with a stable encoding is unchanged.
-  - **`GOFIPS140=v1.0.0` clean-failure note.** `docs/COMPATIBILITY.md`'s FIPS
-    section covered the certified vs in-process distinction for the v1.26.0
-    module but did not say what happens under `v1.0.0`. The Go v1.0.0
-    cryptographic module (cert #4874, the one that pre-dates v1.26.0) does
-    not include ML-DSA, so selecting it makes `crypto/mldsa` unavailable at
-    runtime and chainpq returns `ErrMLDSAUnavailable` — a clean-failure mode,
-    not a silent fallback. The floor FIPS selector for chainpq's ML-DSA path
-    remains `v1.26.0`.
-  - **Independent reproduction of the pinned PQHD v0.1.0 vectors.**
-    `docs/DERIVATION.md` now cites PQHD issue #7 (2026-12-04): a from-spec,
-    independent implementation reports reproducing all 162 cases across the
-    18 vector files at the pinned commit `c98c938` byte-exact. This is
-    external evidence that the pinned vectors are faithfully derivable from
-    the spec by a second code path; it is **not** a substitute for the
-    independent third-party security audit the hard gate still requires
-    before any real-funds use.
-
-  **Scope caveat (ERC-8517).** `docs/COMPATIBILITY.md` previously described
-  ERC-8517 as the "validator consensus keys companion" of ERC-8499. The
-  precise scope and ERC-8499 relationship of ERC-8517 was not re-verified in
-  this pass, so the stronger characterization has been replaced with the
-  weaker "an adjacent ERC-8517 is also out of scope here" — a future PR can
-  restore the precise relationship once the primary spec has been read.
-
-- **`chainpq keys new --json` encode-failure diagnostic now goes to stderr,
-  not stdout.** `writeJSONOrFail` printed its own error to stdout, which
-  (a) is the single CLI call site that violated the stderr-for-diagnostics
-  convention and (b) corrupted the stdout stream for anyone piping the
-  JSON output into a consumer (for example `chainpq keys new --json | jq`).
-  The function now takes an explicit `stderr io.Writer`, and the two
-  callers (`emitNewFileMode`, `emitNewStdoutMode`) pass it through from
-  `runKeysNew`. Behaviour is unchanged on the happy path; the fix matters
-  only in the otherwise-unreachable encode-failure branch the existing
-  tests already exercise via a `failWriter`-style seam.
 
 ### Security
 
