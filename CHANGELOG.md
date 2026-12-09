@@ -59,6 +59,22 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Fixed
 
+- **Roadmap next-steps reconciliation (2026-12-08 next-steps harness).** A
+  docs-only reconciliation of `docs/ROADMAP.md` with upstream state as of
+  2026-12-08 — no code changes, no vector changes, no PQHD pin move. The
+  updates: the **Stellar** row moves from blocked to actionable now that
+  **CAP-0087** advanced to *Implemented* (assigned to protocol 30) and defines
+  Soroban host functions covering ML-DSA-44/65/87 (keeping the
+  activation-vs-implementation validator-vote caveat); the **PQHD draft
+  tracking** bullet records the 2026-12-08 no-drift re-verification (still
+  pinned at `c98c938`, zero release tags) and restates the re-pin rule as one
+  coordinated PR; the **BIP-85 alignment** bullet notes that cosmos-sdk
+  PR #26872 now derives ML-DSA-65 on chainpq's exact PQHD path as the SDK
+  default (still unmerged/unreleased), staging the mnemonic-level parity caveat
+  flip for when it ships; and the **ML-KEM** bullet records that `crypto/mlkem`
+  (FIPS 203) is now in the standard library, so the backend is no longer a
+  blocker — ML-KEM stays out of scope as a product decision. The hard gate is
+  unchanged.
 - **Docs factual-correction pass (2026-12-08 next-steps harness).** A single
   bundle of seven doc-only corrections reconciling chainpq's documentation
   with upstream reality as of 2026-12-08 — no code changes, no vector
