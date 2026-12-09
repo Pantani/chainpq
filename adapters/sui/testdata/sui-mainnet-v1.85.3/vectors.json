@@ -1,0 +1,18 @@
+{
+  "scheme": "Sui native ML-DSA-65 (FIPS 204) single-key address, verifier-module adapter",
+  "note": "Upstream-grounded cases only. Each suiprivkey decodes (bech32) to flag 0x07 || 32-byte ML-DSA-65 key-generation seed; the adapter rebuilds the key from that seed via crypto/mldsa and AddressHex(pubkey) must equal the Sui-CLI address. These are the same Sui keystore rows pinned under experimental/suiv1853; see PROVENANCE.json. The TransactionDigest and multisig byte-layout goldens are internal construction checks and live as constants in native_test.go / native_multisig_test.go, not here.",
+  "address_cases": [
+    {
+      "suiprivkey": "suiprivkey1qamkapjn935cx32r206gvzh9u0cscydaf09we9z4uxc9crs5j3c82q5m0tk",
+      "address": "0xd0f33625a23608ac4f3fd938a461ab15ed688af783eb4c54c19ab68e37a420dd"
+    },
+    {
+      "suiprivkey": "suiprivkey1ql7gkea080ddh5f3gae0lnfw6t7vhcylupgucp7rcpwnnyhdegax6hx9cww",
+      "address": "0xd6de2b6e6d68114bbb6c4bbe3af4f174dcf51b27e5393b7606203cda8c933a93"
+    },
+    {
+      "suiprivkey": "suiprivkey1q7xkhwyu7a60pjrevj9gatlk3ju3x8svkx5gcgy6zdznafwvxp54swwyjt4",
+      "address": "0x48e9fcc44df5766d6be8e824c2781c40dd196f6a6b2e7244b78b02ab05249d66"
+    }
+  ]
+}

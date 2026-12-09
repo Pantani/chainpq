@@ -178,7 +178,7 @@ natively accept its ML-DSA-65 keys.
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
 | Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (none exists — **BIP-360** (Pay-to-Merkle-Root; earlier drafts were named "QuBit" / P2QRH) proposes a new output type that commits only to a script-tree Merkle root and **removes Taproot's key-path spend**, but adds **no** ML-DSA verification opcode) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
-| Sui | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a BLAKE2b-256 intent-prefixed digest | Sui accepts **native ML-DSA-65** account authentication (flag `0x07`) — the scheme chainpq emits — and it has been **live on mainnet since 2026-12-09** (protocol version 145, standalone and in the upgraded multisig format); this adapter still verifies **off-chain in Go**, makes no on-chain claim, and does not produce Sui's native signature envelope or address; the 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B; the 3-byte intent prefix is real ({0,0,0} = TransactionData/V0/Sui) but the payload after it is a prototype, **not** Sui's real BCS `TransactionData`; Sender is an opaque id (no address derivation parity). See below |
+| Sui | verifier module (Go-only) with **native-format mode** | ⚠️ Go-only verify, but Sui's **real** byte formats | Sui accepts **native ML-DSA-65** account authentication (flag `0x07`) — the scheme chainpq emits — **live on mainnet since 2026-12-09** (protocol 145, standalone and in the upgraded multisig format). The adapter now emits Sui's **real** native formats (N3, pinned to `mainnet-v1.85.3`): the `0x07` single-key envelope (5262 B), the intent-prefixed digest over the caller's BCS `TransactionData`, the native address `Blake2b-256(0x07 ‖ pk)`, and the upgraded weighted multisig (flag `0x03`). It still verifies **off-chain in Go** and makes no on-chain claim; it implements no BCS `TransactionData` encoder (caller supplies those bytes) and no Sui mnemonic derivation (that is `experimental/suiv1853`). The 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B. The older `Operation` prototype remains for illustration. See below |
 | Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
 | NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | NEAR shipped **native ML-DSA-65 access keys** on **mainnet** (v2.13 / NEP-645, mid-2026) — the scheme chainpq emits — so ML-DSA *is* a native key type there now; but this adapter still verifies **off-chain in Go** and its digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction` (NEAR hashes pubkeys with SHA3-256, not SHA-256); account/network ids are carried as hashes (opaque, no address/derivation parity). See below |
 
@@ -708,11 +708,12 @@ digest the single-key path verifies.
 vulnerabilities**. Its only dependency is the core chainpq module (via the local
 `replace`); it adds no third-party code.
 
-## Sui (prototype)
+## Sui
 
-> **This is a Move-verifier-module PROTOTYPE, verified in Go only. It is NOT a
-> Sui protocol change and NOT an on-chain measurement.** Read every caveat below
-> before citing anything from this section.
+> **This is a verifier module, verified in Go only. It is NOT a Sui protocol
+> change and NOT an on-chain measurement.** The adapter now reproduces Sui's
+> REAL native byte formats (native-format mode, below), but it still checks
+> them off-chain; read every caveat before citing anything from this section.
 
 The adapter lives in the **separate** Go module `adapters/sui`
 (`github.com/Pantani/chainpq/adapters/sui`) so its `golang.org/x/crypto`
@@ -726,7 +727,34 @@ this adapter.
 repository must add its own `replace` directive pointing at a checkout of
 chainpq, or wait for a published version.
 
-### What it does
+### Native format (N3) — pinned to `mainnet-v1.85.3`
+
+`native.go` and `native_multisig.go` emit Sui's **real** native byte formats,
+pinned to MystenLabs/sui `mainnet-v1.85.3` (protocol 145) with SHA-256 provenance
+in [`adapters/sui/testdata/sui-mainnet-v1.85.3/PROVENANCE.json`](../adapters/sui/testdata/sui-mainnet-v1.85.3/PROVENANCE.json):
+
+- **Single-key envelope:** `0x07 ‖ signature(3309) ‖ public_key(1952)` = **5262 bytes**
+  (`SerializeSignature` / `ParseSignature`).
+- **Signing digest:** `Blake2b-256(intent[0,0,0] ‖ txDataBCS)` = the real Sui
+  per-signature hash, where `txDataBCS` is the **caller's already-BCS-serialized
+  `TransactionData`** (chainpq implements no `TransactionData` encoder).
+  `SignTransaction` signs it with hedged (randomized) ML-DSA, never deterministic.
+- **Address:** `Blake2b-256(0x07 ‖ public_key)` (`Address` / `AddressHex`),
+  byte-identical to `experimental/suiv1853.Address` and verified against the
+  Sui-CLI keystore addresses (`TestNativeAddressVectors`).
+- **Upgraded weighted multisig (flag `0x03`):** `MultiSigPublicKey`
+  (`Vec<(PublicKey, u8 weight)>` + `u16` threshold), the `0x03 ‖ BCS(MultiSig)`
+  wire signature (`u16` bitmap, `CompressedSignature` members), the multisig
+  address `Blake2b-256(0x03 ‖ threshold_le ‖ Σ(0x07 ‖ pk ‖ weight))`, and
+  ≤10 members. The generic equal-weight `chainpq/multisig` primitive is NOT used
+  by this path.
+
+Verification runs **entirely in Go**. The byte layouts are checked against an
+independent reimplementation of the pinned Sui source (golden digests / SHA-256
+of the descriptor and envelope / the multisig address), not against a
+chain-observed transaction; see the PROVENANCE `not_verified` notes.
+
+### Illustrative prototype — what it does
 
 It signs and verifies an ML-DSA-65 (FIPS 204) signature over a BLAKE2b-256,
 intent-prefixed 32-byte digest built from a minimal verifier-module `Operation`
@@ -807,11 +835,15 @@ demonstrate the intent-prefixed, domain-separated construction.
   BLAKE2b-256 digest of its intent message under the empty FIPS 204 context
   and wraps signature and public key in its own flagged envelope; from
   protocol 145 only the upgraded multisig format accepts an ML-DSA-65
-  member. This adapter produces none of those: not the real intent message,
-  not the envelope, not a Sui address, not Sui's multisig encoding. Sui's
+  member. The native-format mode (N3, above) now **produces** those byte
+  formats — the real intent-prefixed digest (over the caller's BCS
+  `TransactionData`), the `0x07` envelope, the native address, and the `0x03`
+  upgraded-multisig encoding — but this adapter still **checks them in Go** and
+  never submits them to, or depends on, Sui's native verifier. Sui's
   mnemonic derivation (SLIP-0010 HMAC-SHA512, master key `"ML-DSA-65 seed"`,
-  path `m/94'/784'/0'/0'/<index>'`) is also not implemented, so the same
-  mnemonic yields different keys in chainpq and in a Sui wallet. Mainnet
+  path `m/94'/784'/0'/0'/<index>'`) lives in `experimental/suiv1853`, not this
+  adapter, so the same mnemonic yields different keys in chainpq (PQHD) and in a
+  Sui wallet unless that package is used. Mainnet
   activation does not change chainpq's status or the hard gate. Sui's own guidance
   remains that post-quantum accounts do not keep funds safe at rest yet.
   Sui's separate high-value-vault track uses hash-based
