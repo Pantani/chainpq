@@ -169,27 +169,8 @@ scripting. `keys verify` is independent — it reads only `--scheme`,
 `--pubkey-file` (required), `--signature-file` (required),
 `--signature-format {hex|base64}`, `--message-file`, and `--context`.
 
-End-to-end round-trip:
-
-```bash
-# One-time: generate a wallet, keep its mnemonic in a 0600 file.
-chainpq keys new --mnemonic-out mnemonic.txt --json > wallet.json
-
-# Pull its public key out.
-jq -r .public_key_hex wallet.json > pub.hex
-
-# Sign a message.
-jq -r '.signature' \
-  <(chainpq keys sign --json --message-file tx.bin < mnemonic.txt) \
-  > sig.hex
-
-# Verify it.
-chainpq keys verify \
-  --pubkey-file pub.hex \
-  --signature-file sig.hex \
-  --message-file tx.bin
-# → OK
-```
+See [`docs/CLI.md`](docs/CLI.md) for the full flag reference and an end-to-end
+`new → sign → verify` round-trip.
 
 ### `chainpq keyring` — password-encrypted store
 
@@ -209,14 +190,11 @@ one instead of changing its mode.
 | `keyring sign NAME`   | Unlock + sign a message with the entry's ML-DSA key. |
 | `keyring delete NAME` | Remove an entry file. Requires `--yes`. |
 
-Cryptographic recipe per entry: `dek = Argon2id(KEK, salt=16B, time=3,
-memory=64 MiB, threads=4, dkLen=32)`; `ct = XChaCha20-Poly1305(dek,
-nonce=24B).Seal({mnemonic, bip39_passphrase}, aad = canonical(metadata))`.
-The visible metadata (name, scheme, coin type, account, index, fingerprint,
-created_at) is bound as AEAD additional data at seal time, so tampering
-fails the tag check at `Load` rather than decrypting under a swapped
-derivation path. Writes are atomic and fsynced; every operation also
-appends one coarse JSON line to `<keyring-dir>/audit.log`.
+Each entry seals `{mnemonic, bip39_passphrase}` with `Argon2id(KEK)` +
+XChaCha20-Poly1305, binds the visible metadata as AEAD additional data (so
+tampering fails the tag check at `Load`), writes atomically and fsynced, and
+appends one audit line. The full crypto recipe, on-disk format, and threat model
+are in [`docs/KEYRING.md`](docs/KEYRING.md).
 
 ```bash
 # Seal an existing mnemonic.
@@ -251,8 +229,8 @@ Exit codes: `0` success, `1` runtime error, `2` usage error, `3` only
 | `.../mnemonic` | BIP-39: `NewMnemonic24`, `Validate`, `ToSeed`. |
 | `.../derivation` | Non-secret derivation scope: `Params{CoinType, Scheme, Account, Index}`, the `Scheme` registry, and the active ML-DSA schemes `MLDSA44` (200), `MLDSA65` (201), `MLDSA87` (202). Contains no cryptography. |
 | `.../experimental/pqhdv010` | The **draft** PQHD v0.1.0 derivation (`DeriveSeed`; `DeriveMLDSA65Seed` is a retained wrapper). All derivation math lives here, behind the `experimental/` path, to signal its draft status. |
-| `.../experimental/nearnep649` | A **second, separate** ML-DSA-65 derivation: NEAR's NEP-649 path (SLIP-0010 HMAC-SHA512, master key `"ML-DSA-65 seed"`, `m/44'/397'/<account>'`) via `DeriveMLDSA65Seed`, `DeriveKey`, `DeriveSeed`, plus NEAR's `ml-dsa-65:` string forms. Checked against the pinned upstream raw-seed vectors, not cross-checked against a NEAR wallet; the same mnemonic yields different keys here and on the PQHD path. Not reachable through `wallet` or the CLI. See [`docs/NEAR-PARITY.md`](docs/NEAR-PARITY.md). |
-| `.../experimental/suiv1853` | A **separate** ML-DSA-65 derivation: **Sui's** native path (SLIP-0010 HMAC-SHA512, master key `"ML-DSA-65 seed"`, `m/94'/784'/<account>'/<change>'/<index>'`) via `DeriveMLDSA65Seed`, `DeriveKey`, `DeriveSeed`, plus the Sui `Address`/`AddressHex` (`Blake2b-256(0x07 ‖ pubkey)`). Pinned to Sui release `mainnet-v1.85.3` and checked against Sui's own CLI keystore vectors, not cross-checked against a live Sui wallet; the same mnemonic yields different keys here and on the PQHD path. No `suiprivkey` encoder (no secret serialization). Not reachable through `wallet` or the CLI. See [`docs/SUI-PARITY.md`](docs/SUI-PARITY.md). |
+| `.../experimental/nearnep649` | A **second, separate** ML-DSA-65 derivation: NEAR's NEP-649 path (SLIP-0010 HMAC-SHA512, master key `"ML-DSA-65 seed"`, `m/44'/397'/<account>'`) via `DeriveMLDSA65Seed`, `DeriveKey`, `DeriveSeed`, plus NEAR's `ml-dsa-65:` string forms. Checked against the pinned upstream raw-seed vectors, not cross-checked against a NEAR wallet; the same mnemonic yields different keys here and on the PQHD path. Not reachable through `wallet` or the CLI. See [`docs/SLIP10-DERIVATIONS.md`](docs/SLIP10-DERIVATIONS.md#near-nep-649). |
+| `.../experimental/suiv1853` | A **separate** ML-DSA-65 derivation: **Sui's** native path (SLIP-0010 HMAC-SHA512, master key `"ML-DSA-65 seed"`, `m/94'/784'/<account>'/<change>'/<index>'`) via `DeriveMLDSA65Seed`, `DeriveKey`, `DeriveSeed`, plus the Sui `Address`/`AddressHex` (`Blake2b-256(0x07 ‖ pubkey)`). Pinned to Sui release `mainnet-v1.85.3` and checked against Sui's own CLI keystore vectors, not cross-checked against a live Sui wallet; the same mnemonic yields different keys here and on the PQHD path. No `suiprivkey` encoder (no secret serialization). Not reachable through `wallet` or the CLI. See [`docs/SLIP10-DERIVATIONS.md`](docs/SLIP10-DERIVATIONS.md#sui-mainnet-v1853). |
 | `.../internal/slip10mldsa` | Internal shared SLIP-0010 HMAC-SHA512 ML-DSA-65 walk used by the NEAR and Sui derivation packages (not a public API). |
 | `.../signature` | ML-DSA wrapper for all three schemes: `NewFromSeed(scheme, xi)`, `(*Key).Sign`, `(*Key).Scheme`, `Verify(scheme, …)`, `Options` (the ML-DSA-65 `NewMLDSA65FromSeed`/`VerifyMLDSA65`/`MLDSA65Key` helpers are retained). The only place the `crypto/mldsa` backend is used. |
 | `.../wallet` | High-level handle: `Create`, `Restore`, `PublicKey`, `Sign`, `Verify`, `Scheme`, `Fingerprint`, `Destroy`, `String`. |
@@ -341,18 +319,30 @@ code — never the code alone.
 
 ## Further reading
 
+Start at the documentation map, [`docs/README.md`](docs/README.md), which indexes
+everything below.
+
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — **what is done, what is next
+  (prioritized), the per-chain convergence picture, and the hard gate.**
 - [`docs/CLI.md`](docs/CLI.md) — the stateless `chainpq keys` CLI reference.
 - [`docs/KEYRING.md`](docs/KEYRING.md) — the encrypted on-disk keyring: threat
   model, on-disk format, and `chainpq keyring` subcommand reference.
-- [`docs/DERIVATION.md`](docs/DERIVATION.md) — pinned specs, the derivation
-  procedure, and ML-DSA / ML-KEM / SLH-DSA distinctions.
+- [`docs/DERIVATION.md`](docs/DERIVATION.md) — pinned specs, the PQHD derivation
+  procedure, and the ML-DSA / ML-KEM / SLH-DSA distinction.
+- [`docs/SLIP10-DERIVATIONS.md`](docs/SLIP10-DERIVATIONS.md) — the alternate
+  NEAR and Sui SLIP-0010 derivations.
 - [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) — what has actually been
-  tested.
-- [`docs/SECURITY.md`](docs/SECURITY.md) — secret handling and threat notes.
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — the hard gate (stable PQHD v1.0 +
-  independent audit + dropping EXPERIMENTAL) and the plan to it.
+  tested, per adapter.
+- [`docs/SECURITY.md`](docs/SECURITY.md) — secret handling, FIPS modes, and
+  threat notes.
+- [`docs/DEPENDENCIES.md`](docs/DEPENDENCIES.md) — per-module dependencies,
+  licenses, and `govulncheck` status.
+- [`docs/ASSURANCE.md`](docs/ASSURANCE.md) — the pre-audit internal reviews
+  (clean-code audit + focused BIP-32 review).
+- [`docs/LIBOQS-INTEROP.md`](docs/LIBOQS-INTEROP.md) — the test-only liboqs
+  differential-interop record.
 - [`adapters/README.md`](adapters/README.md) — the nine chain-isolated
-  adapter submodules, at-a-glance status, and PQ-convergence picture.
+  adapter submodules, at-a-glance.
 
 ## Contributing
 

@@ -1,0 +1,234 @@
+# Internal assurance reviews (pre-audit)
+
+Internal assurance artifacts, **not** an independent audit. The hard gate in
+[ROADMAP.md](ROADMAP.md) (stable PQHD v1.0 + independent third-party audit +
+dropping the EXPERIMENTAL marker) is unchanged; nothing here implies production
+readiness. Two reviews are recorded:
+
+1. **[Clean-code audit](#1-clean-code-audit-2026-12-07)** — a whole-repo Go
+   clean-code / architecture pass.
+2. **[BIP-32 focused review](#2-bip-32-focused-review-2026-12-06)** — the single
+   hand-rolled key-combination file (`experimental/pqhdv010/bip32.go`), the
+   highest-value file for the eventual independent audit.
+
+---
+
+## 1. Clean-code audit (2026-12-07)
+
+**Scope:** `./...` (root module) plus a full lint/vet/test pass over all 9
+per-module adapters. **Mode:** originally read-only; the four findings were then
+acted on at the user's request (see each **Resolution**). **Toolchain:** go
+1.27.4 · golangci-lint 2.15.0. **Standard:** Robert C. Martin's practices (Clean
+Code, SOLID, component principles, Clean Architecture, TDD), adapted to
+idiomatic Go — Go idioms win where they conflict.
+
+> **Status:** F1, F3, F4 applied and verified; F2 kept by documented decision
+> (§1.5). The adapter coverage gap is closed — the audit-config lint and the
+> project's `gosec` config ran on every adapter module (all clean). After the
+> changes: `go build`/`go vet` clean on all 10 modules, `go test -race` → 343
+> passing (root), all adapter tests green, `golangci-lint` (project config incl.
+> `gosec`) → 0 issues on every module.
+
+### 1.1 Summary
+
+Overall health: **excellent** — by a wide margin cleaner than typical Go at this
+size. The core library (~1,200 non-test LOC across `chainpq`, `derivation`,
+`mnemonic`, `signature`, `wallet`, `experimental/pqhdv010`) passes the project's
+own strict gate (`golangci-lint` + `gosec`, cyclomatic ≤6 / cognitive ≤8) with
+**zero issues**, `go vet` clean, `go test -race` green (342 tests). Coverage is
+100% on `derivation`/`signature`/`wallet` and 93–95% on `mnemonic`/`pqhdv010`.
+
+Top risks (all low) came only from the audit's *stricter-than-project* linters:
+`signature.Verify` has 5 parameters, a few internal errors cross package
+boundaries unwrapped, and the `examples/` demos called `log.Fatalf` outside
+`main`. None is a correctness, security, or architecture defect. Of the four
+items, three stylistic ones (F1, F3, F4) were applied; F2 was reviewed and
+deliberately kept (§1.5).
+
+### 1.2 Structure
+
+Multi-module repo: one core module plus 9 independent adapter modules (each its
+own `go.mod`, so an adapter's chain-specific dependency never enters the core).
+Observed layering is clean and inward:
+
+```
+examples ─▶ wallet ─▶ {signature, pqhdv010, mnemonic, derivation} ─▶ chainpq(root)
+                          (pqhdv010 also ─▶ derivation, mnemonic)
+```
+
+`chainpq` (root) imports nothing internal and is imported by everyone — a stable
+base of error sentinels. `wallet` is the composition layer. No import cycles, no
+inward→outward references. **Screaming architecture:** packages name the domain
+(mnemonic/derivation/signature/wallet), not technical buckets — no
+`util`/`common`/`helpers`.
+
+### 1.3 Metrics
+
+**Complexity outliers (library code): none.** No non-test function exceeds
+cyclomatic 6 / cognitive 10; every `gocyclo`/`gocognit` hit lands in
+table-driven *test* files (exempt by project config).
+
+**Component metrics (core module, internal imports only):** instability rises
+cleanly from the stable base (`chainpq`, I=0) to the composition layer
+(`wallet`, I=1.0), and every dependency points less-stable → more-stable (SDP
+holds). The library exposes **no interfaces** (concrete `Key`, `Wallet`,
+`Scheme`, `Params`, `Options`), so abstractness `A≈0` everywhere — idiomatic for
+a small crypto library, not a Zone-of-Pain defect.
+
+### 1.4 Findings
+
+All Low/Nit — no High or Medium. F2 is in §1.5.
+
+| ID | Severity | Location | Principle | Why it matters | Resolution |
+|----|----------|----------|-----------|----------------|------------|
+| F1 | Low | `examples/sign-message/main.go` (`runDemo`) | Humble Object / `deep-exit` | `revive`: `log.Fatalf` only in `main()`/`init()`. A `Fatal` in a non-`main` helper is an un-testable exit, and the demos are what readers copy. | **Applied.** `runDemo` returns `error`; `main` owns the single `log.Fatalf`. `revive deep-exit` clean. |
+| F3 | Nit | `wallet/wallet.go` (`Create` vs `newWallet`) | Consistency (G11) | `Create` wrapped `newMnemonic24()` while `newWallet` returned errors verbatim — cosmetic asymmetry; both yield `chainpq:`-prefixed, `errors.Is`-able errors. | **Applied.** `Create` returns the already-namespaced error verbatim, matching `newWallet`/`Restore`; avoids a doubled prefix. |
+| F4 | Nit | `wipe()` in `wallet/`, `pqhdv010/`, `mnemonic/` | DRY (G5) | Three identical 4-line best-effort zeroing loops. | **Applied** (at user request). Extracted to a module-private `internal/wipe` package (`wipe.Bytes`) with its own test — not a generic `util` bucket. |
+
+### 1.5 Deliberate non-findings
+
+Uncle Bob rules checked and intentionally not reported, because a Go idiom
+governs:
+
+- **F2 — `signature.Verify` takes 5 parameters** (`revive argument-limit`, audit
+  config only). The three `[]byte` are the inherent inputs; `scheme` is required
+  for a multi-scheme verifier (explicit, not sniffed from key length); `opts` is
+  the FIPS 204 context. Mirrors `ed25519.VerifyWithOptions`. The project lint
+  does not enable `argument-limit`, and the ≤4-arg alternatives (a `VerifyInput`
+  struct or a verifier type) would break the public API and the
+  backward-compatible `VerifyMLDSA65` wrapper — speculative abstraction. **Kept
+  by decision.**
+- **`wrapcheck`: internal errors returned unwrapped** (`wallet.go`, `derive.go`,
+  `backend.go`, every adapter's `Verify`). The callee already returns a
+  `chainpq`-namespaced sentinel; re-wrapping would double the prefix and break
+  `errors.Is`. External-boundary errors (`crypto/mldsa`, `crypto/pbkdf2`) *are*
+  wrapped with context.
+- **No consumer-side interfaces (`A≈0`) / DIP** — producers return concrete
+  types; testability uses narrow function-value seams
+  (`var mldsaNewPrivateKey = …`). Inventing single-implementation interfaces
+  would be speculative abstraction.
+- **`switch` on a closed scheme set** (`paramsFor`, `Scheme.Valid/String`) is not
+  an OCP violation — the ML-DSA set is fixed by FIPS 204, dispatch is
+  centralized.
+- Getters without `Get`, the `chainpq` root as a "Zone of Pain", doc comments,
+  LSP/behavioral contracts, and `gofmt`/`goimports` were all checked and are
+  idiomatic/clean.
+
+### 1.6 Work status
+
+All actionable items resolved; nothing pending. F1/F3/F4 done, F2 closed by
+decision, adapter coverage done (audit-config + `gosec` on all 9 modules, all
+clean). Do not add interfaces, a generic `util` package, or wrapping for its own
+sake — the current choices are correct.
+
+---
+
+## 2. BIP-32 focused review (2026-12-06)
+
+_NEXT-2 assurance. Subject: the commit that replaced `btcsuite/btcd` +
+`btcutil/hdkeychain` with a 135-line in-tree CKDpriv implementation (root
+`govulncheck` 26 → 0). `experimental/pqhdv010/bip32.go` is the **only**
+hand-rolled key-combination code in chainpq, so it carries the whole "no
+hand-rolled crypto" caveat and is the one file that materially widens the
+eventual independent-audit surface._
+
+### 2.1 Scope and threat model
+
+`bip32.go` implements exactly one BIP-32 operation: **hardened** private-child
+derivation (CKDpriv, hardened index). PQHD v0.1.0 hardens every level, so:
+
+- **No public-key or elliptic-curve point arithmetic is ever performed.** No
+  CKDpub, no point addition, no base-point multiplication, no public-key
+  serialization. Hardened CKDpriv needs only HMAC-SHA512 and one scalar addition
+  mod the group order `n`.
+- **All scalar arithmetic is delegated** to `decred/dcrd/dcrec/secp256k1/v4`
+  (`ModNScalar`, constant-time). The in-house code contributes the BIP-32
+  *wiring* (HMAC inputs, byte layout, overflow/zero rejection, index guard).
+
+Attacker-controlled at this boundary: the BIP-39 seed and the path levels. The
+derived leaf scalar is secret. The review checks (a) correctness vs BIP-32, (b)
+that no invalid/zero key escapes, (c) that no secret leaks or is left un-wiped
+beyond Go's limits.
+
+### 2.2 Correctness vs BIP-32
+
+| Step | Spec | Code | Verdict |
+|------|------|------|---------|
+| Master key | `I = HMAC-SHA512("Bitcoin seed", S)`; fail if `IL ≥ n` or `IL = 0` | `newMaster`: `"Bitcoin seed"`, `SetByteSlice(sum[:32])` overflow + `IsZero()`; chain code `sum[32:]` | ✅ |
+| Seed length | 128–512 bits | `minSeedBytes=16`, `maxSeedBytes=64`; `errInvalidSeedLen` outside | ✅ |
+| Hardened data | `0x00 ‖ ser256(k_par) ‖ ser32(i)`, `i ≥ 2³¹` | `data[0]=0x00`, `data[1:33]=k_par.Bytes()`, `data[33:]=BE32(hardenedKeyStart+index)` | ✅ |
+| Child scalar | `k_i = (parse256(IL)+k_par) mod n`; fail if `parse256(IL) ≥ n` or `k_i = 0` | `combine`: `SetByteSlice(il)` overflow ⇒ `errInvalidChild`; `Add(kpar)`; `IsZero()` ⇒ `errInvalidChild` | ✅ |
+| Index domain | hardened index `< 2³¹` | `deriveHardened` rejects `index ≥ hardenedKeyStart` **before** the offset, so a wrap into a non-hardened child is impossible | ✅ |
+
+Byte-exact confirmation: `TestIntermediatePinning` pins every intermediate layer
+(seed → path → bip85_entropy → output → xi) against the official vectors, and
+`TestVectorXi` runs the full oracle for all three schemes — 27/27 cases (9 × 3),
+asserting `xi` byte-parity **and** `sha256(public key)` vs the pinned
+`public_key_sha256`.
+
+### 2.3 Delegated/in-house boundary
+
+- `ModNScalar.SetByteSlice` keeps the **first** 32 bytes of a longer input, so
+  its overflow flag reflects only that leading value. This has no effect in
+  chainpq: the scalar slice reaching `SetByteSlice` in production is always a
+  32-byte HMAC half (`sum[:32]`, and the `IL = sum[:32]` passed to `combine`), so
+  no truncation occurs and the flag is an exact `IL ≥ n` reject. (The 16–64-byte
+  bound is on the *seed*, i.e. the HMAC message, not this scalar; `FuzzCombine`
+  feeds arbitrary-length `il` to exercise the truncation path directly.)
+- `ModNScalar.Add` and `IsZero`/`Zero` are the only group ops used; all
+  constant-time per the decred library. No field element, point, or modular
+  inverse is touched in-tree. The one secret-dependent timing signal is the early
+  error return when a derived scalar overflows `n` or is zero — probability below
+  1/2^127 for valid seeds. Overall side-channel stance: see
+  [SECURITY.md](SECURITY.md)'s *Side-channel posture* (review-established, not
+  timing-measured).
+- `k.key.Bytes()` yields the canonical 32-byte big-endian scalar — one
+  representation for both the HMAC input and the BIP-85 leaf, no ad-hoc padding.
+
+### 2.4 Secret handling
+
+- `newMaster` wipes the HMAC output; chain code is cloned so the source buffer
+  can be wiped independently.
+- `deriveHardened` wipes `sum`, the 37-byte `data` block, and the `kpar` copy via
+  a single `defer`.
+- `extKey.zero` zeroes the scalar and chain code; `deriveHardenedPath` zeroes each
+  intermediate node as soon as its child is derived — including the current node
+  when a *later* level fails, so an error unwind leaves no derived node un-wiped
+  (only the caller-owned `master`). `combine` `defer`s a `Zero()` of its `ilNum`;
+  `deriveXi`/`deriveNode` wipe `k` and the BIP-85 entropy.
+- No `extKey`, scalar, or chain code is logged, formatted, or returned through an
+  exported type. The BIP-32 leaf never leaves the package: `deriveNode` hands it
+  to `deriveXi`, which wipes it and returns the 32-byte `xi` (the SHAKE256
+  output). That `xi` — not the BIP-32 leaf — is the secret the caller receives.
+
+**Residual limits (documented, not defects):** Go's GC may copy backing arrays
+before a wipe, immutable `string` inputs cannot be wiped, and `ModNScalar` offers
+no wipe stronger than `Zero()`. Same limits the whole library operates under.
+
+### 2.5 Test and fuzz coverage
+
+- **Vectors:** `TestIntermediatePinning` (per-layer) + `TestVectorXi` (27/27 full
+  oracle across schemes).
+- **Error branches (unit):** `TestCombineRejectsOverflow`,
+  `TestCombineRejectsZero`, `TestDeriveHardenedRejectsOutOfRangeIndex`,
+  `TestDeriveHardenedPathPropagatesError`, `TestDeriveNodeRejectsBadSeed`.
+- **Fuzzers (white-box, `bip32_fuzz_test.go`):** `FuzzDeriveNode` drives
+  `newMaster → deriveHardened → combine` (never panics; never returns bytes with
+  an error; success leaf is a valid 32-byte nonzero non-overflowing scalar;
+  deterministic). `FuzzCombine` drives the scalar add directly (only ever fails
+  with `errInvalidChild`; success child nonzero). Both ran clean for 20 s (6.2M
+  and 8.3M executions, 0 crashers); corpus persisted under
+  `experimental/pqhdv010/testdata/fuzz/`.
+
+### 2.6 Verdict
+
+A faithful, minimal implementation of hardened-only BIP-32: matches the spec
+step-for-step, rejects exactly the cases BIP-32 marks unusable, delegates all
+arithmetic to a constant-time reviewed library, reproduces the pinned vectors
+bit-for-bit, and has both error-branch unit tests and invariant fuzzers over the
+scalar path. No correctness or secret-leak issue found; the review tightened two
+best-effort wipes it surfaced (the `ilNum` scalar and the current intermediate
+node on failure). This does **not** substitute for the independent audit the
+hard gate requires — when that audit happens, `bip32.go` is the single
+highest-value file to put in front of it. Keep this file, its vectors, and its
+fuzzers in lockstep with any PQHD re-pin.

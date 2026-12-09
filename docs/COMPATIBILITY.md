@@ -153,6 +153,11 @@ private key.
 
 ## Blockchain adapters
 
+This section records **what has been tested** per adapter (byte sizes, digest
+encoding, limits, vulnerability status). For the forward-looking picture — which
+chains' PQ schemes converge with chainpq's ML-DSA-65 and what to build next — see
+[ROADMAP.md §3](ROADMAP.md#3-per-chain-pq-scheme-alignment-read-the-prototypes-honestly).
+
 Cosmos SDK is **Fase 7** (implemented — signature/key-format parity **and**
 ML-DSA-65 account-address derivation tested, through two independent Go module graphs;
 see the section below). Ethereum is **Fase 8**: a Go-only smart-account prototype
@@ -886,7 +891,7 @@ decodes the upstream string and compares its payload to the derived seed. It is
 a **separate scheme from PQHD** (the same mnemonic yields different keys) and is
 **derivation and address computation only, no on-chain activation**, under the
 hard gate; it does **not** change this adapter. See
-**[SUI-PARITY.md](SUI-PARITY.md)**.
+**[SLIP10-DERIVATIONS.md](SLIP10-DERIVATIONS.md#sui-mainnet-v1853)**.
 
 ### Vulnerabilities
 
@@ -1079,7 +1084,7 @@ independently verifiable parts. It is a **separate scheme from PQHD**: the same
 mnemonic yields different keys on the two paths. It remains **derivation only,
 no on-chain activation**, under the hard gate, and does **not** change this
 adapter (which stays an opaque-id Go-only
-prototype). See **[NEAR-PARITY.md](NEAR-PARITY.md)**.
+prototype). See **[SLIP10-DERIVATIONS.md](SLIP10-DERIVATIONS.md#near-nep-649)**.
 
 ### What it does
 

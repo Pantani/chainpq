@@ -15,9 +15,13 @@ FIPS-certified, must not protect real funds.
 - `adapters/<chain>`: one submodule per chain, each its own `go.mod`. Build, test,
   and `govulncheck` run inside each module directory; root commands do not reach
   the submodules.
-- `docs/`: the living reference — `ROADMAP.md`, `DERIVATION.md`,
-  `COMPATIBILITY.md`, `SECURITY.md`, `DEPENDENCIES.md`, `BIP32-REVIEW.md`. Treat
-  these as the source of truth and keep them current with the code.
+- `docs/`: the living reference, indexed by `docs/README.md` — `ROADMAP.md`
+  (status + prioritized next steps + per-chain convergence + hard gate),
+  `DERIVATION.md`, `SLIP10-DERIVATIONS.md` (the NEAR + Sui alternate paths),
+  `COMPATIBILITY.md`, `KEYRING.md`, `CLI.md`, `SECURITY.md`, `DEPENDENCIES.md`,
+  `ASSURANCE.md` (pre-audit internal reviews: clean-code + BIP-32), and
+  `LIBOQS-INTEROP.md`. Treat these as the source of truth and keep them current
+  with the code.
 
 ## Non-negotiables
 
