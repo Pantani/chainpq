@@ -1,0 +1,34 @@
+# Codecov configuration for chainpq.
+# Coverage is computed from real unit tests across the root module and every
+# adapters/<chain> submodule (see scripts/coverage.sh and .github/workflows/ci.yml).
+# scripts/gates.sh independently enforces >=90% per library package per module;
+# the status targets below are the softer project-wide floor Codecov reports on.
+coverage:
+  precision: 1
+  round: down
+  status:
+    project:
+      default:
+        target: 80%
+        threshold: 2%
+        informational: false
+    patch:
+      default:
+        target: 80%
+        threshold: 5%
+        informational: true
+
+# Non-library code: main-package shims and examples (0% by design — exercised
+# through the e2e layer), the e2e and interop harnesses, generated/test data.
+# Excluding them makes the reported figure the library's real coverage, the same
+# packages scripts/gates.sh gates.
+ignore:
+  - "cmd/**"
+  - "examples/**"
+  - "e2e/**"
+  - "interop/**"
+  - "testdata/**"
+  - "**/testdata/**"
+  - "**/*_test.go"
+
+comment: false
