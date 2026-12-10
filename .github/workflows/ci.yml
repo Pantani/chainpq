@@ -114,6 +114,37 @@ jobs:
           fi
           echo "gates passed in $count adapter modules"
 
+  # Coverage upload to Codecov. The hard per-package floor is enforced by the
+  # gates job above (>=90% per library package, every module); this job only
+  # publishes the profiles so the README badge and the awesome-go PR body can
+  # link a reachable coverage figure. It never gates the build: a missing
+  # CODECOV_TOKEN or an upload hiccup is non-fatal (fail_ci_if_error: false).
+  coverage:
+    name: coverage (codecov)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+
+      # One coverage-<module>.out per module (root + every adapters/<chain>),
+      # from real unit tests (-covermode=atomic), written to ./coverage/.
+      - name: Generate coverage profiles
+        run: bash scripts/coverage.sh coverage
+
+      - name: Upload to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          directory: coverage
+          fail_ci_if_error: false
+          verbose: true
+
   # Differential / cross-verification tests of chainpq's stdlib crypto/mldsa
   # backend against liboqs, used strictly as an out-of-process test oracle. It is
   # a separate nested module behind the `liboqs` build tag (cgo), so it is not

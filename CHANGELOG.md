@@ -7,6 +7,21 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **README status badges and Codecov coverage upload (CI/docs; no code
+  change).** The README now carries CI, Codecov, pkg.go.dev, Go Report Card, Go
+  version, release, MIT-license, and `experimental` badges. A new `coverage`
+  job in `.github/workflows/ci.yml` runs `scripts/coverage.sh`, which emits one
+  coverage profile per module (root plus every `adapters/<chain>`) from real
+  unit tests (`-covermode=atomic`), and uploads them to Codecov
+  (`codecov/codecov-action`, non-blocking: `fail_ci_if_error: false`). A
+  `codecov.yml` sets an 80% project floor and ignores the non-library
+  `cmd/`, `examples/`, `e2e/`, `interop/`, and test-data paths, so the reported
+  figure is the library's real coverage — the same packages `scripts/gates.sh`
+  already gates at ≥90%. No derivation, wallet, keyring, signature, or adapter
+  behavior changes.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added
