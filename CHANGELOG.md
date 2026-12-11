@@ -10,8 +10,10 @@ All notable changes to chainpq are recorded here. The format follows
 ### Added
 
 - **README status badges and Codecov coverage upload (CI/docs; no code
-  change).** The README now carries CI, Codecov, pkg.go.dev, Go Report Card, Go
-  version, release, MIT-license, and `experimental` badges. A new `coverage`
+  change).** The README now carries CI, Codecov, pkg.go.dev, Go version,
+  release, MIT-license, and `experimental` badges. (The Go Report Card badge
+  was dropped before release because the goreportcard.com service is being
+  retired and now serves a "retired" badge.) A new `coverage`
   job in `.github/workflows/ci.yml` runs `scripts/coverage.sh`, which emits one
   coverage profile per module (root plus every `adapters/<chain>`) from real
   unit tests (`-covermode=atomic`), and uploads them to Codecov

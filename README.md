@@ -3,7 +3,6 @@
 [![CI](https://github.com/Pantani/chainpq/actions/workflows/ci.yml/badge.svg)](https://github.com/Pantani/chainpq/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/Pantani/chainpq/branch/main/graph/badge.svg)](https://codecov.io/gh/Pantani/chainpq)
 [![Go Reference](https://pkg.go.dev/badge/github.com/Pantani/chainpq.svg)](https://pkg.go.dev/github.com/Pantani/chainpq)
-[![Go Report Card](https://goreportcard.com/badge/github.com/Pantani/chainpq)](https://goreportcard.com/report/github.com/Pantani/chainpq)
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![Release](https://img.shields.io/github/v/release/Pantani/chainpq?include_prereleases&sort=semver)](https://github.com/Pantani/chainpq/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
