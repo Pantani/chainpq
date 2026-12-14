@@ -96,7 +96,7 @@ func fuzzKey(tb testing.TB, xi []byte) *signature.Key {
 	tb.Helper()
 	k, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 	if err != nil {
-		tb.Fatalf("NewMLDSA65FromSeed: %v", err)
+		tb.Fatalf("NewFromSeed: %v", err)
 	}
 	return k
 }

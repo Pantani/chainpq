@@ -125,7 +125,7 @@ func collectTimings(t *testing.T, params derivation.Params, secretA, secretB str
 		}
 		start := time.Now()
 		if _, err := pqhdv010.DeriveSeed(phrase, "", params); err != nil {
-			t.Fatalf("DeriveMLDSA65Seed: %v", err)
+			t.Fatalf("DeriveSeed: %v", err)
 		}
 		d := float64(time.Since(start).Nanoseconds())
 		if i < timingWarmup {

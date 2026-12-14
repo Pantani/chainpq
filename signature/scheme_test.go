@@ -154,28 +154,3 @@ func TestBadSeedLength(t *testing.T) {
 		t.Fatalf("NewFromSeed(bad scheme, bad len) = %v, want ErrUnsupportedScheme", err)
 	}
 }
-
-// TestBackCompatWrappers confirms the generic scheme-aware API that the retained
-// ML-DSA-65 back-compat helpers delegate to: a key built with
-// NewFromSeed(derivation.MLDSA65, ...) reports its scheme and round-trips
-// through Verify. The deprecated MLDSA65Key, NewMLDSA65FromSeed, and
-// VerifyMLDSA65 wrappers are thin aliases over exactly this path.
-func TestBackCompatWrappers(t *testing.T) {
-	t.Parallel()
-	msg := []byte("back-compat")
-	key, err := signature.NewFromSeed(derivation.MLDSA65, seed32(0x65))
-	if err != nil {
-		t.Fatalf("NewFromSeed: %v", err)
-	}
-	if key.Scheme() != derivation.MLDSA65 {
-		t.Fatalf("Scheme() = %v, want MLDSA65", key.Scheme())
-	}
-	sig, err := key.Sign(msg, nil)
-	if err != nil {
-		t.Fatalf("Sign: %v", err)
-	}
-	pub := key.PublicKey()
-	if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, nil); err != nil {
-		t.Fatalf("Verify of key = %v, want nil", err)
-	}
-}

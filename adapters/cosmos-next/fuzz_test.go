@@ -122,7 +122,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 
 		key, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 		if err != nil {
-			t.Fatalf("NewMLDSA65FromSeed: %v", err)
+			t.Fatalf("NewFromSeed: %v", err)
 		}
 		pub := key.PublicKey()
 

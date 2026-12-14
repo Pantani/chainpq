@@ -70,7 +70,7 @@ func mustChainpqPub(t *testing.T, xi []byte) []byte {
 	t.Helper()
 	k, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 	if err != nil {
-		t.Fatalf("NewMLDSA65FromSeed: %v", err)
+		t.Fatalf("NewFromSeed: %v", err)
 	}
 	return k.PublicKey()
 }
@@ -145,7 +145,7 @@ func TestCrossVerifyDirectionA(t *testing.T) {
 			t.Parallel()
 			k, err := signature.NewFromSeed(derivation.MLDSA65, tc.xi)
 			if err != nil {
-				t.Fatalf("NewMLDSA65FromSeed: %v", err)
+				t.Fatalf("NewFromSeed: %v", err)
 			}
 			pub := k.PublicKey()
 			for _, m := range parityMessages {
@@ -196,7 +196,7 @@ func TestTamperRejectedByBoth(t *testing.T) {
 	cases := loadXiCases(t)
 	k, err := signature.NewFromSeed(derivation.MLDSA65, cases[0].xi)
 	if err != nil {
-		t.Fatalf("NewMLDSA65FromSeed: %v", err)
+		t.Fatalf("NewFromSeed: %v", err)
 	}
 	pub := k.PublicKey()
 	msg := []byte("transfer 10 atom")

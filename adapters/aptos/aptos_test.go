@@ -64,7 +64,7 @@ func keyFromXi(t *testing.T, xi []byte) *signature.Key {
 	t.Helper()
 	key, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 	if err != nil {
-		t.Fatalf("NewMLDSA65FromSeed: %v", err)
+		t.Fatalf("NewFromSeed: %v", err)
 	}
 	return key
 }
@@ -322,8 +322,8 @@ func TestSignOperationNilKey(t *testing.T) {
 	}
 }
 
-// TestSignOperationWrongScheme guards the fact that signature.MLDSA65Key is a
-// type alias for the scheme-tagged signature.Key: a key built for ML-DSA-44 or
+// TestSignOperationWrongScheme guards the fact that signature.Key is
+// scheme-tagged: a key built for ML-DSA-44 or
 // ML-DSA-87 is assignable to SignOperation, so the adapter must reject it rather
 // than emit a wrong-size signature its own VerifyOperation would then refuse.
 func TestSignOperationWrongScheme(t *testing.T) {
