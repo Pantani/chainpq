@@ -8,4 +8,4 @@ replace github.com/Pantani/chainpq => ../..
 
 require github.com/Pantani/chainpq v0.0.0-00010101000000-000000000000
 
-require golang.org/x/text v0.44.0 // indirect
+require golang.org/x/text v0.45.0 // indirect
