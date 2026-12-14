@@ -14,9 +14,10 @@ type Scheme uint32
 // output, so they differ only in security category and the resulting key and
 // signature sizes.
 const (
-	// MLDSA44 is PQHD registry index 200, ML-DSA-44 (security category 2). It
-	// is the security level targeted by the live Ethereum post-quantum
-	// proposals (EIP-8051 / EIP-8164).
+	// MLDSA44 is PQHD registry index 200, ML-DSA-44 (security category 2). Among
+	// the Ethereum post-quantum precompile drafts it is covered by EIP-8355 (all
+	// three parameter sets); EIP-8051 covers only ML-DSA-65/87 and excludes
+	// ML-DSA-44.
 	MLDSA44 Scheme = 200
 
 	// MLDSA65 is PQHD registry index 201, ML-DSA-65 (security category 3). It is

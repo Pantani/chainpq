@@ -9,6 +9,7 @@ import (
 
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/adapters/substrate"
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/signature"
 )
 
@@ -42,16 +43,16 @@ func fuzzSeedBytes() []byte {
 
 var (
 	sharedKeyOnce sync.Once
-	sharedKeyVal  *signature.MLDSA65Key
+	sharedKeyVal  *signature.Key
 	sharedPubVal  []byte
 )
 
 // sharedKey returns a process-wide fixed ML-DSA-65 key and its public key, built
 // once so sign/verify fuzzing does not regenerate a key on every input.
-func sharedKey(tb testing.TB) (*signature.MLDSA65Key, []byte) {
+func sharedKey(tb testing.TB) (*signature.Key, []byte) {
 	tb.Helper()
 	sharedKeyOnce.Do(func() {
-		k, err := signature.NewMLDSA65FromSeed(fuzzSeedBytes())
+		k, err := signature.NewFromSeed(derivation.MLDSA65, fuzzSeedBytes())
 		if err != nil {
 			panic("fuzz: build shared key: " + err.Error())
 		}

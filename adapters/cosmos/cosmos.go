@@ -53,7 +53,7 @@ import (
 
 const (
 	// PubKeySize is the FIPS 204 packed ML-DSA-65 public-key length in bytes.
-	// It matches both chainpq's signature.MLDSA65Key.PublicKey output and the
+	// It matches both chainpq's signature.Key.PublicKey output and the
 	// Cosmos SDK mldsa65.PubKey.Key encoding.
 	PubKeySize = 1952
 
@@ -77,7 +77,7 @@ var (
 	// ErrNilPubKey indicates a nil *mldsa65.PubKey passed to the adapter.
 	ErrNilPubKey = errors.New("chainpq/adapters/cosmos: nil cosmos public key")
 
-	// ErrNilKey indicates a nil *signature.MLDSA65Key passed to the adapter.
+	// ErrNilKey indicates a nil *signature.Key passed to the adapter.
 	ErrNilKey = errors.New("chainpq/adapters/cosmos: nil chainpq key")
 
 	// ErrEmptyHRP indicates an empty bech32 human-readable prefix.
@@ -111,8 +111,8 @@ func ToCosmosPubKey(chainpqPub []byte) (*sdkmldsa.PubKey, error) {
 }
 
 // PubKeyFromKey is a convenience over ToCosmosPubKey that reads the public
-// key from a chainpq *signature.MLDSA65Key. It returns ErrNilKey if k is nil.
-func PubKeyFromKey(k *signature.MLDSA65Key) (*sdkmldsa.PubKey, error) {
+// key from a chainpq *signature.Key. It returns ErrNilKey if k is nil.
+func PubKeyFromKey(k *signature.Key) (*sdkmldsa.PubKey, error) {
 	if k == nil {
 		return nil, ErrNilKey
 	}

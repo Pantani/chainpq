@@ -13,6 +13,7 @@ import (
 
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/adapters/solana"
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/multisig"
 	"github.com/Pantani/chainpq/signature"
 )
@@ -89,9 +90,9 @@ func fuzzXis(tb testing.TB) [][]byte {
 	return xis
 }
 
-func fuzzKey(tb testing.TB, xi []byte) *signature.MLDSA65Key {
+func fuzzKey(tb testing.TB, xi []byte) *signature.Key {
 	tb.Helper()
-	k, err := signature.NewMLDSA65FromSeed(xi)
+	k, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 	if err != nil {
 		tb.Fatalf("NewMLDSA65FromSeed: %v", err)
 	}

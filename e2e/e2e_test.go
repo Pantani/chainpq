@@ -265,7 +265,7 @@ func TestWalletLifecycleVectors(t *testing.T) {
 			if len(sig) != mldsa65SignatureSize {
 				t.Fatalf("case %d signature len=%d want %d", i, len(sig), mldsa65SignatureSize)
 			}
-			if err := signature.VerifyMLDSA65(pub, demo, sig, nil); err != nil {
+			if err := signature.Verify(derivation.MLDSA65, pub, demo, sig, nil); err != nil {
 				t.Fatalf("case %d verify own signature: %v", i, err)
 			}
 
@@ -318,26 +318,26 @@ func TestWalletLifecycleNegative(t *testing.T) {
 	}
 
 	// A valid signature must still verify (sanity for the negatives below).
-	if err := signature.VerifyMLDSA65(pub, demo, sig, nil); err != nil {
+	if err := signature.Verify(derivation.MLDSA65, pub, demo, sig, nil); err != nil {
 		t.Fatalf("baseline verify failed: %v", err)
 	}
 
 	t.Run("mutated-message", func(t *testing.T) {
 		bad := append([]byte(nil), demo...)
 		bad[0] ^= 0xff
-		if err := signature.VerifyMLDSA65(pub, bad, sig, nil); !errors.Is(err, chainpq.ErrVerification) {
+		if err := signature.Verify(derivation.MLDSA65, pub, bad, sig, nil); !errors.Is(err, chainpq.ErrVerification) {
 			t.Fatalf("mutated message: got %v want ErrVerification", err)
 		}
 	})
 	t.Run("mutated-signature", func(t *testing.T) {
 		bad := append([]byte(nil), sig...)
 		bad[0] ^= 0xff
-		if err := signature.VerifyMLDSA65(pub, demo, bad, nil); !errors.Is(err, chainpq.ErrVerification) {
+		if err := signature.Verify(derivation.MLDSA65, pub, demo, bad, nil); !errors.Is(err, chainpq.ErrVerification) {
 			t.Fatalf("mutated signature: got %v want ErrVerification", err)
 		}
 	})
 	t.Run("wrong-public-key", func(t *testing.T) {
-		if err := signature.VerifyMLDSA65(wAlt.PublicKey(), demo, sig, nil); !errors.Is(err, chainpq.ErrVerification) {
+		if err := signature.Verify(derivation.MLDSA65, wAlt.PublicKey(), demo, sig, nil); !errors.Is(err, chainpq.ErrVerification) {
 			t.Fatalf("wrong public key: got %v want ErrVerification", err)
 		}
 	})
@@ -362,7 +362,7 @@ func TestWalletCreateRoundTrip(t *testing.T) {
 	if len(pub) != mldsa65PublicKeySize {
 		t.Fatalf("public key len=%d want %d", len(pub), mldsa65PublicKeySize)
 	}
-	if err := signature.VerifyMLDSA65(pub, demo, sig, nil); err != nil {
+	if err := signature.Verify(derivation.MLDSA65, pub, demo, sig, nil); err != nil {
 		t.Fatalf("verify: %v", err)
 	}
 

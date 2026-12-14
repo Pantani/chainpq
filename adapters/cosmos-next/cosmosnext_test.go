@@ -12,6 +12,7 @@ import (
 
 	"github.com/cosmos/cosmos-sdk/types/bech32"
 
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/signature"
 )
 
@@ -67,7 +68,7 @@ func loadXiCases(t *testing.T) []xiCase {
 
 func mustChainpqPub(t *testing.T, xi []byte) []byte {
 	t.Helper()
-	k, err := signature.NewMLDSA65FromSeed(xi)
+	k, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 	if err != nil {
 		t.Fatalf("NewMLDSA65FromSeed: %v", err)
 	}
@@ -142,7 +143,7 @@ func TestCrossVerifyDirectionA(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			k, err := signature.NewMLDSA65FromSeed(tc.xi)
+			k, err := signature.NewFromSeed(derivation.MLDSA65, tc.xi)
 			if err != nil {
 				t.Fatalf("NewMLDSA65FromSeed: %v", err)
 			}
@@ -178,7 +179,7 @@ func TestCrossVerifyDirectionB(t *testing.T) {
 				if len(sig) != SignatureSize || len(pub) != PubKeySize {
 					t.Fatalf("%s: sizes sig=%d pub=%d", m.name, len(sig), len(pub))
 				}
-				if err := signature.VerifyMLDSA65(pub, m.msg, sig, nil); err != nil {
+				if err := signature.Verify(derivation.MLDSA65, pub, m.msg, sig, nil); err != nil {
 					t.Fatalf("%s: chainpq rejected a valid v0.55.2 SDK signature: %v", m.name, err)
 				}
 				if want := mustChainpqPub(t, tc.xi); !bytes.Equal(pub, want) {
@@ -193,7 +194,7 @@ func TestCrossVerifyDirectionB(t *testing.T) {
 func TestTamperRejectedByBoth(t *testing.T) {
 	t.Parallel()
 	cases := loadXiCases(t)
-	k, err := signature.NewMLDSA65FromSeed(cases[0].xi)
+	k, err := signature.NewFromSeed(derivation.MLDSA65, cases[0].xi)
 	if err != nil {
 		t.Fatalf("NewMLDSA65FromSeed: %v", err)
 	}
@@ -206,7 +207,7 @@ func TestTamperRejectedByBoth(t *testing.T) {
 	if err := Verify(pub, msg, sig); err != nil {
 		t.Fatalf("baseline v0.55.2 verify failed: %v", err)
 	}
-	if err := signature.VerifyMLDSA65(pub, msg, sig, nil); err != nil {
+	if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, nil); err != nil {
 		t.Fatalf("baseline chainpq verify failed: %v", err)
 	}
 
@@ -215,7 +216,7 @@ func TestTamperRejectedByBoth(t *testing.T) {
 	if err := Verify(pub, bad, sig); !errors.Is(err, ErrVerification) {
 		t.Fatalf("v0.55.2 SDK verify of a tampered message = %v, want ErrVerification", err)
 	}
-	if err := signature.VerifyMLDSA65(pub, bad, sig, nil); err == nil {
+	if err := signature.Verify(derivation.MLDSA65, pub, bad, sig, nil); err == nil {
 		t.Fatalf("chainpq accepted a tampered message")
 	}
 }

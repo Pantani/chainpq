@@ -195,7 +195,7 @@ func TestRejectsBadMnemonic(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			xi, err := pqhdv010.DeriveMLDSA65Seed(tc.phrase, "", baseParams())
+			xi, err := pqhdv010.DeriveSeed(tc.phrase, "", baseParams())
 			if !errors.Is(err, chainpq.ErrInvalidMnemonic) {
 				t.Fatalf("err = %v, want ErrInvalidMnemonic", err)
 			}
@@ -226,7 +226,7 @@ func TestRejectsBadParams(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			xi, err := pqhdv010.DeriveMLDSA65Seed(valid24, "", tc.params)
+			xi, err := pqhdv010.DeriveSeed(valid24, "", tc.params)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
@@ -241,11 +241,11 @@ func TestRejectsBadParams(t *testing.T) {
 // independent constructions.
 func TestDeterminism(t *testing.T) {
 	t.Parallel()
-	first, err := pqhdv010.DeriveMLDSA65Seed(valid24, "", baseParams())
+	first, err := pqhdv010.DeriveSeed(valid24, "", baseParams())
 	if err != nil {
 		t.Fatalf("first derive: %v", err)
 	}
-	second, err := pqhdv010.DeriveMLDSA65Seed(valid24, "", baseParams())
+	second, err := pqhdv010.DeriveSeed(valid24, "", baseParams())
 	if err != nil {
 		t.Fatalf("second derive: %v", err)
 	}
@@ -258,7 +258,7 @@ func TestDeterminism(t *testing.T) {
 // passphrase each must change the derived xi (no collisions with the base).
 func TestDifferentInputsDifferentXi(t *testing.T) {
 	t.Parallel()
-	base, err := pqhdv010.DeriveMLDSA65Seed(valid24, "", baseParams())
+	base, err := pqhdv010.DeriveSeed(valid24, "", baseParams())
 	if err != nil {
 		t.Fatalf("base derive: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestDifferentInputsDifferentXi(t *testing.T) {
 	for _, v := range variants {
 		v := v
 		t.Run(v.name, func(t *testing.T) {
-			xi, err := pqhdv010.DeriveMLDSA65Seed(v.phrase, v.passphrase, v.params)
+			xi, err := pqhdv010.DeriveSeed(v.phrase, v.passphrase, v.params)
 			if err != nil {
 				t.Fatalf("derive %s: %v", v.name, err)
 			}
@@ -294,12 +294,12 @@ func TestDifferentInputsDifferentXi(t *testing.T) {
 // silently fall back to a valid neighbouring index.
 func TestRejectedIndexDoesNotAdvance(t *testing.T) {
 	t.Parallel()
-	valid, err := pqhdv010.DeriveMLDSA65Seed(valid24, "", baseParams())
+	valid, err := pqhdv010.DeriveSeed(valid24, "", baseParams())
 	if err != nil {
 		t.Fatalf("valid derive: %v", err)
 	}
 	bad := derivation.Params{Scheme: derivation.MLDSA65, Index: uint32(1) << 31}
-	xi, err := pqhdv010.DeriveMLDSA65Seed(valid24, "", bad)
+	xi, err := pqhdv010.DeriveSeed(valid24, "", bad)
 	if !errors.Is(err, chainpq.ErrInvalidIndex) {
 		t.Fatalf("err = %v, want ErrInvalidIndex", err)
 	}

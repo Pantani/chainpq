@@ -163,12 +163,12 @@ func TestCreate(t *testing.T) {
 	if len(sig) != sigLen {
 		t.Fatalf("signature length = %d, want %d", len(sig), sigLen)
 	}
-	if err := signature.VerifyMLDSA65(pub, msg, sig, nil); err != nil {
+	if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, nil); err != nil {
 		t.Fatalf("VerifyMLDSA65: unexpected error: %v", err)
 	}
 
 	// A different message must not verify under the same signature.
-	if err := signature.VerifyMLDSA65(pub, []byte("tampered"), sig, nil); !errors.Is(err, chainpq.ErrVerification) {
+	if err := signature.Verify(derivation.MLDSA65, pub, []byte("tampered"), sig, nil); !errors.Is(err, chainpq.ErrVerification) {
 		t.Fatalf("Verify of tampered message = %v, want ErrVerification", err)
 	}
 
@@ -490,28 +490,28 @@ func TestSignVerifyRoundTripVectors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sign: unexpected error: %v", err)
 	}
-	if err := signature.VerifyMLDSA65(pub, msg, sig, nil); err != nil {
+	if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, nil); err != nil {
 		t.Fatalf("Verify of true triple: %v", err)
 	}
 
 	// Mutated message.
-	if err := signature.VerifyMLDSA65(pub, append(bytes.Clone(msg), '!'), sig, nil); !errors.Is(err, chainpq.ErrVerification) {
+	if err := signature.Verify(derivation.MLDSA65, pub, append(bytes.Clone(msg), '!'), sig, nil); !errors.Is(err, chainpq.ErrVerification) {
 		t.Fatalf("Verify mutated message = %v, want ErrVerification", err)
 	}
 	// Mutated signature.
 	badSig := bytes.Clone(sig)
 	badSig[0] ^= 0xff
-	if err := signature.VerifyMLDSA65(pub, msg, badSig, nil); !errors.Is(err, chainpq.ErrVerification) {
+	if err := signature.Verify(derivation.MLDSA65, pub, msg, badSig, nil); !errors.Is(err, chainpq.ErrVerification) {
 		t.Fatalf("Verify mutated signature = %v, want ErrVerification", err)
 	}
 	// Mutated public key.
 	badPub := bytes.Clone(pub)
 	badPub[0] ^= 0xff
-	if err := signature.VerifyMLDSA65(badPub, msg, sig, nil); !errors.Is(err, chainpq.ErrVerification) {
+	if err := signature.Verify(derivation.MLDSA65, badPub, msg, sig, nil); !errors.Is(err, chainpq.ErrVerification) {
 		t.Fatalf("Verify mutated public key = %v, want ErrVerification", err)
 	}
 	// Context mismatch: signing default, verifying with a context, must fail.
-	if err := signature.VerifyMLDSA65(pub, msg, sig, &signature.Options{Context: "other"}); !errors.Is(err, chainpq.ErrVerification) {
+	if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, &signature.Options{Context: "other"}); !errors.Is(err, chainpq.ErrVerification) {
 		t.Fatalf("Verify with mismatched context = %v, want ErrVerification", err)
 	}
 }

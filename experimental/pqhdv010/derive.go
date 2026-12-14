@@ -89,6 +89,11 @@ func DeriveSeed(phrase, passphrase string, params derivation.Params) ([]byte, er
 // wrapper over DeriveSeed retained for backward compatibility. Despite the
 // name it honors params.Scheme, so callers already select the scheme through
 // params; new code should call DeriveSeed.
+//
+// Deprecated: the "65" in the name is misleading — this honors params.Scheme
+// and returns the xi for whichever ML-DSA scheme params names, not only
+// ML-DSA-65. Use DeriveSeed. Retained as a working wrapper for backward
+// compatibility; scheduled for removal in the 1.0 API freeze.
 func DeriveMLDSA65Seed(phrase, passphrase string, params derivation.Params) ([]byte, error) {
 	return DeriveSeed(phrase, passphrase, params)
 }

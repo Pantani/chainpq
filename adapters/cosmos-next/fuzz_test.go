@@ -8,6 +8,7 @@ import (
 
 	"github.com/cosmos/cosmos-sdk/types/bech32"
 
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/signature"
 )
 
@@ -16,7 +17,7 @@ import (
 // and the fuzz body.
 func fuzzValidPub(tb testing.TB) []byte {
 	tb.Helper()
-	k, err := signature.NewMLDSA65FromSeed(bytes.Repeat([]byte{0x01}, SeedSize))
+	k, err := signature.NewFromSeed(derivation.MLDSA65, bytes.Repeat([]byte{0x01}, SeedSize))
 	if err != nil {
 		tb.Fatalf("seed key: %v", err)
 	}
@@ -119,7 +120,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		xiArr := sha256.Sum256(seedSrc)
 		xi := xiArr[:]
 
-		key, err := signature.NewMLDSA65FromSeed(xi)
+		key, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 		if err != nil {
 			t.Fatalf("NewMLDSA65FromSeed: %v", err)
 		}
@@ -151,7 +152,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		if !bytes.Equal(sPub, pub) {
 			t.Fatalf("SignFromSeed public key != chainpq public key")
 		}
-		if err := signature.VerifyMLDSA65(sPub, msg, sSig, nil); err != nil {
+		if err := signature.Verify(derivation.MLDSA65, sPub, msg, sSig, nil); err != nil {
 			t.Fatalf("chainpq rejected a valid SDK signature: %v", err)
 		}
 
@@ -161,7 +162,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		if err := Verify(sPub, msg, badSig); err == nil {
 			t.Fatalf("SDK accepted a tampered signature")
 		}
-		if err := signature.VerifyMLDSA65(sPub, msg, badSig, nil); err == nil {
+		if err := signature.Verify(derivation.MLDSA65, sPub, msg, badSig, nil); err == nil {
 			t.Fatalf("chainpq accepted a tampered signature")
 		}
 
@@ -172,7 +173,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 			if err := Verify(sPub, badMsg, sSig); err == nil {
 				t.Fatalf("SDK accepted a signature over a tampered message")
 			}
-			if err := signature.VerifyMLDSA65(sPub, badMsg, sSig, nil); err == nil {
+			if err := signature.Verify(derivation.MLDSA65, sPub, badMsg, sSig, nil); err == nil {
 				t.Fatalf("chainpq accepted a signature over a tampered message")
 			}
 		}

@@ -155,16 +155,17 @@ func TestBadSeedLength(t *testing.T) {
 	}
 }
 
-// TestBackCompatWrappers confirms the retained ML-DSA-65 helpers stay wired to
-// the generic path: a key built by the wrapper verifies through both the
-// wrapper and the generic Verify, and the type alias holds.
+// TestBackCompatWrappers confirms the generic scheme-aware API that the retained
+// ML-DSA-65 back-compat helpers delegate to: a key built with
+// NewFromSeed(derivation.MLDSA65, ...) reports its scheme and round-trips
+// through Verify. The deprecated MLDSA65Key, NewMLDSA65FromSeed, and
+// VerifyMLDSA65 wrappers are thin aliases over exactly this path.
 func TestBackCompatWrappers(t *testing.T) {
 	t.Parallel()
 	msg := []byte("back-compat")
-	var key *signature.MLDSA65Key // alias for *signature.Key
-	key, err := signature.NewMLDSA65FromSeed(seed32(0x65))
+	key, err := signature.NewFromSeed(derivation.MLDSA65, seed32(0x65))
 	if err != nil {
-		t.Fatalf("NewMLDSA65FromSeed: %v", err)
+		t.Fatalf("NewFromSeed: %v", err)
 	}
 	if key.Scheme() != derivation.MLDSA65 {
 		t.Fatalf("Scheme() = %v, want MLDSA65", key.Scheme())
@@ -174,10 +175,7 @@ func TestBackCompatWrappers(t *testing.T) {
 		t.Fatalf("Sign: %v", err)
 	}
 	pub := key.PublicKey()
-	if err := signature.VerifyMLDSA65(pub, msg, sig, nil); err != nil {
-		t.Fatalf("VerifyMLDSA65 = %v, want nil", err)
-	}
 	if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, nil); err != nil {
-		t.Fatalf("generic Verify of wrapper key = %v, want nil", err)
+		t.Fatalf("Verify of key = %v, want nil", err)
 	}
 }

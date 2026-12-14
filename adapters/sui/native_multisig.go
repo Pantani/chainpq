@@ -210,7 +210,7 @@ func (m *MultisigPublicKey) AddressHex() (string, error) {
 // context, hedged signing) and returns the member's public key paired with the
 // raw signature. It returns ErrNilKey for a nil key and a wrapped
 // chainpq.ErrUnsupportedScheme if key is not ML-DSA-65.
-func SignTransactionMember(key *signature.MLDSA65Key, txDataBCS []byte) (multisig.PartialSignature, error) {
+func SignTransactionMember(key *signature.Key, txDataBCS []byte) (multisig.PartialSignature, error) {
 	if key == nil {
 		return multisig.PartialSignature{}, ErrNilKey
 	}
@@ -329,7 +329,7 @@ func (m *MultisigPublicKey) sumVerifiedWeight(digest [addressSize]byte, indices 
 	var weight uint32
 	for i, idx := range indices {
 		mem := m.members[idx]
-		if err := signature.VerifyMLDSA65(mem.PublicKey, digest[:], sigs[i], nil); err != nil {
+		if err := signature.Verify(derivation.MLDSA65, mem.PublicKey, digest[:], sigs[i], nil); err != nil {
 			return 0, fmt.Errorf("member %d: %w", idx, err)
 		}
 		weight += uint32(mem.Weight)

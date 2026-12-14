@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Pantani/chainpq"
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/internal/slip10mldsa"
 	"github.com/Pantani/chainpq/internal/wipe"
 	"github.com/Pantani/chainpq/mnemonic"
@@ -61,7 +62,7 @@ func DeriveKey(phrase, passphrase string, path Path) (*signature.Key, error) {
 		return nil, err
 	}
 	defer wipe.Bytes(xi)
-	return signature.NewMLDSA65FromSeed(xi)
+	return signature.NewFromSeed(derivation.MLDSA65, xi)
 }
 
 // canonicalPhrase collapses the mnemonic's whitespace to single spaces by

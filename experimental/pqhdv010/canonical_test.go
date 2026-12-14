@@ -12,7 +12,7 @@ import (
 // (NFKD, whitespace split, single-space join) before BIP-39 seed derivation.
 func TestMnemonicWhitespaceCanonicalized(t *testing.T) {
 	t.Parallel()
-	want, err := pqhdv010.DeriveMLDSA65Seed(valid24, "", baseParams())
+	want, err := pqhdv010.DeriveSeed(valid24, "", baseParams())
 	if err != nil {
 		t.Fatalf("canonical derive: %v", err)
 	}
@@ -23,7 +23,7 @@ func TestMnemonicWhitespaceCanonicalized(t *testing.T) {
 		"double spaces":    replaceFirstSpace(valid24, "   "),
 	}
 	for name, phrase := range variants {
-		got, err := pqhdv010.DeriveMLDSA65Seed(phrase, "", baseParams())
+		got, err := pqhdv010.DeriveSeed(phrase, "", baseParams())
 		if err != nil {
 			t.Fatalf("%s: derive: %v", name, err)
 		}
@@ -37,11 +37,11 @@ func TestMnemonicWhitespaceCanonicalized(t *testing.T) {
 // unchanged, so a trailing space in it must still produce a different xi.
 func TestPassphraseWhitespaceNotCanonicalized(t *testing.T) {
 	t.Parallel()
-	plain, err := pqhdv010.DeriveMLDSA65Seed(valid24, "x", baseParams())
+	plain, err := pqhdv010.DeriveSeed(valid24, "x", baseParams())
 	if err != nil {
 		t.Fatalf("plain passphrase: %v", err)
 	}
-	spaced, err := pqhdv010.DeriveMLDSA65Seed(valid24, "x ", baseParams())
+	spaced, err := pqhdv010.DeriveSeed(valid24, "x ", baseParams())
 	if err != nil {
 		t.Fatalf("spaced passphrase: %v", err)
 	}

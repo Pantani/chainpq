@@ -38,13 +38,13 @@ func syntheticMembers() []sui.MultisigMember {
 }
 
 // realKeys builds n distinct ML-DSA-65 keys from the pinned xi vectors.
-func realKeys(t *testing.T, n int) []*signature.MLDSA65Key {
+func realKeys(t *testing.T, n int) []*signature.Key {
 	t.Helper()
 	xis := loadXis(t)
 	if len(xis) < n {
 		t.Fatalf("need %d xi vectors, have %d", n, len(xis))
 	}
-	keys := make([]*signature.MLDSA65Key, n)
+	keys := make([]*signature.Key, n)
 	for i := 0; i < n; i++ {
 		keys[i] = keyFromXi(t, xis[i])
 	}
@@ -52,7 +52,7 @@ func realKeys(t *testing.T, n int) []*signature.MLDSA65Key {
 }
 
 // equalWeightMultisig builds an n-member, threshold-t multisig from real keys.
-func equalWeightMultisig(t *testing.T, keys []*signature.MLDSA65Key, threshold uint16) *sui.MultisigPublicKey {
+func equalWeightMultisig(t *testing.T, keys []*signature.Key, threshold uint16) *sui.MultisigPublicKey {
 	t.Helper()
 	members := make([]sui.MultisigMember, len(keys))
 	for i, k := range keys {

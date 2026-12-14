@@ -73,6 +73,11 @@ type Key struct {
 // MLDSA65Key is retained for backward compatibility and is an alias for Key:
 // the handle is scheme-tagged, so an MLDSA65Key built by NewMLDSA65FromSeed and
 // a Key built by NewFromSeed are the same type. New code should use Key.
+//
+// Deprecated: the "65" in the name is misleading — this is an alias for the
+// scheme-tagged Key, which can hold a key for any supported ML-DSA scheme, not
+// only ML-DSA-65. Use Key. Retained for backward compatibility; scheduled for
+// removal in the 1.0 API freeze.
 type MLDSA65Key = Key
 
 // NewFromSeed builds an ML-DSA key for scheme from the 32-byte xi seed. scheme
@@ -99,6 +104,10 @@ func NewFromSeed(scheme derivation.Scheme, xi []byte) (*Key, error) {
 // NewMLDSA65FromSeed builds an ML-DSA-65 key from the 32-byte xi seed. It is a
 // convenience wrapper over NewFromSeed(derivation.MLDSA65, xi) retained for
 // backward compatibility.
+//
+// Deprecated: use NewFromSeed(derivation.MLDSA65, xi). Retained as a working
+// wrapper for backward compatibility; scheduled for removal in the 1.0 API
+// freeze.
 func NewMLDSA65FromSeed(xi []byte) (*MLDSA65Key, error) {
 	return NewFromSeed(derivation.MLDSA65, xi)
 }
@@ -166,6 +175,10 @@ func Verify(scheme derivation.Scheme, publicKey, message, signature []byte, opts
 
 // VerifyMLDSA65 verifies an ML-DSA-65 signature. It is a convenience wrapper
 // over Verify(derivation.MLDSA65, ...) retained for backward compatibility.
+//
+// Deprecated: use Verify(derivation.MLDSA65, ...). Retained as a working
+// wrapper for backward compatibility; scheduled for removal in the 1.0 API
+// freeze.
 func VerifyMLDSA65(publicKey, message, signature []byte, opts *Options) error {
 	return Verify(derivation.MLDSA65, publicKey, message, signature, opts)
 }

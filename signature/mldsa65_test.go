@@ -99,7 +99,7 @@ func caseName(c vectorCase) string {
 // is never masked by a wrong seed.
 func deriveXi(t *testing.T, c vectorCase) []byte {
 	t.Helper()
-	xi, err := pqhdv010.DeriveMLDSA65Seed(c.Mnemonic, c.Passphrase, paramsFor(c))
+	xi, err := pqhdv010.DeriveSeed(c.Mnemonic, c.Passphrase, paramsFor(c))
 	if err != nil {
 		t.Fatalf("DeriveMLDSA65Seed: %v", err)
 	}
@@ -111,9 +111,9 @@ func deriveXi(t *testing.T, c vectorCase) []byte {
 
 // keyFromXi builds a key from a 32-byte xi, failing the test on error (which on
 // this toolchain only happens if the backend is unavailable).
-func keyFromXi(t *testing.T, xi []byte) *signature.MLDSA65Key {
+func keyFromXi(t *testing.T, xi []byte) *signature.Key {
 	t.Helper()
-	k, err := signature.NewMLDSA65FromSeed(xi)
+	k, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 	if err != nil {
 		t.Fatalf("NewMLDSA65FromSeed: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestRoundTrip(t *testing.T) {
 				if len(sig) != signatureSize {
 					t.Fatalf("signature length = %d, want %d", len(sig), signatureSize)
 				}
-				if err := signature.VerifyMLDSA65(pub, msg, sig, oc.opts); err != nil {
+				if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, oc.opts); err != nil {
 					t.Fatalf("VerifyMLDSA65 = %v, want nil", err)
 				}
 			})
@@ -195,7 +195,7 @@ func TestTamperRejected(t *testing.T) {
 		t.Fatalf("Sign: %v", err)
 	}
 	// Sanity: the untampered tuple verifies.
-	if err := signature.VerifyMLDSA65(pub, msg, sig, nil); err != nil {
+	if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, nil); err != nil {
 		t.Fatalf("baseline VerifyMLDSA65 = %v, want nil", err)
 	}
 
@@ -219,7 +219,7 @@ func TestTamperRejected(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := signature.VerifyMLDSA65(tc.pub, tc.msg, tc.sig, tc.opts)
+			err := signature.Verify(derivation.MLDSA65, tc.pub, tc.msg, tc.sig, tc.opts)
 			if !errors.Is(err, chainpq.ErrVerification) {
 				t.Fatalf("VerifyMLDSA65 = %v, want ErrVerification", err)
 			}
@@ -228,7 +228,7 @@ func TestTamperRejected(t *testing.T) {
 }
 
 // mustSign signs with the given options or fails the test.
-func mustSign(t *testing.T, key *signature.MLDSA65Key, msg []byte, opts *signature.Options) []byte {
+func mustSign(t *testing.T, key *signature.Key, msg []byte, opts *signature.Options) []byte {
 	t.Helper()
 	sig, err := key.Sign(msg, opts)
 	if err != nil {
@@ -263,7 +263,7 @@ func TestInvalidSeedLength(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			key, err := signature.NewMLDSA65FromSeed(tc.xi)
+			key, err := signature.NewFromSeed(derivation.MLDSA65, tc.xi)
 			if !errors.Is(err, chainpq.ErrInvalidSeedLength) {
 				t.Fatalf("err = %v, want ErrInvalidSeedLength", err)
 			}
@@ -327,7 +327,7 @@ func TestSignatureVerifiesAcrossKeyRebuild(t *testing.T) {
 
 	sig := mustSign(t, keyFromXi(t, append([]byte(nil), xi...)), msg, nil)
 	pub := keyFromXi(t, append([]byte(nil), xi...)).PublicKey()
-	if err := signature.VerifyMLDSA65(pub, msg, sig, nil); err != nil {
+	if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, nil); err != nil {
 		t.Fatalf("VerifyMLDSA65 across rebuild = %v, want nil", err)
 	}
 }
@@ -408,7 +408,7 @@ func TestErrorsCarryNoSecret(t *testing.T) {
 	t.Parallel()
 	// A 31-byte seed with a recognisable marker; the error must not echo it.
 	marker := bytes.Repeat([]byte{0xAB}, 31)
-	_, err := signature.NewMLDSA65FromSeed(marker)
+	_, err := signature.NewFromSeed(derivation.MLDSA65, marker)
 	if err == nil {
 		t.Fatal("expected error for 31-byte seed")
 	}
@@ -427,7 +427,7 @@ func FuzzVerifyMLDSA65(f *testing.F) {
 	vf := loadVectorsF(f)
 	// Seed with a genuine valid tuple so the fuzzer explores near-valid inputs.
 	xi := decodeHexF(f, vf.Cases[0].Inputs.Xi)
-	key, err := signature.NewMLDSA65FromSeed(xi)
+	key, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 	if err != nil {
 		f.Fatalf("NewMLDSA65FromSeed: %v", err)
 	}
@@ -442,7 +442,7 @@ func FuzzVerifyMLDSA65(f *testing.F) {
 	f.Add([]byte("short-pub"), []byte("msg"), []byte("short-sig"))
 
 	f.Fuzz(func(t *testing.T, pub, msg, sig []byte) {
-		err := signature.VerifyMLDSA65(pub, msg, sig, nil)
+		err := signature.Verify(derivation.MLDSA65, pub, msg, sig, nil)
 		if err != nil && !errors.Is(err, chainpq.ErrVerification) {
 			t.Fatalf("VerifyMLDSA65 returned unexpected error: %v", err)
 		}

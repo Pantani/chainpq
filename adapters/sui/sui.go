@@ -194,7 +194,7 @@ func Digest(op Operation) []byte {
 // ML-DSA-44 or ML-DSA-87 is assignable here, yet this adapter's sizes and
 // VerifyOperation assume ML-DSA-65. The digest is returned so a caller can log or
 // compare it without recomputation; it is not secret.
-func SignOperation(key *signature.MLDSA65Key, op Operation) (sig, digest []byte, err error) {
+func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err error) {
 	if key == nil {
 		return nil, nil, ErrNilKey
 	}
@@ -222,7 +222,7 @@ func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(sig) != SignatureSize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidSignature, SignatureSize, len(sig))
 	}
-	return signature.VerifyMLDSA65(pubKey, Digest(op), sig, nil)
+	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, nil)
 }
 
 // EstimateTxnBytes returns the raw byte count of carrying a pubKeyLen-byte public
