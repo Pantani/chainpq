@@ -53,12 +53,23 @@ All notable changes to chainpq are recorded here. The format follows
     the "ML-DSA-44-only, expanded-key" scope the docs previously described.
     Updated `ROADMAP.md` (N6, §3 alignment table) and `COMPATIBILITY.md`
     (Ethereum section). Noted that EIP-8052 is a separate scheme (Falcon-512).
+    Follow-up (PR review): the adapter-facing docs that still described EIP-8051
+    as an ML-DSA-44 "divergent" proposal are reconciled with this scope — the
+    Ethereum adapter README, the root and `adapters/` adapter tables, and the
+    `derivation/scheme.go` `MLDSA44` doc comment now state that EIP-8051 covers
+    ML-DSA-65/87 (chainpq's ML-DSA-65 key format matches, Draft/not deployed)
+    and that ML-DSA-44 is covered by EIP-8355's all-three-sets precompiles.
   - **SLIP-0010 ML-DSA direction marked contested.** `SLIP10-DERIVATIONS.md`
     (and the `ROADMAP.md` derivation-families note) now record the two competing
-    open proposals (`satoshilabs/slips` PR #1968 vs PR #2117 / SLIP-0374) and
-    that maintainers lean toward a SLIP-0027-style direction, with the concrete
+    open proposals (`satoshilabs/slips` PR #1968 vs PR #2117) and that
+    maintainers lean toward a SLIP-0027-style direction, with the concrete
     re-pin trigger if a chain re-bases onto #2117-style keygen. chainpq's NEAR /
-    Sui keys are unchanged (anchored to NEP-649 Final and fastcrypto).
+    Sui keys are unchanged (anchored to NEP-649 Final and fastcrypto). Follow-up
+    (PR review): PR #2117 is cited by its PR number — its title says *SLIP-0374*
+    but the draft file it adds is `slip-0174.md` / self-identifies as SLIP-0174,
+    so the bare number does not locate it; and the Sui anchor is now written as
+    "fastcrypto (commit `a58b2984`, as pinned by Sui `mainnet-v1.85.3`)" rather
+    than conflating the fastcrypto revision with the Sui release tag.
   - **PQHD tracking made precise.** `ROADMAP.md` N1 now names the open upstream
     item as issue #7 (question 2, Backlog, no maintainer response), and the
     "no drift as of" date is refreshed to 2026-12-12 (pin `c98c938`, 0 tags,

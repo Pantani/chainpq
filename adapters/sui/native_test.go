@@ -359,10 +359,17 @@ func TestSignTransactionErrors(t *testing.T) {
 //
 // Turnkey capture procedure (run with the pinned sui-mainnet-v1.85.3 CLI):
 //
-//  1. Generate an ML-DSA-65 key and note its address + suiprivkey:
-//     `sui keytool generate mldsa65`
-//     (the suiprivkey is bech32 of 0x07||32-byte seed — the same seed
-//     keyFromSuiPrivKey already decodes for the address vectors).
+//  1. Generate an ML-DSA-65 key, then import it into the keystore so the
+//     signing step can find it. In this pinned CLI `keytool generate` only
+//     writes a standalone `<addr>.key` file and prints the mnemonic — it does
+//     NOT populate sui.keystore, and `keytool sign` resolves `--address` only
+//     against the keystore. So two commands are needed:
+//     `sui keytool generate mldsa65`  (note the printed address; the suiprivkey
+//     is bech32 of 0x07||32-byte seed — the same seed keyFromSuiPrivKey already
+//     decodes for the address vectors)
+//     `sui keytool import --alias v1853 "<mnemonic printed by generate>" mldsa65`
+//     (treat the mnemonic as secret; default path m/94'/784'/0'/0'/0'). Then
+//     sign with `--address <addr>` or `--address v1853`.
 //  2. Single-key envelope + digest: sign opaque BCS TransactionData bytes
 //     `sui keytool sign --address <addr> --data <base64(txDataBCS)>` and record
 //     the emitted suiSignature (base64 of the 5262-byte 0x07||sig||pubkey
@@ -373,9 +380,11 @@ func TestSignTransactionErrors(t *testing.T) {
 //     on-wire 0x03 signature, and record it with the member pubkeys/weights,
 //     threshold, and the reported multisig address.
 //  4. Pin the captured bytes under testdata/sui-mainnet-v1.85.3/ (extend
-//     vectors.json or add a real_vectors.json), add its SHA-256 to
-//     PROVENANCE.json "files" (TestPinnedFileDigests enforces this), and record
-//     the tool/version/command in PROVENANCE.
+//     vectors.json, or add a real_vectors.json — the latter also requires
+//     bumping pinnedFileCount in provenance_test.go, since TestPinnedFileDigests
+//     enforces an exact file count; extending vectors.json does not), add its
+//     SHA-256 to PROVENANCE.json "files" (TestPinnedFileDigests enforces this),
+//     and record the tool/version/command in PROVENANCE.
 //  5. Replace this skip with assertions:
 //     - sui.TransactionDigest(txDataBCS) == Sui's reported digest;
 //     - sui.VerifyTransaction(txDataBCS, envelope) == nil, sui.ParseSignature

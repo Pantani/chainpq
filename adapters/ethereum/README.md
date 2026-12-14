@@ -14,14 +14,18 @@ enters the core chainpq module's `go.mod`.
 
 | Chain scheme | chainpq scheme | Status |
 |--------------|----------------|--------|
-| **ML-DSA-44** (EIP-8051 / EIP-8164 drafts) | ML-DSA-65 | **Divergent** — different FIPS 204 parameter set |
+| **ML-DSA-65/87** (EIP-8051 Draft, precompiles `0x25`/`0x26`) | ML-DSA-65 | **Aligned on parameter set + encoding** — but EIP-8051 is Draft and nothing is deployed on-chain |
 
-Ethereum's live post-quantum proposals target **ML-DSA-44** (security
-category 2), not ML-DSA-65. chainpq emits ML-DSA-65, so a chainpq key
-cannot be verified by what Ethereum is standardizing on, even if the
-EIPs reach activation. This adapter is a **smart-account prototype**
-showing the shape of an ERC-4337-style verifier contract — not a
-mainnet-compatible EOA key.
+Ethereum's leading post-quantum precompile proposal, **EIP-8051**, targets
+**ML-DSA-65 and ML-DSA-87** (precompiles `0x25`/`0x26`) in the compressed
+FIPS 204 `pkEncode` — the same parameter set and key encoding chainpq
+already emits — and explicitly **excludes ML-DSA-44**. (The broader
+**EIP-8355** Draft covers all three parameter sets at `0x12`/`0x13`/`0x14`;
+**EIP-8052** is a *different* scheme, Falcon-512.) So chainpq's ML-DSA-65
+key format already matches EIP-8051's encoding; the open blocker is that
+EIP-8051 is **Draft and nothing is deployed on-chain**. This adapter is a
+**smart-account prototype** showing the shape of an ERC-4337-style verifier
+contract — not a mainnet-compatible EOA key.
 
 **ERC-8499 is a separate scheme.** It defines BIP-39-based derivation
 for **SLH-DSA** (hash-based) keys using HKDF-SHA512, not ML-DSA and
@@ -42,8 +46,9 @@ Fuzzers: `FuzzDigest`, `FuzzVerifyOperationUntrusted`,
 
 ## What this adapter does NOT do
 
-- No native-verification path. Ethereum EOAs use secp256k1/ECDSA, and
-  the live PQ EIPs target ML-DSA-44, not ML-DSA-65.
+- No native-verification path. Ethereum EOAs use secp256k1/ECDSA, and the
+  ML-DSA precompile EIPs (EIP-8051 for ML-DSA-65/87, EIP-8355 for all three
+  parameter sets) are still Draft — nothing is deployed on-chain.
 - No on-chain ML-DSA verification today, by precompile or Solidity
   (current gas costs make a hand-written Solidity verifier
   impractical).

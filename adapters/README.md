@@ -22,7 +22,7 @@ sweeps the root plus every adapter in one command.
 | [`sui/`](sui/README.md)                 | Verifier-module **prototype** (verify-in-Go)      | **ML-DSA-65** mainnet since 2026-12-09 (flag `0x07`, protocol version 145) | Native on mainnet, but **not via this adapter** (no Sui envelope or address) |
 | [`aptos/`](aptos/README.md)             | Verifier-module **prototype** (verify-in-Go)      | AIP-137 → **SLH-DSA** (hash-based, not ML-DSA) | No |
 | [`solana/`](solana/README.md)           | Verifier-program **prototype** (verify-in-Go)    | Solana recovery keys → **ML-DSA-44** (different param set) | No |
-| [`ethereum/`](ethereum/README.md)       | Smart-account **prototype** (verify-in-Go)        | EIP-8051 / EIP-8164 → **ML-DSA-44** (different param set) | No |
+| [`ethereum/`](ethereum/README.md)       | Smart-account **prototype** (verify-in-Go)        | EIP-8051 Draft → **ML-DSA-65/87** (chainpq's ML-DSA-65 matches the param set + encoding; not deployed) | No |
 | [`substrate/`](substrate/README.md)     | Signed-extrinsic **prototype** (verify-in-Go)    | Falcon / FN-DSA track (not ML-DSA) | No |
 | [`bitcoin/`](bitcoin/README.md)         | **Purely illustrative** — Bitcoin Script has no ML-DSA path | BIP-360 / BIP-361 are Draft; no PQ scheme chosen | No |
 
