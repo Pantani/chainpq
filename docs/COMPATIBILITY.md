@@ -61,7 +61,7 @@ built in FIPS mode here.
 | ML-DSA ACVP (sigVer) | FIPS 204 | NIST `ACVP-Server` commit `c719d09b`, full-file SHA-256 `4854f792…9173a` | `signature/testdata/acvp/ml-dsa-sigver.json` (external/pure/externalMu=false subset, secret keys stripped) | pinned; `signature.Verify` matches **45/45** NIST expected results (9 valid + 36 invalid), 15 × ML-DSA-44/65/87, contexts up to 255 B — an independent FIPS 204 oracle beyond the Go stdlib's own suite |
 | ML-DSA signing KAT (seed-keyed) | FIPS 204 | C2SP Wycheproof commit `20b25694`, Apache-2.0; per-file SHA-256 of the three upstream files in the vector file's `_source` | `signature/testdata/wycheproof/ml-dsa-sign-seed.json` (documented subset; `rnd` cases excluded) | pinned; deterministic signing is byte-identical for **133/133** valid cases (91 message + 42 external-mu) and the **12** invalid cases are rejected, across ML-DSA-44/65/87 (38 / 54 / 53 cases); internal test, no exported deterministic API |
 
-**FIPS 204 errata check (2026-12-09).** The standards body's publication page
+**FIPS 204 errata check (2026-12-12).** The standards body's publication page
 for FIPS 204 still lists the final of 2024-08-13 as the current document, with
 no supersession or withdrawal notice. It carries a planning note dated
 2026-07-31 that points to an errata spreadsheet of several minor issues to be
@@ -174,7 +174,7 @@ natively accept its ML-DSA-65 keys.
 | Cosmos SDK | v0.55.2 (`adapters/cosmos`) | ✅ signature/format parity + account-address derivation | cross-verify both directions holds; account address = `SHA256(pubkey)[:20]` via the SDK's own `mldsa65.PubKey.Address()` (see below); **mnemonic**-level derivation parity ❌ |
 | Cosmos SDK | v0.55.2 (`adapters/cosmos-next`) | ✅ same parity + address, re-asserted through a second, independent Go module graph | second module currently pinning the same `cosmos-sdk v0.55.2` as `adapters/cosmos` but through its own Go module graph, so API/release stability is exercised in CI; a build-info test (`TestLinkedSDKVersion`) asserts the linked version really is v0.55.2. When a newer SDK release adds `crypto/keys/mldsa65`, `adapters/cosmos` moves first while this module holds the previous release, re-establishing the cross-SDK-version matrix |
 | CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
-| Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes one but is **Draft** and **ML-DSA-44-only**; the newer **EIP-8355** Draft 2026-07-30 proposes precompiles for all three parameter sets; its ML-DSA-65 and ML-DSA-87 verify vectors merged upstream on 2026-11-07 and a pull request to revert them is open — it is still Draft); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
+| Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes precompiles at `0x25`/`0x26` for **ML-DSA-65/87** in the compressed FIPS 204 `pkEncode`, excluding ML-DSA-44, but is **Draft**; the **EIP-8355** Draft proposes precompiles for all three parameter sets at `0x12`/`0x13`/`0x14`; its ML-DSA-65 and ML-DSA-87 verify vectors merged upstream on 2026-11-07 and a pull request to revert them is open — it is still Draft); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
 | Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (none exists — **BIP-360** (Pay-to-Merkle-Root; earlier drafts were named "QuBit" / P2QRH) proposes a new output type that commits only to a script-tree Merkle root and **removes Taproot's key-path spend**, but adds **no** ML-DSA verification opcode) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
@@ -407,28 +407,27 @@ demonstrate domain separation for this prototype.
   on-chain would require a dedicated precompile or an impractically expensive
   Solidity verifier. This is no longer merely *absent*: **EIP-8051** ("Precompile
   for ML-DSA signature verification", Status **Draft**) proposes exactly such a
-  precompile — but its scope is **NIST level II = ML-DSA-44 only**; levels III/V
-  (ML-DSA-65 / ML-DSA-87) are explicitly out of scope. Only the *parameter set*
-  aligns with chainpq's new **ML-DSA-44** (scheme 200) — it does **not** follow
-  that chainpq's keys or messages are directly consumable by the precompile. As
-  drafted, EIP-8051 takes an **expanded** public key (not chainpq's FIPS 204
-  1312-byte encoded key), verifies over a fixed-size message **without** the
-  FIPS 204 message framing chainpq applies, and exposes **no context input**,
-  whereas chainpq signs FIPS-framed messages of arbitrary length. So a chainpq
-  ML-DSA-44 key/message pair would need key-encoding conversion and matching of
-  the message-framing convention before such a precompile could verify it; the
-  ML-DSA-65 (201) and ML-DSA-87 (202) schemes are out of scope entirely. And
-  EIP-8051 is Draft and unshipped — nothing is live on any Ethereum network
-  today — so this adapter makes no on-chain claim. (EIP-8164 likewise targets
-  ML-DSA-44 native key delegation via EIP-7702. A newer proposal,
-  **EIP-8355** — "Precompiles for ML-DSA Verification", Draft 2026-07-30 —
-  adds precompiles for *all three* ML-DSA parameter sets at `0x12`/`0x13`/
-  `0x14`, which would in principle cover chainpq's ML-DSA-65 as well; but
-  EIP-8355 is also Draft. Its ML-DSA-65 and ML-DSA-87 verify vectors were
-  merged upstream on 2026-11-07; a pull request to revert them is open and
-  unmerged, so nothing has been reverted, but the vector set is not settled
-  either. The adapter remains tracking-only and is not re-pointed until an
-  EIP reaches Review/Last Call with a stable encoding.) See
+  precompile — and, as currently drafted, it is **favorable** to chainpq. It
+  targets **ML-DSA-65 (NIST category 3) and ML-DSA-87 (category 5)** at
+  provisional precompiles `0x25` (ML-DSA-65) and `0x26` (ML-DSA-87), and
+  **explicitly excludes ML-DSA-44** ("Category 2 (ML-DSA-44) is left out on
+  purpose"). Crucially it uses the **compressed FIPS 204 encodings** — `pkEncode`
+  (Algorithm 22) and `sigEncode` (Algorithm 26) "without any expansion or
+  precomputation" — i.e. the **1952-byte ML-DSA-65 public key chainpq already
+  emits**, not an expanded key. It runs `ML-DSA.Verify` (FIPS 204 Algorithm 3)
+  with an **empty context**, and its precompile input carries a fixed 32-byte
+  message field (the EIP does not state whether that field is a digest or the raw
+  signed message, so the message-framing mapping must be confirmed before any
+  integration). So chainpq's ML-DSA-65 key format already matches EIP-8051's
+  encoding; the only remaining blocker is that EIP-8051 is **Draft and
+  unshipped** — nothing is live on any Ethereum network today — so this adapter
+  makes no on-chain claim. (A separate proposal, **EIP-8355** — "Precompiles for
+  ML-DSA Verification", Draft — adds precompiles for *all three* parameter sets at
+  `0x12`/`0x13`/`0x14`; its ML-DSA-65/87 verify vectors merged upstream on
+  2026-11-07, a pull request to revert them is open and unmerged, so the vector
+  set is not settled. **EIP-8052** is a *different* scheme — Falcon-512, not
+  ML-DSA. The adapter remains tracking-only and is not re-pointed until an EIP
+  reaches Review/Last Call with a stable encoding.) See
   [EIP-8051](https://eips.ethereum.org/EIPS/eip-8051) and
   [EIP-8355](https://eips.ethereum.org/EIPS/eip-8355).
 - **The gas number is calldata-ONLY.** `84176` = `(1952 + 3309) × 16` using the

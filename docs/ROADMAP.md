@@ -25,12 +25,12 @@ an external blocker; **P3** is a known gap with a concrete obstacle.
 
 | ID | Next step | Prio | Type | Status / blocker |
 |----|-----------|:----:|------|------------------|
-| **N1** | **Track PQHD toward v1.0** and re-pin vectors+code as a unit | P0 | Spec / maintenance | Ongoing. No drift as of 2026-12-09 (pinned `c98c938`, 0 tags). One open upstream issue could change derivation if accepted — it asks whether to derive directly from the BIP-39 seed, skipping BIP-32; acceptance would force a coordinated re-pin (spec text + vectors + code + PROVENANCE + CHANGELOG, one PR, never a bare bump) and invalidate current keys. |
+| **N1** | **Track PQHD toward v1.0** and re-pin vectors+code as a unit | P0 | Spec / maintenance | Ongoing. No drift as of 2026-12-12 (pinned `c98c938`, 0 tags). One open upstream issue (**issue #7**, Backlog, no maintainer response) raises — as its *question 2* — whether to derive directly from the BIP-39 seed, skipping BIP-32; this is a backlog question, **not** an accepted direction, and no action follows until a maintainer signals intent. If accepted it would force a coordinated re-pin (spec text + vectors + code + PROVENANCE + CHANGELOG, one PR, never a bare bump) and invalidate current keys. (The same issue also floats a lower-category 12-word / 128-bit mnemonic mode — chainpq requires exactly 24 words today — and a single-static-key clarification.) |
 | **N2** | **Cosmos SDK BIP-85 convergence** (cosmos-sdk PR #26872) | P1 | Integration / track | PR open, now derives on chainpq's **exact** PQHD path. When it merges + ships: add `adapters/cosmos` parity cross-check and flip the "mnemonic-level diverges" caveat. |
 | **N3** | **Sui native-format mode** for `adapters/sui` | ✓ | Feature (adapter) | **Delivered 2026-12-09.** Native single-key envelope (flag `0x07`, 5262 B), intent-prefixed digest over the caller's BCS `TransactionData`, native address `Blake2b-256(0x07 ‖ pk)`, and upgraded weighted multisig (flag `0x03`, `u8` weights, `u16` threshold, ≤10 members), pinned to `mainnet-v1.85.3`. Verify-in-Go; no BCS `TransactionData` encoder (caller supplies those bytes). **Follow-up:** pin ≥1 real Sui-produced multisig / single-key vector — today only the single-key address is grounded in Sui-CLI output, while the multisig, digest, and envelope goldens are self-recomputed from synthetic keys, so a misread BCS enum tag / field order / bitmap width would pass the suite. Watch the incoming `v1.86` mainnet line and re-verify the native-format bytes are unchanged before any pin bump. |
 | **N4** | **Pre-audit hardening** (statistical timing tests for the derivation path, etc.) | ◐ | Assurance | **Timing measurement delivered 2026-12-09** — dudect-style Welch t-test over `DeriveMLDSA65Seed` (`make test-timing`), no secret-content-dependent timing detectable (`\|t\| ≈ 0.1–1.2`); see [ASSURANCE.md §3](ASSURANCE.md#3-derivation-timing-measurement-2026-12-09). Optional extension: rotate the second secret across several values per run and report the max `\|t\|`. Other hardening toward the hard gate continues. |
 | **N5** | **Stellar verify-in-Go prototype** (CAP-0087, Soroban) | P2 | Feature (new adapter) | Actionable — CAP-0087 is **Implemented** on protocol 30 (mainnet-activation date to be confirmed against a primary stellar-core release note before pinning). Three Soroban host functions `verify_sig_ml_dsa_{44,65,87}(public_key, msg, signature, context)` do pure FIPS 204 `ML-DSA.Verify` over the **full message** (no chain digest), 0–255-byte context — mapping **exactly** to `signature.VerifyMLDSA65(pub, msg, sig, &signature.Options{Context: string(context)})`, so this adapter is smaller than the digest-shaped ones. Contract-verifier-shaped (no native account signer). Pin the CAP-0087 host-function signatures + the protocol-30 core release from `stellar/stellar-protocol` first. |
-| **N6** | **Ethereum EIP-8355 adapter re-point** (ML-DSA-65 at `0x13`) | P2 | Track → feature | Deferred: EIP-8355 is Draft (its ML-DSA-65/87 verify vectors are merged, but the revert PR is still open as of 2026-12-09). Also watching a new EIP-8051 proposal (opened 2026-12-09) that would narrow it to ML-DSA-65/87 in FIPS 204 no-expanded-key encodings — chainpq's exact format — though it does not move the Status off Draft. Key format already matches (compressed FIPS 204). Re-point only when an EIP reaches Review/Last Call with a stable, non-reverting encoding; do not re-point `adapters/ethereum` now. |
+| **N6** | **Ethereum ML-DSA precompile adapter re-point** (EIP-8051 `0x25` / EIP-8355 `0x13`) | P2 | Track → feature | Deferred (checked 2026-12-12): both ML-DSA EIPs remain **Draft**. **EIP-8051** ("Precompile for ML-DSA signature verification") targets **ML-DSA-65 + ML-DSA-87** at provisional precompiles `0x25`/`0x26`, in the **compressed FIPS 204 `pkEncode`** (1952 B / 2592 B) chainpq already emits, and **explicitly excludes ML-DSA-44**; it runs `ML-DSA.Verify` with an empty context over a fixed 32-byte message field (digest-vs-message mapping unstated — confirm before integrating). **EIP-8355** proposes all three sets at `0x12`/`0x13`/`0x14` (its ML-DSA-65/87 verify vectors merged, revert PR still open). EIP-8052 is a *different* scheme (Falcon-512). Key format already matches (compressed FIPS 204) — the only remaining blocker is Draft status, **not** encoding. Re-point only when an EIP reaches Review/Last Call with a stable, non-reverting encoding; do not re-point `adapters/ethereum` now. |
 | **N7** | **Signing sigGen known-answer coverage** | P3 | Test hardening | Blocked: NIST ACVP sigGen cases carry only the expanded private key; `crypto/mldsa` imports the 32-byte seed only. sigVer is already pinned. Blocker now has a live marker — `signature.TestSigGenKATBlocked` locks the chainpq wrapper contract (`NewFromSeed` accepts only a 32-byte seed, so an expanded sigGen key cannot be loaded) and skips with the reason. It is a wrapper-contract check, not a backend-capability probe: unblocking still needs seed-carrying vectors or a separate backend check. |
 
 **Explicitly out of scope** (not near-term, each for a structural reason):
@@ -41,11 +41,15 @@ an external blocker; **P3** is a known gap with a concrete obstacle.
   gates it, and that decision is "no."
 - **SLH-DSA (FIPS 205)** and the hash-based chains that need it — blocked on a
   `crypto/slhdsa` stdlib backend that does not exist in Go 1.27. chainpq
-  hand-rolls no cryptography. A new upstream proposal for a stateful/hash-based
-  PQHD registry family (a reserved block-5 "SHRINCS" family) is **additive** —
-  it does not touch the existing derivation path — and hits the same no-Go-backend
-  wall, so it stays out of scope until both a final spec with vectors and a stdlib
-  backend exist.
+  hand-rolls no cryptography.
+- **SHRINCS** (a separate upstream proposal) — a reserved block-5 PQHD registry
+  family for a stateful/hash-based scheme. SHRINCS is its **own** hash-based
+  scheme (its author argues it is neither SP 800-208 nor SLH-DSA), with a 48-byte
+  seed and a three-input (`sk_seed` / `sk_prf` / `pk_seed`) layout. It is
+  **additive** — a new reserved block-5 family that does **not** touch the
+  existing derivation path, so it is **not** a re-pin trigger — and it hits the
+  same wall as SLH-DSA: no final spec with vectors and no Go stdlib backend. It
+  stays out of scope until both exist.
 - **Signature aggregation** — ML-DSA has no native aggregation, so every chainpq
   multisig is a k-of-n *collection* of independent signatures that grows
   linearly with the signer count. True aggregation needs a different primitive.
@@ -111,7 +115,9 @@ verify-in-Go. See [adapters/README.md](../adapters/README.md)
 and the per-adapter detail in [COMPATIBILITY.md](COMPATIBILITY.md).
 
 **Hardening & supply chain**: benchmarks, extended fuzzing, `govulncheck` across
-all ten modules (root now **0**; the 26 prior advisories were all
+all ten gate-harness modules — root plus the nine adapters; an eleventh module,
+the test-only `interop/liboqs` cgo oracle, sits outside `make gates-all` and is
+gated by its own cgo-tagged CI job — (root now **0**; the 26 prior advisories were all
 non-reachable — flagged in required-but-uncalled modules, not an active risk —
 and were cleared by dropping `btcd`/`btcutil` for an in-tree hardened BIP-32,
 reviewed in [ASSURANCE.md](ASSURANCE.md)), dependency/license review
@@ -133,7 +139,7 @@ releases and live network state.)_
 | Upstream scheme | Chains moving toward it | Relationship to chainpq |
 |-----------------|-------------------------|-------------------------|
 | **ML-DSA-65** (chainpq's) | Cosmos SDK (`mldsa65` key types) · NEAR (native access keys, **live on mainnet**, NEP-645) · Sui (native, **live on mainnet** since 2026-12-09, protocol 145, standalone + in the upgraded multisig format) | **convergent** — where a chainpq ML-DSA-65 key is or will be natively verifiable |
-| **ML-DSA-44 / 65 / 87** (Ethereum precompiles) | Ethereum (EIP-8051 / EIP-8164 target ML-DSA-44; **EIP-8355** Draft 2026-07-30 proposes all three at `0x12`/`0x13`/`0x14`) | all Draft; EIP-8355's `0x13` uses the **compressed FIPS 204 encoding chainpq already emits** (1952-byte ML-DSA-65), so the remaining blocker is Draft status, **not** key format |
+| **ML-DSA-44 / 65 / 87** (Ethereum precompiles) | Ethereum (**EIP-8051** targets ML-DSA-65/87 at `0x25`/`0x26` and **excludes ML-DSA-44**; **EIP-8355** Draft proposes all three at `0x12`/`0x13`/`0x14`; EIP-8052 is Falcon-512, not ML-DSA) | all Draft; both EIP-8051 (`0x25`) and EIP-8355 (`0x13`) use the **compressed FIPS 204 encoding chainpq already emits** (1952-byte ML-DSA-65), so the remaining blocker is Draft status, **not** key format |
 | **Hash-based / SLH-DSA / FN-DSA** | Aptos (AIP-137 = SLH-DSA), Polkadot, Sui vault track (SLH-DSA), Bitcoin PQ candidates | chainpq does not implement these (blocked on a Go stdlib backend) |
 
 **The genuine convergence bets are Cosmos, NEAR, and Sui.** NEAR and Sui verify
@@ -149,7 +155,12 @@ signature path at all.
 There is no single cross-chain mnemonic standard for ML-DSA. Two families exist:
 
 - **SLIP-0010-style** (HMAC-SHA512, master key `"ML-DSA-65 seed"`): NEAR
-  (NEP-649) and Sui. Its generic SLIP text is still an open upstream proposal.
+  (NEP-649) and Sui. Its generic SLIP text is **contested upstream** — two
+  competing open proposals (PR #1968 and PR #2117 / SLIP-0374), with maintainers
+  leaning toward a SLIP-0027-style direction instead. chainpq's NEAR keys are
+  anchored to NEP-649 (Final) and its Sui keys to fastcrypto @ `mainnet-v1.85.3`,
+  **not** to the SLIP PR, so they do not change today; see
+  [SLIP10-DERIVATIONS.md](SLIP10-DERIVATIONS.md).
 - **PQHD / BIP-85**: chainpq's default, and the unmerged Cosmos SDK PR #26872.
 
 chainpq keeps PQHD as default behind `experimental/pqhdv010` and implements a
