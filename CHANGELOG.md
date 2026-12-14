@@ -24,6 +24,67 @@ All notable changes to chainpq are recorded here. The format follows
   already gates at ≥90%. No derivation, wallet, keyring, signature, or adapter
   behavior changes.
 
+- **Cosmos mnemonic-parity pre-stage harness (test-only).** A new
+  `adapters/cosmos/pqhd_parity_test.go` prepares the mnemonic-level parity
+  cross-check for cosmos-sdk PR #26872 (which derives ML-DSA-65 account keys on
+  chainpq's exact PQHD / BIP-85 path). Today it asserts — from the pinned
+  `testdata/pqhd-v0.1.0/201.json` vector — that chainpq's PQHD derivation is
+  deterministic and yields a 1952-byte ML-DSA-65 key, and that chainpq and the
+  shipped SDK v0.55.2 default (`hd.MlDsa65`) derive **different** keys from the
+  same mnemonic (the honest current state). The true `bytes.Equal` parity
+  assertion is `t.Skip`-gated behind a one-line `var` flip, to be enabled once a
+  cosmos-sdk release ships #26872. cosmos-sdk pin unchanged (v0.55.2).
+- **Sui real-vector follow-up marker (test-only).** A new skipped
+  `adapters/sui/native_test.go#TestRealSuiVectorPending` documents the N3
+  follow-up gap (the single-key `0x07` envelope, `TransactionDigest` preimage,
+  and upgraded `0x03` multisig blob are still checked only against a synthetic
+  reimplementation of the pinned layout, not bytes Sui itself produced) and
+  records the exact capture procedure with the pinned `mainnet-v1.85.3` CLI, so
+  the follow-up is turnkey. No goldens changed.
+
+### Changed
+
+- **Spec-tracking doc corrections (docs-only; no code change).** Reconciled the
+  docs with upstream state verified 2026-12-12:
+  - **EIP-8051 scope corrected.** The live EIP-8051 ("Precompile for ML-DSA
+    signature verification", Draft) targets **ML-DSA-65 + ML-DSA-87** at
+    provisional precompiles `0x25`/`0x26` in the **compressed FIPS 204 `pkEncode`**
+    encoding chainpq already emits, and **explicitly excludes ML-DSA-44** — not
+    the "ML-DSA-44-only, expanded-key" scope the docs previously described.
+    Updated `ROADMAP.md` (N6, §3 alignment table) and `COMPATIBILITY.md`
+    (Ethereum section). Noted that EIP-8052 is a separate scheme (Falcon-512).
+  - **SLIP-0010 ML-DSA direction marked contested.** `SLIP10-DERIVATIONS.md`
+    (and the `ROADMAP.md` derivation-families note) now record the two competing
+    open proposals (`satoshilabs/slips` PR #1968 vs PR #2117 / SLIP-0374) and
+    that maintainers lean toward a SLIP-0027-style direction, with the concrete
+    re-pin trigger if a chain re-bases onto #2117-style keygen. chainpq's NEAR /
+    Sui keys are unchanged (anchored to NEP-649 Final and fastcrypto).
+  - **PQHD tracking made precise.** `ROADMAP.md` N1 now names the open upstream
+    item as issue #7 (question 2, Backlog, no maintainer response), and the
+    "no drift as of" date is refreshed to 2026-12-12 (pin `c98c938`, 0 tags,
+    unchanged).
+  - **SHRINCS separated from SLH-DSA**, and the eleventh module
+    (`interop/liboqs`, a test-only cgo oracle gated by its own CI job) is noted
+    as sitting outside `make gates-all`. FIPS 204 errata-check date refreshed to
+    2026-12-12 (status unchanged). No derivation, wallet, keyring, signature, or
+    adapter behavior changes.
+
+### Deprecated
+
+- **The four misleadingly-"65"-named back-compat symbols are now
+  `// Deprecated:` (behavior unchanged; removal deferred to the post-hard-gate
+  1.0 API freeze).** `experimental/pqhdv010.DeriveMLDSA65Seed` (it already honors
+  `params.Scheme`, so the "65" is a scheme-confusion footgun) → use `DeriveSeed`;
+  `signature.MLDSA65Key` → `signature.Key`; `signature.NewMLDSA65FromSeed(xi)` →
+  `signature.NewFromSeed(derivation.MLDSA65, xi)`; `signature.VerifyMLDSA65(...)`
+  → `signature.Verify(derivation.MLDSA65, ...)`. Every in-repo caller — the root
+  module (incl. `experimental/nearnep649`, `experimental/suiv1853`, `wallet`,
+  `e2e`, tests) **and all nine `adapters/<chain>` modules** — is migrated to the
+  generic scheme-aware API, so the symbols retain no internal callers and the
+  lint gate (`staticcheck SA1019`) stays clean across every module. The wrappers
+  remain exported and working for external consumers until the 1.0 removal. Pure
+  rename; no public signatures or behavior change.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

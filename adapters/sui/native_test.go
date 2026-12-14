@@ -68,13 +68,13 @@ func bech32Payload(t *testing.T, s string) []byte {
 
 // keyFromSuiPrivKey decodes a suiprivkey (flag 0x07 || 32-byte seed) and rebuilds
 // the ML-DSA-65 signing key from that seed, the same seed Sui's keystore holds.
-func keyFromSuiPrivKey(t *testing.T, suiprivkey string) *signature.MLDSA65Key {
+func keyFromSuiPrivKey(t *testing.T, suiprivkey string) *signature.Key {
 	t.Helper()
 	blob := bech32Payload(t, suiprivkey)
 	if len(blob) != 1+32 || blob[0] != sui.SchemeFlagMLDSA65 {
 		t.Fatalf("suiprivkey shape len=%d flag=%#x", len(blob), blob[0])
 	}
-	key, err := signature.NewMLDSA65FromSeed(blob[1:])
+	key, err := signature.NewFromSeed(derivation.MLDSA65, blob[1:])
 	if err != nil {
 		t.Fatalf("NewMLDSA65FromSeed: %v", err)
 	}
@@ -330,6 +330,67 @@ func TestSignTransactionErrors(t *testing.T) {
 			t.Fatalf("err = %v, want ErrUnsupportedScheme", err)
 		}
 	})
+}
+
+// --- Real-Sui vector capture (pending) --------------------------------------
+
+// TestRealSuiVectorPending is a deliberately SKIPPED placeholder that records
+// the one open assurance gap for this adapter and the exact, turnkey procedure
+// to close it. It asserts nothing yet: the native single-key 0x07 envelope, the
+// TransactionDigest preimage, and the upgraded-multisig 0x03 wire blob are
+// currently checked only against an independent Go reimplementation of the
+// pinned Sui layout using SYNTHETIC keys/signatures (see the goldens in this
+// file and native_multisig_test.go, and the "not_verified" list in
+// testdata/sui-mainnet-v1.85.3/PROVENANCE.json). A misread BCS enum tag, field
+// order, or bitmap width would therefore pass the whole suite. Only bytes
+// emitted by Sui's own tooling can ground these formats in a second,
+// independent implementation.
+//
+// Why it is still skipped: producing those bytes requires CLIENT-SIDE signing
+// with an ML-DSA-65 key — a Sui RPC node never signs for you, and
+// dryRunTransactionBlock / executeTransactionBlock only consume an
+// already-signed envelope. So a real vector can only come from the Sui CLI
+// keytool (or a Sui SDK that supports scheme 0x07). The exact pinned release,
+// sui-mainnet-v1.85.3 (macos-arm64), was confirmed to carry ML-DSA-65 keytool
+// support (SignatureScheme value-enum "Ed25519 Secp256k1 Secp256r1 MLDSA65",
+// bech32 "suiprivkey" export, fastcrypto rev a58b298 matching PROVENANCE), but
+// executing that freshly downloaded binary was not permitted in the capture
+// environment, so no real bytes were obtained here.
+//
+// Turnkey capture procedure (run with the pinned sui-mainnet-v1.85.3 CLI):
+//
+//  1. Generate an ML-DSA-65 key and note its address + suiprivkey:
+//     `sui keytool generate mldsa65`
+//     (the suiprivkey is bech32 of 0x07||32-byte seed — the same seed
+//     keyFromSuiPrivKey already decodes for the address vectors).
+//  2. Single-key envelope + digest: sign opaque BCS TransactionData bytes
+//     `sui keytool sign --address <addr> --data <base64(txDataBCS)>` and record
+//     the emitted suiSignature (base64 of the 5262-byte 0x07||sig||pubkey
+//     envelope) and the reported transaction digest.
+//  3. Multisig 0x03 blob: build a weighted MultiSigPublicKey over >=2 generated
+//     mldsa65 keys with `sui keytool multi-sig-address`, sign the same tx with
+//     each member, then `sui keytool multi-sig-combine-partial-sig` to get the
+//     on-wire 0x03 signature, and record it with the member pubkeys/weights,
+//     threshold, and the reported multisig address.
+//  4. Pin the captured bytes under testdata/sui-mainnet-v1.85.3/ (extend
+//     vectors.json or add a real_vectors.json), add its SHA-256 to
+//     PROVENANCE.json "files" (TestPinnedFileDigests enforces this), and record
+//     the tool/version/command in PROVENANCE.
+//  5. Replace this skip with assertions:
+//     - sui.TransactionDigest(txDataBCS) == Sui's reported digest;
+//     - sui.VerifyTransaction(txDataBCS, envelope) == nil, sui.ParseSignature
+//     splits to the captured sig/pubkey, and sui.AddressHex(pubkey) == addr;
+//     - the rebuilt sui.MultisigPublicKey.AddressHex() == the captured multisig
+//     address, mpk.Bytes() matches, and mpk.VerifyTransaction(txDataBCS,
+//     blob) == nil against the captured 0x03 blob.
+//  6. Flip the matching PROVENANCE "not_verified" entries (the "checked against
+//     an independent reimplementation ... no on-chain artifact was captured"
+//     and "synthetic ... member keys and signatures" items; also the "No
+//     cross-check against a live Sui wallet or RPC" item if captured via RPC)
+//     into "confirmed".
+func TestRealSuiVectorPending(t *testing.T) {
+	t.Parallel()
+	t.Skip("real Sui-produced ML-DSA-65 vector not yet captured; see this test's doc comment for the turnkey procedure and PROVENANCE.json not_verified list")
 }
 
 // --- Secret hygiene ----------------------------------------------------------

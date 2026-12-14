@@ -61,9 +61,9 @@ func loadXis(t *testing.T) [][]byte {
 }
 
 // keyFromXi builds a signing key from a 32-byte xi seed. The seed is never logged.
-func keyFromXi(t *testing.T, xi []byte) *signature.MLDSA65Key {
+func keyFromXi(t *testing.T, xi []byte) *signature.Key {
 	t.Helper()
-	key, err := signature.NewMLDSA65FromSeed(xi)
+	key, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 	if err != nil {
 		t.Fatalf("NewMLDSA65FromSeed: %v", err)
 	}

@@ -60,7 +60,7 @@ func NewMultisig(threshold int, memberPubKeys [][]byte) (*multisig.PubKey, error
 // member's public key paired with the signature, ready to pass to
 // AssembleMultisig or VerifyOperationMultisigParts. It returns ErrNilKey for a
 // nil key and a wrapped chainpq.ErrUnsupportedScheme if key is not ML-DSA-65.
-func SignOperationMember(key *signature.MLDSA65Key, op Operation) (multisig.PartialSignature, error) {
+func SignOperationMember(key *signature.Key, op Operation) (multisig.PartialSignature, error) {
 	sig, _, err := SignOperation(key, op)
 	if err != nil {
 		return multisig.PartialSignature{}, err

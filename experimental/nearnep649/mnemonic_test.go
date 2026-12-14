@@ -143,7 +143,7 @@ func TestDiffersFromPQHD(t *testing.T) {
 		t.Fatalf("near derive: %v", err)
 	}
 	params := derivation.Params{CoinType: nearnep649.NEARCoinType, Scheme: derivation.MLDSA65, Account: 0, Index: 0}
-	pqhdXi, err := pqhdv010.DeriveMLDSA65Seed(phrase, "", params)
+	pqhdXi, err := pqhdv010.DeriveSeed(phrase, "", params)
 	if err != nil {
 		t.Fatalf("pqhd derive: %v", err)
 	}

@@ -56,7 +56,7 @@ func TestErrorsNoSecretLeak(t *testing.T) {
 		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := pqhdv010.DeriveMLDSA65Seed(c.phrase, c.passphrase, c.params)
+			_, err := pqhdv010.DeriveSeed(c.phrase, c.passphrase, c.params)
 			if err == nil {
 				t.Fatal("expected an error")
 			}

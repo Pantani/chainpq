@@ -25,6 +25,6 @@ func FuzzDeriveMLDSA65Seed(f *testing.F) {
 	params := derivation.Params{Scheme: derivation.MLDSA65}
 	f.Fuzz(func(_ *testing.T, phrase, passphrase string) {
 		// Must never panic; a valid-but-unexpected result is fine.
-		_, _ = pqhdv010.DeriveMLDSA65Seed(phrase, passphrase, params)
+		_, _ = pqhdv010.DeriveSeed(phrase, passphrase, params)
 	})
 }

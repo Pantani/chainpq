@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/internal/slip10mldsa"
 	"github.com/Pantani/chainpq/signature"
 )
@@ -58,7 +59,7 @@ func TestSlip10MLDSA65Vectors(t *testing.T) {
 		if got := hex.EncodeToString(leaf.ChainCode()); got != v.ChainCode {
 			t.Errorf("seed %s %v: chain code = %s, want %s", v.Seed, v.Indexes, got, v.ChainCode)
 		}
-		key, err := signature.NewMLDSA65FromSeed(leaf.Key())
+		key, err := signature.NewFromSeed(derivation.MLDSA65, leaf.Key())
 		if err != nil {
 			t.Fatalf("seed %s %v: keygen: %v", v.Seed, v.Indexes, err)
 		}

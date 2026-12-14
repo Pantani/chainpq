@@ -11,6 +11,7 @@ import (
 
 	sdkmldsa "github.com/cosmos/cosmos-sdk/crypto/keys/mldsa65"
 
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/signature"
 )
 
@@ -71,9 +72,9 @@ func caseName(i int) string {
 }
 
 // mustChainpqKey builds a chainpq key from a seed or fails the test.
-func mustChainpqKey(t *testing.T, xi []byte) *signature.MLDSA65Key {
+func mustChainpqKey(t *testing.T, xi []byte) *signature.Key {
 	t.Helper()
-	k, err := signature.NewMLDSA65FromSeed(xi)
+	k, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 	if err != nil {
 		t.Fatalf("NewMLDSA65FromSeed: %v", err)
 	}
@@ -179,7 +180,7 @@ func TestCrossVerifyDirectionB(t *testing.T) {
 				if len(pub) != PubKeySize {
 					t.Fatalf("%s: pub length = %d, want %d", m.name, len(pub), PubKeySize)
 				}
-				if err := signature.VerifyMLDSA65(pub, m.msg, sig, nil); err != nil {
+				if err := signature.Verify(derivation.MLDSA65, pub, m.msg, sig, nil); err != nil {
 					t.Fatalf("%s: chainpq rejected a valid SDK signature: %v", m.name, err)
 				}
 				// The SDK-returned public key matches the chainpq-derived key.
@@ -270,7 +271,7 @@ func TestNegativeTamper(t *testing.T) {
 	if err := VerifyWithCosmos(pub, msg, sig); err != nil {
 		t.Fatalf("baseline SDK verify failed: %v", err)
 	}
-	if err := signature.VerifyMLDSA65(pub, msg, sig, nil); err != nil {
+	if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, nil); err != nil {
 		t.Fatalf("baseline chainpq verify failed: %v", err)
 	}
 
@@ -281,7 +282,7 @@ func TestNegativeTamper(t *testing.T) {
 		if err := VerifyWithCosmos(pub, bad, sig); !errors.Is(err, ErrVerification) {
 			t.Fatalf("SDK verify of a tampered message = %v, want ErrVerification", err)
 		}
-		if err := signature.VerifyMLDSA65(pub, bad, sig, nil); err == nil {
+		if err := signature.Verify(derivation.MLDSA65, pub, bad, sig, nil); err == nil {
 			t.Fatalf("chainpq accepted a tampered message")
 		}
 	})
@@ -293,7 +294,7 @@ func TestNegativeTamper(t *testing.T) {
 		if err := VerifyWithCosmos(pub, msg, bad); !errors.Is(err, ErrVerification) {
 			t.Fatalf("SDK verify of a tampered signature = %v, want ErrVerification", err)
 		}
-		if err := signature.VerifyMLDSA65(pub, msg, bad, nil); err == nil {
+		if err := signature.Verify(derivation.MLDSA65, pub, msg, bad, nil); err == nil {
 			t.Fatalf("chainpq accepted a tampered signature")
 		}
 	})
@@ -303,7 +304,7 @@ func TestNegativeTamper(t *testing.T) {
 		if err := VerifyWithCosmos(otherPub, msg, sig); !errors.Is(err, ErrVerification) {
 			t.Fatalf("SDK verify under the wrong key = %v, want ErrVerification", err)
 		}
-		if err := signature.VerifyMLDSA65(otherPub, msg, sig, nil); err == nil {
+		if err := signature.Verify(derivation.MLDSA65, otherPub, msg, sig, nil); err == nil {
 			t.Fatalf("chainpq accepted a signature under the wrong key")
 		}
 	})
@@ -420,7 +421,7 @@ func TestDeterminismControl(t *testing.T) {
 		}
 	}
 	// The deterministic SDK signature verifies under chainpq.
-	if err := signature.VerifyMLDSA65(pub1, msg, sig1, nil); err != nil {
+	if err := signature.Verify(derivation.MLDSA65, pub1, msg, sig1, nil); err != nil {
 		t.Fatalf("SDK sig failed chainpq verify: %v", err)
 	}
 }

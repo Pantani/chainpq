@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/internal/slip10mldsa"
 	"github.com/Pantani/chainpq/signature"
 )
@@ -87,7 +88,7 @@ func TestOfficialVectors(t *testing.T) {
 // stripped.
 func assertPublicKey(t *testing.T, name, path string, xi []byte, want string) {
 	t.Helper()
-	key, err := signature.NewMLDSA65FromSeed(xi)
+	key, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 	if err != nil {
 		t.Fatalf("%s %s: keygen: %v", name, path, err)
 	}

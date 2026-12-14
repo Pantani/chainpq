@@ -19,7 +19,7 @@ func BenchmarkDeriveMLDSA65Seed(b *testing.B) {
 	params := derivation.Params{CoinType: 60, Scheme: derivation.MLDSA65, Account: 1, Index: 7}
 	b.ReportAllocs()
 	for range b.N {
-		if _, err := pqhdv010.DeriveMLDSA65Seed(benchMnemonic24, "TREZOR", params); err != nil {
+		if _, err := pqhdv010.DeriveSeed(benchMnemonic24, "TREZOR", params); err != nil {
 			b.Fatal(err)
 		}
 	}

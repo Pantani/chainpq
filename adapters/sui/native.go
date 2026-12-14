@@ -95,7 +95,7 @@ func TransactionDigest(txDataBCS []byte) [addressSize]byte {
 // returns the serialized Sui signature envelope (flag 0x07 || signature ||
 // public key, EnvelopeSize bytes). It returns ErrNilKey if key is nil and a
 // wrapped chainpq.ErrUnsupportedScheme if key is not ML-DSA-65.
-func SignTransaction(key *signature.MLDSA65Key, txDataBCS []byte) ([]byte, error) {
+func SignTransaction(key *signature.Key, txDataBCS []byte) ([]byte, error) {
 	if key == nil {
 		return nil, ErrNilKey
 	}
@@ -154,7 +154,7 @@ func VerifyTransaction(txDataBCS, envelope []byte) error {
 		return err
 	}
 	digest := TransactionDigest(txDataBCS)
-	return signature.VerifyMLDSA65(pub, digest[:], sig, nil)
+	return signature.Verify(derivation.MLDSA65, pub, digest[:], sig, nil)
 }
 
 // Address returns the 32-byte native Sui address for an ML-DSA-65 public key,

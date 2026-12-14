@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"testing"
 
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/signature"
 )
 
@@ -25,9 +26,9 @@ func benchXi(b *testing.B) []byte {
 }
 
 // benchKey builds the ML-DSA-65 key used across the signing benchmarks.
-func benchKey(b *testing.B) *signature.MLDSA65Key {
+func benchKey(b *testing.B) *signature.Key {
 	b.Helper()
-	key, err := signature.NewMLDSA65FromSeed(benchXi(b))
+	key, err := signature.NewFromSeed(derivation.MLDSA65, benchXi(b))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -40,7 +41,7 @@ func BenchmarkNewMLDSA65FromSeed(b *testing.B) {
 	xi := benchXi(b)
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := signature.NewMLDSA65FromSeed(xi); err != nil {
+		if _, err := signature.NewFromSeed(derivation.MLDSA65, xi); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -67,7 +68,7 @@ func BenchmarkVerifyMLDSA65(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		if err := signature.VerifyMLDSA65(pub, benchMessage, sig, nil); err != nil {
+		if err := signature.Verify(derivation.MLDSA65, pub, benchMessage, sig, nil); err != nil {
 			b.Fatal(err)
 		}
 	}

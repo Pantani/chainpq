@@ -8,6 +8,7 @@ import (
 
 	"github.com/cosmos/cosmos-sdk/types/bech32"
 
+	"github.com/Pantani/chainpq/derivation"
 	"github.com/Pantani/chainpq/signature"
 )
 
@@ -16,7 +17,7 @@ import (
 // only *testing.F is available) and inside the fuzz body.
 func fuzzValidPub(tb testing.TB) []byte {
 	tb.Helper()
-	k, err := signature.NewMLDSA65FromSeed(bytes.Repeat([]byte{0x01}, SeedSize))
+	k, err := signature.NewFromSeed(derivation.MLDSA65, bytes.Repeat([]byte{0x01}, SeedSize))
 	if err != nil {
 		tb.Fatalf("seed key: %v", err)
 	}
@@ -31,7 +32,7 @@ func fuzzMembers(tb testing.TB, n int) [][]byte {
 	pubs := make([][]byte, n)
 	for i := 0; i < n; i++ {
 		seed := sha256.Sum256([]byte{byte(i), 'm'})
-		k, err := signature.NewMLDSA65FromSeed(seed[:])
+		k, err := signature.NewFromSeed(derivation.MLDSA65, seed[:])
 		if err != nil {
 			tb.Fatalf("member %d: %v", i, err)
 		}
@@ -216,7 +217,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		xiArr := sha256.Sum256(seedSrc)
 		xi := xiArr[:]
 
-		key, err := signature.NewMLDSA65FromSeed(xi)
+		key, err := signature.NewFromSeed(derivation.MLDSA65, xi)
 		if err != nil {
 			t.Fatalf("NewMLDSA65FromSeed: %v", err)
 		}
@@ -239,7 +240,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		if !bytes.Equal(sPub, pub) {
 			t.Fatalf("SDK public key != chainpq public key")
 		}
-		if err := signature.VerifyMLDSA65(sPub, msg, sSig, nil); err != nil {
+		if err := signature.Verify(derivation.MLDSA65, sPub, msg, sSig, nil); err != nil {
 			t.Fatalf("chainpq rejected a valid cosmos signature: %v", err)
 		}
 
@@ -249,7 +250,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 		if err := VerifyWithCosmos(sPub, msg, badSig); err == nil {
 			t.Fatalf("cosmos accepted a tampered signature")
 		}
-		if err := signature.VerifyMLDSA65(sPub, msg, badSig, nil); err == nil {
+		if err := signature.Verify(derivation.MLDSA65, sPub, msg, badSig, nil); err == nil {
 			t.Fatalf("chainpq accepted a tampered signature")
 		}
 
@@ -260,7 +261,7 @@ func FuzzSignVerifyBridge(f *testing.F) {
 			if err := VerifyWithCosmos(sPub, badMsg, sSig); err == nil {
 				t.Fatalf("cosmos accepted a signature over a tampered message")
 			}
-			if err := signature.VerifyMLDSA65(sPub, badMsg, sSig, nil); err == nil {
+			if err := signature.Verify(derivation.MLDSA65, sPub, badMsg, sSig, nil); err == nil {
 				t.Fatalf("chainpq accepted a signature over a tampered message")
 			}
 		}
@@ -310,7 +311,7 @@ func FuzzAssembleMultisig(f *testing.F) {
 	// oracle a true==true case. Member 0 is re-derived from the same seed
 	// fuzzMembers uses (sha256 of {index, 'm'}).
 	m0Seed := sha256.Sum256([]byte{byte(0), 'm'})
-	m0Key, err := signature.NewMLDSA65FromSeed(m0Seed[:])
+	m0Key, err := signature.NewFromSeed(derivation.MLDSA65, m0Seed[:])
 	if err != nil {
 		f.Fatalf("member 0 key: %v", err)
 	}
