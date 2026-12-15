@@ -26,7 +26,7 @@ an external blocker; **P3** is a known gap with a concrete obstacle.
 | ID | Next step | Prio | Type | Status / blocker |
 |----|-----------|:----:|------|------------------|
 | **N1** | **Track PQHD toward v1.0** and re-pin vectors+code as a unit | P0 | Spec / maintenance | Ongoing. No drift as of 2026-12-14 (pinned `c98c938`, 0 tags). One open upstream issue (**issue #7**, Backlog, no maintainer response) raises — as its *question 2* — whether to derive directly from the BIP-39 seed, skipping BIP-32; this is a backlog question, **not** an accepted direction, and no action follows until a maintainer signals intent. If accepted it would force a coordinated re-pin (spec text + vectors + code + PROVENANCE + CHANGELOG, one PR, never a bare bump) and invalidate current keys. (The same issue also floats a lower-category 12-word / 128-bit mnemonic mode — chainpq requires exactly 24 words today — and a single-static-key clarification.) |
-| **N2** | **Cosmos SDK BIP-85 convergence** (cosmos-sdk PR #26872) | P1 | Integration / track | PR open, derives on chainpq's **exact** PQHD path, but as of 2026-12-14 its `mergeable_state` is **`dirty`** (merge conflicts) and no SDK release past v0.55.2 carries it — merge is **not imminent**, so the parity cross-check stays `t.Skip`-gated (`adapters/cosmos/pqhd_parity_test.go`). When it merges + ships: enable the `adapters/cosmos` parity cross-check and flip the "mnemonic-level diverges" caveat. |
+| **N2** | **Cosmos SDK BIP-85 convergence** (cosmos-sdk PR #26872) | P1 | Integration / track | PR open, derives on chainpq's **exact** PQHD path, but as of 2026-12-14 it is **open, unreleased, and blocked on two unresolved review change-requests**. The author reports a clean merge, but GitHub currently reports the PR as not mergeable (`mergeable_state` `dirty`) against `main`. No SDK release past v0.55.2 carries it — merge is **not imminent**, so the parity cross-check stays `t.Skip`-gated (`adapters/cosmos/pqhd_parity_test.go`). When it merges + ships: enable the `adapters/cosmos` parity cross-check and flip the "mnemonic-level diverges" caveat. |
 | **N3** | **Sui native-format mode** for `adapters/sui` | ✓ | Feature (adapter) | **Delivered 2026-12-09.** Native single-key envelope (flag `0x07`, 5262 B), intent-prefixed digest over the caller's BCS `TransactionData`, native address `Blake2b-256(0x07 ‖ pk)`, and upgraded weighted multisig (flag `0x03`, `u8` weights, `u16` threshold, ≤10 members), pinned to `mainnet-v1.85.3`. Verify-in-Go; no BCS `TransactionData` encoder (caller supplies those bytes). **Follow-up:** pin ≥1 real Sui-produced multisig / single-key vector — today only the single-key address is grounded in Sui-CLI output, while the multisig, digest, and envelope goldens are self-recomputed from synthetic keys, so a misread BCS enum tag / field order / bitmap width would pass the suite. As of 2026-12-14 `testnet/devnet-v1.86.0` exist but mainnet is still `mainnet-v1.85.3`; re-verify the `0x07` / digest / address / `0x03` multisig bytes are unchanged against `mainnet-v1.86.x` before any pin bump. |
 | **N4** | **Pre-audit hardening** (statistical timing tests for the derivation path, etc.) | ◐ | Assurance | **Timing measurement delivered 2026-12-09** — dudect-style Welch t-test over `DeriveMLDSA65Seed` (`make test-timing`), no secret-content-dependent timing detectable (`\|t\| ≈ 0.1–1.2`); see [ASSURANCE.md §3](ASSURANCE.md#3-derivation-timing-measurement-2026-12-09). Optional extension: rotate the second secret across several values per run and report the max `\|t\|`. Other hardening toward the hard gate continues. |
 | **N5** | **Stellar verify-in-Go prototype** (CAP-0087, Soroban) | P2 | Feature (new adapter) | Actionable — CAP-0087 is **Implemented** on protocol 30 (mainnet-activation date to be confirmed against a primary stellar-core release note before pinning). Three Soroban host functions `verify_sig_ml_dsa_{44,65,87}(public_key, msg, signature, context)` do pure FIPS 204 `ML-DSA.Verify` over the **full message** (no chain digest), 0–255-byte context — mapping **exactly** to `signature.VerifyMLDSA65(pub, msg, sig, &signature.Options{Context: string(context)})`, so this adapter is smaller than the digest-shaped ones. Contract-verifier-shaped (no native account signer). Pin the CAP-0087 host-function signatures + the protocol-30 core release from `stellar/stellar-protocol` first. |
@@ -42,14 +42,19 @@ an external blocker; **P3** is a known gap with a concrete obstacle.
 - **SLH-DSA (FIPS 205)** and the hash-based chains that need it — blocked on a
   `crypto/slhdsa` stdlib backend that does not exist in Go 1.27. chainpq
   hand-rolls no cryptography.
-- **SHRINCS** (a separate upstream proposal) — a reserved block-5 PQHD registry
-  family for a stateful/hash-based scheme. SHRINCS is its **own** hash-based
+- **SHRINCS** (a separate upstream proposal) — an upstream **proposal** (PQHD
+  issue #7), **not yet** a reserved registry family, that would add a block-5
+  PQHD family for a stateful/hash-based scheme. SHRINCS is its **own** hash-based
   scheme (its author argues it is neither SP 800-208 nor SLH-DSA), with a 48-byte
   seed and a three-input (`sk_seed` / `sk_prf` / `pk_seed`) layout. It is
-  **additive** — a new reserved block-5 family that does **not** touch the
+  **additive** — a prospective new block-5 family that would **not** touch the
   existing derivation path, so it is **not** a re-pin trigger — and it hits the
   same wall as SLH-DSA: no final spec with vectors and no Go stdlib backend. It
-  stays out of scope until both exist.
+  stays out of scope until both exist. (For registry context: the live PQHD
+  registry today lists ML-KEM at indices 100–102 and twelve SLH-DSA variants at
+  300–311 as **active**, while FN-DSA at 400/401 is **reserved pending a final
+  FIPS 206** — all corroborating the "no Go stdlib backend" out-of-scope
+  rationale for the hash-based and FN-DSA schemes.)
 - **Signature aggregation** — ML-DSA has no native aggregation, so every chainpq
   multisig is a k-of-n *collection* of independent signatures that grows
   linearly with the signer count. True aggregation needs a different primitive.
@@ -157,7 +162,10 @@ There is no single cross-chain mnemonic standard for ML-DSA. Two families exist:
 - **SLIP-0010-style** (HMAC-SHA512, master key `"ML-DSA-65 seed"`): NEAR
   (NEP-649) and Sui. Its generic SLIP text is **contested upstream** — two
   competing open proposals (PR #1968 and PR #2117 / SLIP-0374), with maintainers
-  leaning toward a SLIP-0027-style direction instead. chainpq's NEAR keys are
+  now **explicitly declining to extend SLIP-0010** for post-quantum schemes (the
+  code owner states the team deliberately chose not to, pointing to a
+  SLIP-0027-style direction instead; another maintainer opposes standardizing
+  two competing specs). chainpq's NEAR keys are
   anchored to NEP-649 (Final) and its Sui keys to fastcrypto @ `mainnet-v1.85.3`,
   **not** to the SLIP PR, so they do not change today; see
   [SLIP10-DERIVATIONS.md](SLIP10-DERIVATIONS.md).

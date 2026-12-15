@@ -160,7 +160,7 @@ func TestCrossVerifyDirectionA(t *testing.T) {
 }
 
 // TestCrossVerifyDirectionB signs with the Cosmos SDK (SignFromSeed,
-// deterministic) and verifies with chainpq via signature.VerifyMLDSA65. The
+// deterministic) and verifies with chainpq via signature.Verify(derivation.MLDSA65, …). The
 // returned signature is 3309 bytes and the returned public key is 1952 bytes.
 func TestCrossVerifyDirectionB(t *testing.T) {
 	t.Parallel()
