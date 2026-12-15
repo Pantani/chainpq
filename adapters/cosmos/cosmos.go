@@ -120,7 +120,8 @@ func PubKeyFromKey(k *signature.Key) (*sdkmldsa.PubKey, error) {
 }
 
 // FromCosmosPubKey returns a copy of the FIPS-encoded public-key bytes held by a
-// Cosmos SDK *mldsa65.PubKey, suitable for chainpq's signature.VerifyMLDSA65. It
+// Cosmos SDK *mldsa65.PubKey, suitable for chainpq's
+// signature.Verify(derivation.MLDSA65, …). It
 // returns ErrNilPubKey if pk is nil and a wrapped ErrInvalidPubKey if the stored
 // length is wrong.
 func FromCosmosPubKey(pk *sdkmldsa.PubKey) ([]byte, error) {
@@ -200,7 +201,7 @@ func VerifyWithCosmos(chainpqPub, msg, sig []byte) error {
 // SignFromSeed produces an ML-DSA-65 signature with the Cosmos SDK key derived
 // from the 32-byte xi seed, and returns the signature together with the matching
 // FIPS public-key bytes. The returned signature and public key verify under
-// chainpq's signature.VerifyMLDSA65, which is how the reverse (SDK-signs,
+// chainpq's signature.Verify(derivation.MLDSA65, …), which is how the reverse (SDK-signs,
 // chainpq-verifies) direction is bridged. It returns a wrapped ErrInvalidSeed
 // equivalent via the SDK when the seed length is wrong.
 func SignFromSeed(xi, msg []byte) (sig, pub []byte, err error) {

@@ -24,7 +24,7 @@
 //     address, no scriptPubKey, and no wallet that accepts it.
 //
 //   - Verification here happens ENTIRELY IN GO. VerifyOperation recomputes the
-//     digest and calls signature.VerifyMLDSA65. It simulates the check a
+//     digest and calls signature.Verify(derivation.MLDSA65, …). It simulates the check a
 //     hypothetical on-chain verifier would perform; it proves NOTHING about any
 //     live Bitcoin network and makes NO on-chain claim.
 //

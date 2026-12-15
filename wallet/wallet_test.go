@@ -139,7 +139,7 @@ func TestRestoreVectorParity(t *testing.T) {
 }
 
 // TestCreate verifies a freshly created wallet produces a well-formed key that
-// round-trips through Sign/VerifyMLDSA65, and that two Creates differ (random
+// round-trips through Sign/Verify, and that two Creates differ (random
 // mnemonic).
 func TestCreate(t *testing.T) {
 	t.Parallel()

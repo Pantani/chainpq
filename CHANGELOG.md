@@ -99,8 +99,13 @@ All notable changes to chainpq are recorded here. The format follows
   same-package regression test (`signature/backcompat_internal_test.go`,
   `experimental/pqhdv010/backcompat_internal_test.go`) asserting it stays
   byte-identical to the generic path — restoring `signature` to 100% coverage —
-  and the stale godoc/`t.Fatalf` labels that still named the deprecated symbols
-  across the adapters were corrected to the generic API.
+  and the stale godoc/comment labels that still named the deprecated symbols
+  were corrected to the generic API. (Five such labels were missed in the first
+  pass and swept up afterward: `adapters/cosmos/cosmos.go` ×2,
+  `adapters/bitcoin/bitcoin.go`, `adapters/cosmos/cosmos_test.go`, and
+  `wallet/wallet_test.go`; the only remaining in-tree mentions of the
+  `…MLDSA65…` names are the wrapper definitions themselves and their dedicated
+  same-package back-compat tests.)
 
 ## [0.1.0] - 2026-12-09
 
