@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"runtime/debug"
 )
 
 // Exit codes returned by Run. Verify uses ExitMismatch (3) specifically for a
@@ -15,10 +16,36 @@ const (
 	ExitMismatch = 3
 )
 
-// Version is the CLI's reported version string. It is a package-level variable
-// so a future release process can override it via -ldflags without rebuilding
-// the CLI's source.
-var Version = "v0.1.0-alpha"
+// devVersion is what the CLI reports when neither the release build nor the Go
+// toolchain recorded a version.
+const devVersion = "dev"
+
+// Version is the release version. GoReleaser overrides it via -ldflags; any
+// other build leaves it at devVersion and reports the module version instead
+// (see currentVersion).
+var Version = devVersion
+
+// currentVersion returns the -ldflags version if one was injected, else the
+// main module version the Go toolchain recorded, so a binary installed with
+// `go install ...@vX.Y.Z` reports vX.Y.Z.
+func currentVersion() string {
+	if Version != devVersion {
+		return Version
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return devVersion
+	}
+	return moduleVersion(info.Main.Version)
+}
+
+// moduleVersion maps the toolchain's "no version" markers to devVersion.
+func moduleVersion(v string) string {
+	if v == "" || v == "(devel)" {
+		return devVersion
+	}
+	return v
+}
 
 // Run dispatches a chainpq CLI invocation. args is argv without the program
 // name. It reads from stdin and writes human-readable output to stdout and
@@ -34,7 +61,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		printTopHelp(stdout)
 		return ExitOK
 	case "version", "-v", "--version":
-		_, _ = fmt.Fprintln(stdout, Version)
+		_, _ = fmt.Fprintln(stdout, currentVersion())
 		return ExitOK
 	case "keys":
 		return runKeys(args[1:], stdin, stdout, stderr)

@@ -38,6 +38,12 @@ err = stellar.VerifySig(derivation.MLDSA65, key.PublicKey(), msg, sig, nil)
 must commit to the network, the contract, and a nonce, or a valid signature can
 be replayed.
 
+## Using it outside this repository
+
+The module is not published and resolves the core through a local `replace`,
+which Go ignores for dependents. Add your own `replace` directives for both this
+module and `github.com/Pantani/chainpq`, pointing at a checkout.
+
 ## What this adapter does NOT do
 
 - No transaction building, XDR encoding, or contract code.

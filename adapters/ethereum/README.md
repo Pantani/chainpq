@@ -25,12 +25,12 @@ Falcon-512.) chainpq's ML-DSA-65 key format already matches EIP-8051's
 **ML-DSA-65** precompile encoding — and this adapter handles ML-DSA-65 only; it
 rejects ML-DSA-87. Matching the key format is **not** enough for on-chain use:
 EIP-8051 is still **Draft and unshipped**; there is **no deployed smart-contract
-verifier**; this adapter's **digest encoding is a prototype** that no wallet or
-contract implements; and although EIP-8051's message framing is now specified
-(it `Requires: EIP-7932`: a non-32-byte message is keccak256-hashed to the
-32-byte field, then verified with an empty context — see
-`docs/COMPATIBILITY.md`), this adapter's prototype digest does **not** yet
-implement that framing. This adapter is a **smart-account prototype** showing the
+verifier**; and this adapter's **`Operation` encoding is a prototype** that no
+wallet or contract implements. The signature framing itself does fit EIP-8051:
+the adapter signs a 32-byte digest with an empty context, which is what the
+precompile expects (see `docs/COMPATIBILITY.md`). What is missing is the
+integration: the adapter does not build the precompile's input or call it. This
+adapter is a **smart-account prototype** showing the
 shape of an ERC-4337-style verifier contract — not a mainnet-compatible EOA key.
 
 **ERC-8499 is a separate scheme.** It defines BIP-39-based derivation

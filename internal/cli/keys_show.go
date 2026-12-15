@@ -36,8 +36,7 @@ func runKeysShow(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return ExitFail
 	}
 	defer w.Destroy()
-	_ = writeView(stdout, viewOf(w, params), *asJSON)
-	return ExitOK
+	return writeViewOrFail(stdout, stderr, "show", viewOf(w, params), *asJSON)
 }
 
 // loadMnemonic opens the configured source, reads one line, and closes it.

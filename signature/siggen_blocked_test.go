@@ -28,6 +28,10 @@ const mldsa65ExpandedSKSize = 4032
 // to reproduce its known answer. See docs/COMPATIBILITY.md ("NIST ACVP sigGen
 // stays unpinned") and docs/ROADMAP.md (N7).
 //
+// UNBLOCKED 2026-12-15, not yet implemented: this holds for the original
+// ML-DSA-sigGen-FIPS204 set only. NIST's ML-DSA-sigGen-FIPS204-tr1 set carries
+// the 32-byte seed in every case; pinning it replaces this test (ROADMAP N7).
+//
 // What would unblock it: ACVP-format vectors that carry the 32-byte seed, or a
 // crypto/mldsa API that imports an expanded secret key. This test is the
 // greppable marker for that follow-up; it skips the KAT itself but first locks
@@ -55,7 +59,7 @@ func TestSigGenKATBlocked(t *testing.T) {
 			mldsa65ExpandedSKSize, err)
 	}
 
-	t.Skip("NIST ACVP ML-DSA sigGen KAT is blocked: its vectors carry only the " +
-		"expanded private key, but crypto/mldsa imports the 32-byte seed only. " +
-		"sigVer is pinned (acvp_sigver_test.go); see docs/COMPATIBILITY.md and ROADMAP N7.")
+	t.Skip("NIST ACVP ML-DSA sigGen KAT is not pinned yet: the original set carries " +
+		"only the expanded private key, which crypto/mldsa cannot import; the " +
+		"seed-carrying tr1 set is the follow-up. sigVer is pinned (acvp_sigver_test.go); see docs/COMPATIBILITY.md and ROADMAP N7.")
 }

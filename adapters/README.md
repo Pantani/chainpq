@@ -37,17 +37,20 @@ A single `go.mod` pins exactly one version of every transitive dependency,
 and some of those dependencies are large and chain-specific:
 `cosmos-sdk`, `cometbft`, keccak256, blake2b, and so on. Keeping them in
 sibling modules means importing `github.com/Pantani/chainpq` pulls in
-**only** the standard library and the small, reviewed
-`decred/dcrd/dcrec/secp256k1/v4` — the heavy SDKs stay optional per
-chain. It also lets `adapters/cosmos` and `adapters/cosmos-next` pin
-different cosmos-sdk releases so the signature / key / address parity is
-tested across two independent module graphs.
+**only** the standard library and a small, reviewed set
+(`decred/dcrd/dcrec/secp256k1/v4`, `golang.org/x/crypto`,
+`golang.org/x/text`) — the heavy SDKs stay optional per chain. It also
+lets `adapters/cosmos` and `adapters/cosmos-next` test the signature /
+key / address parity across two independent module graphs. Both currently
+pin cosmos-sdk v0.55.2; they can hold different releases when a newer one
+ships.
 
 ## Shared non-negotiables
 
 - **No secret in any output.** No adapter ever logs, formats, or embeds a
-  mnemonic, passphrase, seed, `xi`, or private key in an error, `String()`,
-  or test fixture. Public keys, signatures, and digests are not secret and
+  mnemonic, passphrase, seed, `xi`, or private key in an error or
+  `String()`. Test fixtures hold only published upstream test keys (for
+  example Sui's own CLI vectors), never a real one. Public keys, signatures, and digests are not secret and
   are safe to publish.
 - **No hand-rolled crypto.** Every primitive comes from the Go standard
   library (`crypto/mldsa`, `crypto/sha256`, `crypto/sha3`,

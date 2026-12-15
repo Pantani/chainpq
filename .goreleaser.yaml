@@ -117,3 +117,7 @@ release:
     the PQHD v0.1.0 derivation is a draft, the implementation is unaudited and
     not FIPS-certified, and keys are not stable across draft revisions. These
     binaries are for research and interoperability testing only.
+
+    The `adapters/<chain>` modules are source-only: they are not published and
+    cannot be fetched with `go get` on their own. See
+    [CHANGELOG.md](https://github.com/Pantani/chainpq/blob/{{ .Tag }}/CHANGELOG.md).

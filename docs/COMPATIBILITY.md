@@ -82,7 +82,7 @@ pinned known-answer vectors. Nothing in the note changes a pin above.
 | Security category | 3 | registry-pinned |
 
 The sign/verify round trip in `examples/sign-message` (restore a wallet from the
-public BIP-39 test vector, sign a demo message, `VerifyMLDSA65`) succeeds on this
+public BIP-39 test vector, sign a demo message, `signature.Verify`) succeeds on this
 environment; the example prints `verify: true`. Byte-for-byte vector parity is
 asserted in the test suite (owned by the test-engineer), not in the examples.
 
@@ -145,11 +145,12 @@ The pin is a subset of the upstream files, 145 of 287 cases. What is left out:
   case with a context, every invalid case, and every other test group is
   retained. The dropped test-case ids are listed per file in the vector file.
 
-**NIST ACVP sigGen stays unpinned**, for a reason other than determinism: its
-cases carry only the expanded private key, and `crypto/mldsa` imports the
-32-byte seed only, so no ACVP sigGen key can be loaded through the standard
-library. The same applies to the upstream vector files keyed by an expanded
-private key.
+**NIST ACVP sigGen is not pinned yet.** The `ML-DSA-sigGen-FIPS204` set carries
+only the expanded private key, and `crypto/mldsa` imports the 32-byte seed only.
+NIST's second set, `ML-DSA-sigGen-FIPS204-tr1`, does carry the seed in all 720
+cases (checked 2026-12-15), so its deterministic groups can be pinned; see
+[ROADMAP.md](ROADMAP.md) N7. Upstream vector files keyed only by an expanded
+private key remain unusable.
 
 ## Blockchain adapters
 
@@ -174,13 +175,13 @@ natively accept its ML-DSA-65 keys.
 | Cosmos SDK | v0.55.2 (`adapters/cosmos`) | ✅ signature/format parity + account-address derivation | cross-verify both directions holds; account address = `SHA256(pubkey)[:20]` via the SDK's own `mldsa65.PubKey.Address()` (see below); **mnemonic**-level derivation parity ❌ |
 | Cosmos SDK | v0.55.2 (`adapters/cosmos-next`) | ✅ same parity + address, re-asserted through a second, independent Go module graph | second module currently pinning the same `cosmos-sdk v0.55.2` as `adapters/cosmos` but through its own Go module graph, so API/release stability is exercised in CI; a build-info test (`TestLinkedSDKVersion`) asserts the linked version really is v0.55.2. When a newer SDK release adds `crypto/keys/mldsa65`, `adapters/cosmos` moves first while this module holds the previous release, re-establishing the cross-SDK-version matrix |
 | CometBFT | v0.40.0 (transitive, ML-DSA backend) | ✅ signature/format parity | CometBFT's ML-DSA-65 (cloudflare/circl) and Go stdlib `crypto/mldsa` produce byte-identical keys/verify each other's signatures |
-| Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes precompiles at `0x25`/`0x26` for **ML-DSA-65/87** in the compressed FIPS 204 `pkEncode`, excluding ML-DSA-44, but is **Draft**; the **EIP-8355** Draft proposes precompiles for all three parameter sets at `0x12`/`0x13`/`0x14`, but as of 2026-12-14 its specification presents **only ML-DSA-44 verify test cases** and its ML-DSA-65/87 encoding is not finalized — and is still Draft); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
+| Ethereum | smart-account **prototype** (Go-only, Fase 8) | ⚠️ Go-only sign/verify over an EIP-712-style digest | EOA (secp256k1/ECDSA) does **not** accept ML-DSA; no on-chain ML-DSA verification is **deployed** (EIP-8051 proposes precompiles at `0x25`/`0x26` for **ML-DSA-65/87** in the compressed FIPS 204 `pkEncode`, excluding ML-DSA-44, but is **Draft**; the **EIP-8355** Draft proposes precompiles for all three parameter sets at `0x12`/`0x13`/`0x14`, in the standard FIPS 204 encodings, but is also still Draft and was declined for the Hegotá fork); digest is a prototype encoding, not a ratified ERC; ERC-8499 is a **separate** (SLH-DSA) scheme. See below |
 | Solana | verifier-program **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | Standard accounts (ed25519) do **not** accept ML-DSA; no on-chain ML-DSA verification exists (no syscall/precompile); the 5261-byte pubkey+sig does **not** fit Solana's 1232-byte transaction, so artifacts must be staged into accounts; digest is a prototype encoding, not a standard (and not Solana's off-chain message format). See below |
 | Bitcoin | **purely illustrative** prototype (Go-only) | ⚠️ Go-only sign/verify over a BIP-340 tagged-hash digest | Script has **no** ML-DSA opcode and there is **no** way to verify ML-DSA on any Bitcoin network; on-chain verification would need a **new soft-fork opcode** (none exists — **BIP-360** (Pay-to-Merkle-Root; earlier drafts were named "QuBit" / P2QRH) proposes a new output type that commits only to a script-tree Merkle root and **removes Taproot's key-path spend**, but adds **no** ML-DSA verification opcode) or a nonexistent covenant; the output **cannot be spent** anywhere; digest is a prototype (reuses only the BIP-340 tagged-hash construction, **not** a real BIP-143/BIP-341 sighash); fields are opaque (no address/derivation parity). See below |
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
 | Sui | verifier module (Go-only) with **native-format mode** | ⚠️ Go-only verify, but Sui's **real** byte formats | Sui accepts **native ML-DSA-65** account authentication (flag `0x07`) — the scheme chainpq emits — **live on mainnet since 2026-12-09** (protocol 145, standalone and in the upgraded multisig format). The adapter now emits Sui's **real** native formats (N3, pinned to `mainnet-v1.85.3`): the `0x07` single-key envelope (5262 B), the intent-prefixed digest over the caller's BCS `TransactionData`, the native address `Blake2b-256(0x07 ‖ pk)`, and the upgraded weighted multisig (flag `0x03`). It still verifies **off-chain in Go** and makes no on-chain claim; it implements no BCS `TransactionData` encoder (caller supplies those bytes) and no Sui mnemonic derivation (that is `experimental/suiv1853`). The 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B. The older `Operation` prototype remains for illustration. See below |
 | Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
-| NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | NEAR shipped **native ML-DSA-65 access keys** on **mainnet** (v2.13 / NEP-645, mid-2026) — the scheme chainpq emits — so ML-DSA *is* a native key type there now; but this adapter still verifies **off-chain in Go** and its digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction` (NEAR hashes pubkeys with SHA3-256, not SHA-256); account/network ids are carried as hashes (opaque, no address/derivation parity). See below |
+| NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | NEAR shipped **native ML-DSA-65 access keys** on **mainnet** (v2.13 / NEP-645, mid-2026) — the scheme chainpq emits — so ML-DSA *is* a native key type there now, and contracts can verify ML-DSA-65 through the `ml_dsa_verify` host function (nearcore 2.14.0+, enabled on mainnet as of 2026-12-15; not modeled here, see ROADMAP N8); but this adapter still verifies **off-chain in Go** and its digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction` (NEAR hashes pubkeys with SHA3-256, not SHA-256); account/network ids are carried as hashes (opaque, no address/derivation parity). See below |
 | Stellar | CAP-0087 host-function **model** (Go-only) | ⚠️ Go-only verify, but the host's **real** inputs and verdicts | Soroban exports `verify_sig_ml_dsa_{44,65,87}` on **mainnet** (protocol 30, observed 2026-12-15), so a **contract** can verify chainpq signatures; native accounts stay ed25519. Full message, no digest. Agrees with the host on its own 45 ACVP cases; no contract was executed. See below |
 
 Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
@@ -234,12 +235,12 @@ self-check during implementation (xi from `testdata/pqhd-v0.1.0/201.json`, case 
 confirmed, and the integration suite (owned by the test-engineer) asserts:
 
 - **Key-gen parity:** the same 32-byte xi seed yields the **same** 1952-byte
-  FIPS 204 public key under both chainpq (`signature.NewMLDSA65FromSeed`) and the
+  FIPS 204 public key under both chainpq (`signature.NewFromSeed`) and the
   SDK (`mldsa65.GenPrivKeyFromSeed`).
-- **chainpq signs → SDK verifies:** a 3309-byte signature from `MLDSA65Key.Sign`
+- **chainpq signs → SDK verifies:** a 3309-byte signature from `Key.Sign`
   (empty context) verifies under `mldsa65.PubKey.VerifySignature`.
 - **SDK signs → chainpq verifies:** a signature from `mldsa65.PrivKey.Sign`
-  verifies under `signature.VerifyMLDSA65` with the same public key.
+  verifies under `signature.Verify` with the same public key.
 - **Negative control:** a tampered message is rejected by both verifiers.
 
 Both sides use the empty FIPS 204 signing context (no domain separation).
@@ -363,7 +364,7 @@ domain-separated 32-byte digest built from a minimal smart-account `Operation`:
 | `CallDataHash` | `[32]byte` | signed struct — keccak256 of the calldata |
 
 `VerifyOperation` simulates what a smart-account contract verifier **would**
-check: recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
+check: recompute the digest, then `signature.Verify`. Verification runs
 **entirely in Go**.
 
 ### Exact digest encoding (PROTOTYPE — not a ratified ERC)
@@ -416,23 +417,20 @@ demonstrate domain separation for this prototype.
   (Algorithm 22) and `sigEncode` (Algorithm 26) "without any expansion or
   precomputation" — i.e. the **1952-byte ML-DSA-65 public key chainpq already
   emits**, not an expanded key. It runs `ML-DSA.Verify` (FIPS 204 Algorithm 3)
-  with an **empty context**, and its precompile input carries a fixed 32-byte
-  message field. The message-framing mapping (checked 2026-12-14) is now
-  specified: EIP-8051 `Requires: EIP-7932` ("Secondary Signature Algorithms"),
-  under which a non-32-byte message is `keccak256`-hashed to that 32-byte field
-  (or used as-is when already 32 bytes) before `ML-DSA.Verify` runs with empty
-  context and the FIPS 204 pure `0x00 0x00` framing — mapping exactly to
-  `signature.VerifyMLDSA65(pub, msg32, sig, &signature.Options{Context: ""})`.
+  with an **empty context** over a message of **exactly 32 bytes**, which maps to
+  `signature.Verify(derivation.MLDSA65, pub, msg32, sig, nil)`. Hashing a longer
+  message down to 32 bytes with keccak256 is part of **EIP-7932** ("Secondary
+  Signature Algorithms"), which EIP-8051 requires, not of the precompile itself.
   So chainpq's ML-DSA-65 key format already matches EIP-8051's
   encoding; the only remaining blocker is that EIP-8051 is **Draft and
   unshipped** — nothing is live on any Ethereum network today — so this adapter
   makes no on-chain claim. (A separate proposal, **EIP-8355** — "Precompiles for
   ML-DSA Verification", Draft — adds precompiles for *all three* parameter sets at
-  `0x12`/`0x13`/`0x14`; as of 2026-12-14 its specification presents **ML-DSA-44 verify
-  test cases**, and its ML-DSA-65/87 encoding is **not finalized**. **EIP-8052** is a
-  *different* scheme — Falcon-512, not ML-DSA. The adapter remains tracking-only
-  and is not re-pointed until an EIP reaches Review/Last Call with a stable
-  encoding.) See
+  `0x12`/`0x13`/`0x14` using the same standard FIPS 204 encodings, with vectors for
+  each set. Its input order differs from EIP-8051's, and it was declined for
+  inclusion in the Hegotá fork (checked 2026-12-15). **EIP-8052** is a *different*
+  scheme — Falcon-512, not ML-DSA. The adapter remains tracking-only and is not
+  re-pointed until an EIP reaches Review/Last Call.) See
   [EIP-8051](https://eips.ethereum.org/EIPS/eip-8051) and
   [EIP-8355](https://eips.ethereum.org/EIPS/eip-8355).
 - **The gas number is calldata-ONLY.** `84176` = `(1952 + 3309) × 16` using the
@@ -487,7 +485,7 @@ signed payload built from a minimal `Operation`:
 | `BlockHash` | `[32]byte` | signed extension — mortality checkpoint |
 | `CallHash` | `[32]byte` | blake2-256 of the SCALE-encoded call |
 
-`VerifyOperation` recomputes the digest and calls `signature.VerifyMLDSA65`.
+`VerifyOperation` recomputes the digest and calls `signature.Verify`.
 Verification runs **entirely in Go**.
 
 ### Exact digest encoding (PROTOTYPE — not a real extrinsic)
@@ -600,7 +598,7 @@ domain-separated 32-byte digest built from a minimal verifier-program
 | `MessageHash` | `[32]byte` | signed struct — SHA-256 of the message/instruction payload |
 
 `VerifyOperation` simulates what an on-chain verifier program **would** check:
-recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
+recompute the digest, then `signature.Verify`. Verification runs
 **entirely in Go**.
 
 ### Exact digest encoding (PROTOTYPE — not a standard)
@@ -756,8 +754,9 @@ in [`adapters/sui/testdata/sui-mainnet-v1.85.3/PROVENANCE.json`](../adapters/sui
 Verification runs **entirely in Go**. The digest, envelope, multisig address and
 `0x03` blob match bytes emitted by the official Sui CLI 1.85.3
 (`TestSuiCLISingleKeyVector`, `TestSuiCLIMultisigVector`). No Sui verifier has
-accepted these signatures: nothing was submitted to a network, and the CLI's
-offline verifier reports ML-DSA-65 as unsupported. See the PROVENANCE
+accepted these signatures: nothing was submitted to a network, and the 1.85.3
+CLI's offline verifier reports ML-DSA-65 as unsupported (upstream changed this in
+`testnet-v1.86.0`, not run here). See the PROVENANCE
 `cli_capture` and `not_verified` notes.
 
 ### Illustrative prototype — what it does
@@ -776,7 +775,7 @@ whose fields mirror a subset of a Sui `TransactionData`:
 | `PayloadHash` | `[32]byte` | BLAKE2b-256 of the programmable-transaction kind (fixed-size stand-in) |
 
 `VerifyOperation` simulates what an on-chain Move verifier module **would**
-check: recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
+check: recompute the digest, then `signature.Verify`. Verification runs
 **entirely in Go**.
 
 ### Exact digest encoding (PROTOTYPE — real intent, prototype payload)
@@ -971,7 +970,7 @@ whose fields mirror a subset of an Aptos `RawTransaction`:
 | `ExpirationTimestampSecs` | `uint64` | Unix-second deadline |
 
 `VerifyOperation` simulates what an on-chain Move verifier module **would**
-check: recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
+check: recompute the digest, then `signature.Verify`. Verification runs
 **entirely in Go**.
 
 ### Exact digest encoding (PROTOTYPE — not Aptos's signing message)
@@ -1144,7 +1143,7 @@ Variable-length account ids and the network id are carried as their SHA-256
 hashes so the signed preimage stays a **fixed size**; `HashAccountID` and
 `HashNetworkID` build those 32-byte values. `VerifyOperation` simulates what a
 WASM verifier contract **would** check: recompute the digest, then
-`signature.VerifyMLDSA65`. Verification runs **entirely in Go**.
+`signature.Verify`. Verification runs **entirely in Go**.
 
 ### Exact digest encoding (PROTOTYPE — not a real Borsh Transaction hash)
 
@@ -1317,7 +1316,7 @@ It signs and verifies an ML-DSA-65 (FIPS 204) signature over a domain-separated
 | `LockTime` | `uint32` | transaction `nLockTime` |
 
 `VerifyOperation` simulates what a hypothetical on-chain verifier **would**
-check: recompute the digest, then `signature.VerifyMLDSA65`. Verification runs
+check: recompute the digest, then `signature.Verify`. Verification runs
 **entirely in Go**.
 
 ### Exact digest encoding (PROTOTYPE — not a real sighash)
@@ -1364,8 +1363,7 @@ produces or consumes this digest.
   fail with `chainpq.ErrVerification`; a flipped signature byte or a wrong public
   key also fails. ✅
 - **Domain separation:** changing any field yields a **different** digest. ✅
-- **Wrong scheme rejected:** because `signature.MLDSA65Key` is a type alias for
-  the scheme-tagged `signature.Key`, `SignOperation` requires
+- **Wrong scheme rejected:** `signature.Key` is scheme-tagged, so `SignOperation` requires
   `key.Scheme() == derivation.MLDSA65` and rejects ML-DSA-44/87 keys with a
   wrapped `chainpq.ErrUnsupportedScheme`. ✅
 - **Size illustration:** `EstimateWitnessBytes(1952, 3309) = 5261` bytes vs
@@ -1430,6 +1428,11 @@ vulnerabilities**. Its only dependency is the core chainpq module (via the local
 
 The adapter lives in the **separate** Go module `adapters/stellar`. It depends
 only on the Go standard library and the core chainpq module.
+
+**Consuming the adapter.** The module is not published and uses a local
+`replace github.com/Pantani/chainpq => ../..`. A consumer outside this
+repository must add its own `replace` directives pointing at a checkout of
+chainpq, or wait for a published version.
 
 ### What was tested
 

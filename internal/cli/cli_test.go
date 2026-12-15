@@ -60,8 +60,8 @@ func TestRun_Version(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("exit code: got %d, want %d", code, ExitOK)
 	}
-	if !strings.Contains(stdout, Version) {
-		t.Fatalf("stdout missing version %q: %q", Version, stdout)
+	if got := strings.TrimSpace(stdout); got != currentVersion() {
+		t.Fatalf("version output = %q, want %q", got, currentVersion())
 	}
 }
 
