@@ -232,10 +232,9 @@ Implications:
   reproducible, the test suite reaches the backend's deterministic method
   directly and compares it byte-for-byte with pinned third-party seed-keyed
   signing vectors for ML-DSA-44/65/87 (including the external-mu path), then
-  verifies each result through `signature.Verify`. NIST ACVP **sigGen** vectors
-  stay unpinned for a different reason: their cases carry only the expanded
-  private key, and the backend imports the 32-byte seed only. The committed NIST
-  oracle is therefore sigVer-only. See [COMPATIBILITY.md](COMPATIBILITY.md).
+  verifies each message-based result through `signature.Verify`. The vectors come
+  from C2SP Wycheproof and from NIST's seed-carrying ACVP **sigGen** set.
+  See [COMPATIBILITY.md](COMPATIBILITY.md).
 - **No secret leakage.** Signing emits no secret material on any path (see the
   threat-model notes above).
 

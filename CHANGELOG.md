@@ -24,6 +24,13 @@ see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
   itself runs, pinned from the `rs-soroban-env` revision in `stellar-core
   v30.0.0`. No contract was executed on a network.
 
+- **NIST ACVP ML-DSA sigGen known-answer vectors (`signature`; tests only,
+  N7).** The 90 deterministic, seed-format cases of NIST's
+  `ML-DSA-sigGen-FIPS204-tr1` set (45 signed from a message, 45 from an external
+  mu) are pinned in `signature/testdata/acvp/ml-dsa-siggen-tr1.json`.
+  `TestACVPSigGen` reproduces every public key and signature byte-for-byte for
+  ML-DSA-44/65/87. It replaces the skipped `TestSigGenKATBlocked`.
+
 - **README status badges and Codecov coverage upload (CI/docs; no code
   change).** The README now carries CI, Codecov, pkg.go.dev, Go version,
   release, MIT-license, and `experimental` badges. (The Go Report Card badge
@@ -142,7 +149,7 @@ see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 - **Roadmap and compatibility corrections (docs-only), checked 2026-12-15.**
   - **N7 is not blocked.** NIST's `ML-DSA-sigGen-FIPS204-tr1` set carries the
     32-byte seed in every case; the docs said all sigGen cases were
-    expanded-key-only. The vectors are not pinned yet.
+    expanded-key-only. The vectors are now pinned (see Added).
   - **EIP-8355's ML-DSA-65/87 encoding is specified** (standard FIPS 204, with
     vectors for all three sets). What defers the Ethereum adapter is Draft status,
     and EIP-8355 was declined for the Hegotá fork. The keccak256 message step

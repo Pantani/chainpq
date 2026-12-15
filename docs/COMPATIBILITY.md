@@ -59,6 +59,7 @@ built in FIPS mode here.
 | BIP-39 | — | wordlist SHA-256 `2f5eed53…b24dbda` | `testdata/bip39/` (Trezor `b57a5ad…`) | pinned; parity _pending impl_ |
 | ML-DSA | FIPS 204 | Go stdlib `crypto/mldsa` | ML-DSA-44: pk 1312 B, sig 2420 B · ML-DSA-65: pk 1952 B, sig 3309 B · ML-DSA-87: pk 2592 B, sig 4627 B | sizes asserted in `signature`/`wallet` tests |
 | ML-DSA ACVP (sigVer) | FIPS 204 | NIST `ACVP-Server` commit `c719d09b`, full-file SHA-256 `4854f792…9173a` | `signature/testdata/acvp/ml-dsa-sigver.json` (external/pure/externalMu=false subset, secret keys stripped) | pinned; `signature.Verify` matches **45/45** NIST expected results (9 valid + 36 invalid), 15 × ML-DSA-44/65/87, contexts up to 255 B — an independent FIPS 204 oracle beyond the Go stdlib's own suite |
+| ML-DSA ACVP (sigGen) | FIPS 204 (`FIPS204-tr1`) | NIST `ACVP-Server` commit `c719d09b`, full-file SHA-256 `b2dc5c6a…5421e` | `signature/testdata/acvp/ml-dsa-siggen-tr1.json` (deterministic, seed-format, external/pure + external-mu subset; expanded secret keys stripped) | pinned; public key and deterministic signature byte-identical for **90/90** cases (45 message + 45 external-mu), 30 × ML-DSA-44/65/87, contexts up to 255 B; internal test, no exported deterministic API |
 | ML-DSA signing KAT (seed-keyed) | FIPS 204 | C2SP Wycheproof commit `20b25694`, Apache-2.0; per-file SHA-256 of the three upstream files in the vector file's `_source` | `signature/testdata/wycheproof/ml-dsa-sign-seed.json` (documented subset; `rnd` cases excluded) | pinned; deterministic signing is byte-identical for **133/133** valid cases (91 message + 42 external-mu) and the **12** invalid cases are rejected, across ML-DSA-44/65/87 (38 / 54 / 53 cases); internal test, no exported deterministic API |
 
 **FIPS 204 errata check (2026-12-14).** The standards body's publication page
@@ -92,8 +93,8 @@ An **out-of-tree manual cross-check** (2026-12-08) compared chainpq's Go stdlib
 `crypto/mldsa` backend against the independent `@noble/post-quantum` **0.8.0**
 (`ml_dsa65`, JS/TS) on the same 32-byte `xi`, message, and context. This is a
 manual check, **not** a committed CI test (chainpq pulls in no Node toolchain);
-the committed, CI-asserted NIST oracle is the ACVP **sigVer** suite in the table
-above (`signature/testdata/acvp/`).
+the committed, CI-asserted NIST oracles are the ACVP **sigVer** and **sigGen**
+suites in the table above (`signature/testdata/acvp/`).
 
 - **Keygen = IDENTICAL.** The same 32-byte `xi` (noble's ML-DSA `keygen` seed is
   the FIPS 204 ξ) yields a byte-identical 1952-byte ML-DSA-65 public key under
@@ -145,12 +146,17 @@ The pin is a subset of the upstream files, 145 of 287 cases. What is left out:
   case with a context, every invalid case, and every other test group is
   retained. The dropped test-case ids are listed per file in the vector file.
 
-**NIST ACVP sigGen is not pinned yet.** The `ML-DSA-sigGen-FIPS204` set carries
-only the expanded private key, and `crypto/mldsa` imports the 32-byte seed only.
-NIST's second set, `ML-DSA-sigGen-FIPS204-tr1`, does carry the seed in all 720
-cases (checked 2026-12-15), so its deterministic groups can be pinned; see
-[ROADMAP.md](ROADMAP.md) N7. Upstream vector files keyed only by an expanded
-private key remain unusable.
+**NIST ACVP sigGen** is checked the same way by
+`signature/acvp_siggen_internal_test.go`, from the `ML-DSA-sigGen-FIPS204-tr1`
+set. The original `ML-DSA-sigGen-FIPS204` set carries only the expanded private
+key, which `crypto/mldsa` cannot import; the tr1 set carries the 32-byte seed in
+all 720 cases. The pin is 90 of them. What is left out:
+
+- **Hedged groups (360 cases).** They fix `rnd`, which cannot be injected.
+- **HashML-DSA (`preHash`) and internal-interface message groups (180 of the
+  deterministic cases).** chainpq does not expose those interfaces.
+- **`keyFormat=expanded` groups (90 of the remaining deterministic cases).** They
+  test importing the expanded key, which the backend does not support.
 
 ## Blockchain adapters
 
