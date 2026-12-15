@@ -45,17 +45,17 @@ unrelated keys (PQHD, NEP-649, Sui); record which path produced a key. Both
 packages are standard-library-only aside from chainpq's own `signature` backend;
 base58 is a local non-cryptographic encoder.
 
-## Upstream status — the SLIP-0010 ML-DSA direction is contested (as of 2026-12-14)
+## Upstream status — the SLIP-0010 ML-DSA direction is contested (as of 2026-12-15)
 
 The generic SLIP text these paths follow is **not settled**. There are now two
 competing open proposals in `satoshilabs/slips`: **PR #1968** (the original
 SLIP-0010 ML-DSA extension) and the newer **PR #2117** (titled *SLIP-0374*,
 though the draft file it adds is `slip-0174.md` and self-identifies as
 **SLIP-0174** — an ML-DSA + SLH-DSA + Falcon derivation; cite PR #2117, not a
-SLIP number, to locate it), and maintainers have now **explicitly declined** to
-extend SLIP-0010 for post-quantum schemes at all — the code owner states the
-team deliberately chose not to and points to a SLIP-0027-style direction, and
-another maintainer opposes standardizing two competing specs. The two proposals
+SLIP number, to locate it). Both remain open. One maintainer says the team
+deliberately chose not to extend SLIP-0010; another opposes standardizing two
+competing specs and invites objections to SLIP-0027, which is not yet in
+production. The two proposals
 also differ in substance: **#2117's
 keygen input is no longer the node's private key**, and it accepts inputs longer
 than 32 bytes. As last updated (2026-12-11), #2117 expands the seed with an
@@ -216,5 +216,5 @@ The upstream stacks share no code with chainpq's `crypto/mldsa`-based
 - No cross-check against a live Sui wallet or RPC.
 - No upstream vector uses a non-empty BIP-39 passphrase.
 - The SLIP-0010 ML-DSA extension is an unmerged, **contested** draft (PR #1968
-  vs PR #2117; maintainers have explicitly declined to extend SLIP-0010,
-  pointing to SLIP-0027); a later revision could change the keys.
+  vs PR #2117; one maintainer says the team chose not to extend SLIP-0010);
+  a later revision could change the keys.

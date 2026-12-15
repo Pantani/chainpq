@@ -7,7 +7,12 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.2.0] - not yet released
+## [0.2.0] - 2026-12-15
+
+**The `adapters/<chain>` modules are source-only in this release.** The tag
+publishes the root library and the `chainpq` CLI. Each adapter still resolves the
+core through a local `replace`, so none can be fetched with `go get` on its own;
+see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ### Added
 
@@ -53,6 +58,12 @@ All notable changes to chainpq are recorded here. The format follows
   unsupported, and nothing was submitted to a network.
 
 ### Changed
+
+- **Dependency bumps (#66).** `golang.org/x/crypto` 0.60.0 → 0.61.0 (the keyring's
+  Argon2id and XChaCha20-Poly1305, and the hashes in the Ethereum, Sui, and
+  Substrate adapters), `golang.org/x/text` 0.44.0 → 0.45.0 (NFKD normalization),
+  and the indirect `golang.org/x/sys` 0.50.0 → 0.51.0. The Cosmos modules also
+  pick up `golang.org/x/net` 0.63.0 → 0.64.0 (indirect).
 
 - **Spec-tracking doc corrections (docs-only; no code change).** Reconciled the
   docs with upstream state verified 2026-12-12:
@@ -113,12 +124,35 @@ All notable changes to chainpq are recorded here. The format follows
   were corrected to the generic API. (Five such labels were missed in the first
   pass and swept up afterward: `adapters/cosmos/cosmos.go` ×2,
   `adapters/bitcoin/bitcoin.go`, `adapters/cosmos/cosmos_test.go`, and
-  `wallet/wallet_test.go`; the only remaining in-tree mentions of the
-  `…MLDSA65…` names are the wrapper definitions themselves and their dedicated
-  same-package back-compat tests.)
+  `wallet/wallet_test.go`; the only remaining in-tree Go *callers* of the
+  deprecated symbols are their dedicated same-package back-compat tests.)
 
 ### Fixed
 
+- **`chainpq keys sign`, `keys show`, and `keys new` no longer exit 0 when their
+  output was not written.** With a closed pipe or a full disk, text-mode
+  `keys sign` could lose the signature silently, and `keys show` (text and
+  `--json`) the public view. Both now exit `1` with a diagnostic on stderr, as
+  the `keyring` commands already did. `keys new` already failed when the mnemonic
+  itself could not be written; it now also fails when the text output after it
+  could not.
+- **`chainpq version` is correct for `go install` builds.** It reported a
+  hardcoded `v0.1.0-alpha` unless GoReleaser built the binary. It now falls back
+  to the module version recorded by the Go toolchain, or `dev` if there is none.
+- **Roadmap and compatibility corrections (docs-only), checked 2026-12-15.**
+  - **N7 is not blocked.** NIST's `ML-DSA-sigGen-FIPS204-tr1` set carries the
+    32-byte seed in every case; the docs said all sigGen cases were
+    expanded-key-only. The vectors are not pinned yet.
+  - **EIP-8355's ML-DSA-65/87 encoding is specified** (standard FIPS 204, with
+    vectors for all three sets). What defers the Ethereum adapter is Draft status,
+    and EIP-8355 was declined for the Hegotá fork. The keccak256 message step
+    belongs to EIP-7932, not to the EIP-8051 precompile.
+  - **NEAR contracts can verify ML-DSA-65** through the `ml_dsa_verify` host
+    function, which the docs did not mention.
+  - The Sui CLI's "ML-DSA-65 unsupported" offline verdict is specific to 1.85.3,
+    and the SLIP-0010 maintainers' position is described less strongly.
+  - `DEPENDENCIES.md` versions, three statements in `adapters/README.md`, and
+    deprecated API names in `COMPATIBILITY.md` are brought up to date.
 - **Docs no longer understate what has shipped.** `docs/ROADMAP.md` and
   `CLAUDE.md` still called the project "v0.1.0-alpha (not yet tagged)" after
   `v0.1.0` was published; the README still said the Sui adapter emits no native
@@ -1754,5 +1788,6 @@ All notable changes to chainpq are recorded here. The format follows
   sit in unused transitive btcd modules (root) and 3 in the Cosmos adapter's
   graph, none called. See [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
-[Unreleased]: https://github.com/Pantani/chainpq/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Pantani/chainpq/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Pantani/chainpq/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Pantani/chainpq/releases/tag/v0.1.0
