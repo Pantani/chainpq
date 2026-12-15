@@ -138,9 +138,10 @@ test-only liboqs differential oracle ([LIBOQS-INTEROP.md](LIBOQS-INTEROP.md)).
 ## 3. Per-chain PQ scheme alignment (read the prototypes honestly)
 
 This section is the single source for chainpq's convergence picture; the README
-and COMPATIBILITY tables point here. Every adapter emits **ML-DSA-65** (scheme
-201) because that is what chainpq derives — but the chains diverge by *which*
-post-quantum scheme they adopt, and only a few converge. **A prototype adapter
+and COMPATIBILITY tables point here. Every adapter supports **ML-DSA-65**
+(scheme 201), chainpq's main parameter set, and only the Stellar adapter also
+signs and verifies ML-DSA-44 and ML-DSA-87. The chains themselves diverge by
+*which* post-quantum scheme they adopt, and only a few converge. **A prototype adapter
 existing for a chain does not mean that chain will natively verify a chainpq
 key.** _(Native-PQ status re-verified 2026-12-09 against each project's own
 releases and live network state; Stellar added 2026-12-15.)_

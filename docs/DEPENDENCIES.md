@@ -158,7 +158,9 @@ this dependency doc is self-contained for a supply-chain review.)
 **Ethereum, Sui, Substrate, Bitcoin, NEAR, Aptos, Solana, Stellar — all clean.** No
 vulnerabilities found at any level: 0 called, 0 in imported packages, 0 in
 required modules. The three `x/crypto` adapters pull only the hashing package;
-the five core-only adapters pull nothing beyond the audited core module.
+the five core-only adapters pull nothing beyond the core
+module, which has had internal reviews only, not an independent audit (see
+[ASSURANCE.md](ASSURANCE.md)).
 
 A clean reachable count is not a safety guarantee. chainpq is pre-audit and
 experimental; see [SECURITY.md](SECURITY.md).
