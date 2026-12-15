@@ -45,7 +45,7 @@ unrelated keys (PQHD, NEP-649, Sui); record which path produced a key. Both
 packages are standard-library-only aside from chainpq's own `signature` backend;
 base58 is a local non-cryptographic encoder.
 
-## Upstream status — the SLIP-0010 ML-DSA direction is contested (as of 2026-12-12)
+## Upstream status — the SLIP-0010 ML-DSA direction is contested (as of 2026-12-14)
 
 The generic SLIP text these paths follow is **not settled**. There are now two
 competing open proposals in `satoshilabs/slips`: **PR #1968** (the original
@@ -56,7 +56,9 @@ SLIP number, to locate it), and maintainers have signalled they lean
 **against** extending SLIP-0010 for post-quantum schemes at all (favoring a
 SLIP-0027-style direction). The two proposals also differ in substance: **#2117's
 keygen input is no longer the node's private key**, and it accepts inputs longer
-than 32 bytes.
+than 32 bytes. As last updated (2026-12-11), #2117 expands the seed with an
+**SP 800-108** KDF (not SHAKE), and its bundled known-answer vectors are
+**self-marked as unverified** — one more reason it is not a source to anchor to.
 
 This does **not** change chainpq's NEAR or Sui keys today: both are anchored to
 normative, chain-pinned sources — NEAR to **NEP-649 (Final)** and Sui to
@@ -108,7 +110,7 @@ representation. API: `DeriveMLDSA65Seed`, `DeriveKey`, `DeriveSeed`, `Path`,
 | Spec | What it fixes | Where |
 |------|---------------|-------|
 | NEAR **NEP-649** (Wallet Standard) | mnemonic → ML-DSA-65 derivation (SLIP-0010, `"ML-DSA-65 seed"`, `m/44'/397'/index'`) — **Final** | `near/NEPs` (`nep-0649.md`) |
-| SLIP-0010 ML-DSA extension (**open PR, not merged**) | generic SLIP-0010 rules for ML-DSA (hardened-only, `I_L` → FIPS 204 seed) + keyGen-ACVP-checked vectors; may still change, so NEP-649 (Final) is the normative source | `satoshilabs/slips` PR #1968, now contested by PR #2117 (unmerged, 2026-12-12 — see the contested-status note above) |
+| SLIP-0010 ML-DSA extension (**open PR, not merged**) | generic SLIP-0010 rules for ML-DSA (hardened-only, `I_L` → FIPS 204 seed) + keyGen-ACVP-checked vectors; may still change, so NEP-649 (Final) is the normative source | `satoshilabs/slips` PR #1968, now contested by PR #2117 (unmerged, updated 2026-12-11 — see the contested-status note above) |
 | `near/near-slip10` | NEAR's reference tool; `tests/data/slip10_ml_dsa_65_vectors.json` mirrors the NEP-649 vectors | pinned commit in `PROVENANCE.json`; that commit is the head of an open unmerged PR and the file is not on upstream's default branch (checked 2026-12-09), so the in-repo copy + recorded digest are the durable record |
 | NEP-645 (on-chain representation) | the `ml-dsa-65:` / `ml-dsa-65-hash:` forms and the SHA3-256 domain tag | NEAR protocol docs (access keys) |
 | ML-DSA primitive | FIPS 204 keygen from the 32-byte seed | Go stdlib `crypto/mldsa`, not hand-rolled |

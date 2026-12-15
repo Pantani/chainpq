@@ -94,7 +94,13 @@ All notable changes to chainpq are recorded here. The format follows
   generic scheme-aware API, so the symbols retain no internal callers and the
   lint gate (`staticcheck SA1019`) stays clean across every module. The wrappers
   remain exported and working for external consumers until the 1.0 removal. Pure
-  rename; no public signatures or behavior change.
+  rename; no public signatures or behavior change. Because the migration left the
+  shipped wrappers with no in-repo callers, each now carries a direct
+  same-package regression test (`signature/backcompat_internal_test.go`,
+  `experimental/pqhdv010/backcompat_internal_test.go`) asserting it stays
+  byte-identical to the generic path — restoring `signature` to 100% coverage —
+  and the stale godoc/`t.Fatalf` labels that still named the deprecated symbols
+  across the adapters were corrected to the generic API.
 
 ## [0.1.0] - 2026-12-09
 

@@ -164,7 +164,7 @@ func TestCreate(t *testing.T) {
 		t.Fatalf("signature length = %d, want %d", len(sig), sigLen)
 	}
 	if err := signature.Verify(derivation.MLDSA65, pub, msg, sig, nil); err != nil {
-		t.Fatalf("VerifyMLDSA65: unexpected error: %v", err)
+		t.Fatalf("Verify: unexpected error: %v", err)
 	}
 
 	// A different message must not verify under the same signature.

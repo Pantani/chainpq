@@ -59,7 +59,7 @@
 //
 // # Secret handling
 //
-// SignOperation takes an already-constructed *signature.MLDSA65Key; chainpq
+// SignOperation takes an already-constructed *signature.Key; chainpq
 // never exports private-key bytes. The payload, public key, and signature this
 // package handles are all PUBLIC. No error or output carries secret material,
 // and this package never logs.
@@ -115,7 +115,7 @@ const (
 )
 
 var (
-	// ErrNilKey indicates a nil *signature.MLDSA65Key passed to SignOperation.
+	// ErrNilKey indicates a nil *signature.Key passed to SignOperation.
 	ErrNilKey = errors.New("chainpq/adapters/substrate: nil chainpq key")
 
 	// ErrInvalidPubKey indicates a public key whose length is not PubKeySize.
@@ -182,7 +182,7 @@ func Digest(op Operation) []byte {
 // empty FIPS 204 context. It returns the signature, the digest that was signed,
 // and an error. It returns ErrNilKey if key is nil and a wrapped
 // chainpq.ErrUnsupportedScheme if key is not an ML-DSA-65 key:
-// signature.MLDSA65Key is a type alias for the scheme-tagged signature.Key, so a
+// signature.Key is scheme-tagged, so a
 // key built for ML-DSA-44 or ML-DSA-87 is assignable here, yet this adapter's
 // sizes and VerifyOperation assume ML-DSA-65. The digest is returned so a caller
 // can log or compare it without recomputation; it is PUBLIC, not secret.

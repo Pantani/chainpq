@@ -45,7 +45,7 @@ package sui
 //
 // # Secret handling
 //
-// SignTransaction takes an already-constructed *signature.MLDSA65Key; chainpq
+// SignTransaction takes an already-constructed *signature.Key; chainpq
 // never exports private-key bytes. The digest, public key, signature, and
 // envelope this file handles are all PUBLIC. No error output carries secret
 // material, and this file never logs.

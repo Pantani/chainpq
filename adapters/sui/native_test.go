@@ -76,7 +76,7 @@ func keyFromSuiPrivKey(t *testing.T, suiprivkey string) *signature.Key {
 	}
 	key, err := signature.NewFromSeed(derivation.MLDSA65, blob[1:])
 	if err != nil {
-		t.Fatalf("NewMLDSA65FromSeed: %v", err)
+		t.Fatalf("NewFromSeed: %v", err)
 	}
 	return key
 }

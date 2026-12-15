@@ -35,7 +35,7 @@ interoperability.
 
 **Keys and signatures.**
 - `ToCosmosPubKey` / `FromCosmosPubKey` — convert `[]byte` ↔ `*mldsa65.PubKey`
-- `PubKeyFromKey` — convert a chainpq `*signature.MLDSA65Key` → `*mldsa65.PubKey`
+- `PubKeyFromKey` — convert a chainpq `*signature.Key` → `*mldsa65.PubKey`
 - `SignFromSeed(xi, msg)` — sign with a chainpq seed, get a signature the SDK verifies
 - `VerifyWithCosmos(pub, msg, sig)` — verify through the SDK's own code path;
   error-only (`nil` = valid, `ErrVerification` = rejected), matching chainpq's
