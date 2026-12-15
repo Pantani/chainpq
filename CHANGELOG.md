@@ -146,6 +146,9 @@ see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 - **`chainpq version` is correct for `go install` builds.** It reported a
   hardcoded `v0.1.0-alpha` unless GoReleaser built the binary. It now falls back
   to the module version recorded by the Go toolchain, or `dev` if there is none.
+- **The PR-title check runs again (CI only).** GitHub blocks
+  `pull_request_target` on public repositories by default, so every run failed at
+  startup. The workflow now uses `pull_request`.
 - **Roadmap and compatibility corrections (docs-only), checked 2026-12-15.**
   - **N7 is not blocked.** NIST's `ML-DSA-sigGen-FIPS204-tr1` set carries the
     32-byte seed in every case; the docs said all sigGen cases were
