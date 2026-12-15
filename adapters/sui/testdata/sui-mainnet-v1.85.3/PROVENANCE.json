@@ -11,7 +11,8 @@
     "multisig_signature_wire": "0x03 || bcs(MultiSig) where bcs(MultiSig) = ULEB128(len sigs) || per sig (CompressedSignature enum tag 0x05 || sig[3309]) || bitmap u16 LE || bcs(MultiSigPublicKey) (impl AsRef<[u8]> for MultiSig)",
     "multisig_address": "Blake2b-256(0x03 || threshold u16 LE || per member (scheme flag 0x07 || pubkey[1952] || weight u8)) (base_types.rs From<&MultiSigPublicKey> for SuiAddress)",
     "max_signers": "MAX_SIGNER_IN_MULTISIG = 10; bitmap is a u16",
-    "distinct_integers": "three different small integers identify ML-DSA-65 and are NOT interchangeable: PublicKey BCS enum index 0x05, CompressedSignature BCS enum index 0x05, SignatureScheme flag byte 0x07"
+    "distinct_integers": "three different small integers identify ML-DSA-65 and are NOT interchangeable: PublicKey BCS enum index 0x05, CompressedSignature BCS enum index 0x05, SignatureScheme flag byte 0x07",
+    "cli_parity": "signing digest, single-key 0x07 envelope, multisig address and 0x03 wire blob match bytes emitted by the Sui CLI 1.85.3 (see cli_capture)"
   },
   "primary_sources": [
     {
@@ -57,17 +58,33 @@
   "files_note": "Every file in this directory except PROVENANCE.json itself is listed here with its SHA-256. TestPinnedFileDigests enforces the record in both directions: a changed byte, an unlisted file, or a listed-but-missing file fails the suite (see CLAUDE.md, 'the pin moves as a unit').",
   "files": {
     "vectors.json": {
-      "sha256": "fb36ac84ad861c08495e7b7eef65c3c805cb9d07a831ff9b421a13fc26663ec2",
-      "origin": "The three address_cases are the Sui CLI keystore rows pinned under experimental/suiv1853 (upstream crates/sui-keys/tests/tests.rs mldsa65_mnemonic_derivation). The adapter independently decodes each suiprivkey to its 32-byte ML-DSA-65 seed, rebuilds the key via Go's crypto/mldsa, and AddressHex(pubkey) must equal the Sui-CLI address.",
+      "sha256": "3a62ba3eadf958919b44594ee0c6f94c33690ff9889e57c75972b5a0c51118b3",
+      "origin": "The three address_cases are the Sui CLI keystore rows pinned under experimental/suiv1853 (upstream crates/sui-keys/tests/tests.rs mldsa65_mnemonic_derivation). The adapter independently decodes each suiprivkey to its 32-byte ML-DSA-65 seed, rebuilds the key via Go's crypto/mldsa, and AddressHex(pubkey) must equal the Sui-CLI address. cli_single_key and cli_multisig were emitted by the official Sui CLI on 2026-12-15 (see cli_capture).",
       "assertions": [
-        "For each address case: AddressHex(NewMLDSA65FromSeed(decode(suiprivkey)).PublicKey()) == address."
+        "For each address case: AddressHex(NewMLDSA65FromSeed(decode(suiprivkey)).PublicKey()) == address.",
+        "cli_single_key: TransactionDigest equals the CLI digest; VerifyTransaction accepts the CLI envelope; ParseSignature yields the CLI public key; re-serializing reproduces the envelope byte for byte.",
+        "cli_multisig: MultisigPublicKey.AddressHex equals the CLI multisig address; AssembleSignature over the CLI partial signatures reproduces the CLI 0x03 blob byte for byte; VerifyTransaction accepts it."
       ]
     }
   },
   "not_verified": [
-    "No cross-check against a live Sui wallet or RPC.",
-    "The TransactionDigest and multisig byte-layout goldens (in native_test.go / native_multisig_test.go) are checked against an independent reimplementation of the pinned Sui layout, not against a chain-observed transaction or multisig blob; no on-chain ML-DSA-65 single-key or multisig artifact was captured.",
-    "The multisig goldens use synthetic 1952-byte member keys and 3309-byte signatures to isolate the serializer's byte layout from ML-DSA keygen."
+    "No Sui validator, RPC or wallet has accepted these signatures; nothing was submitted to a network, and the CLI's offline verifier refused ML-DSA-65 as unsupported (see cli_capture.cli_verification).",
+    "The hand-computed TransactionDigest and multisig goldens in native_test.go / native_multisig_test.go still use opaque bytes and synthetic keys to isolate the byte layout; the cli_* vectors are the independent check."
   ],
-  "captured": "2026-12-09"
+  "captured": "2026-12-09",
+  "cli_capture": {
+    "tool": "sui 1.85.3-f396059cfb6f (official MystenLabs/sui mainnet-v1.85.3 release archive, macos-arm64)",
+    "archive_sha256": "169e4144b0a4e0be110e5017e5f4959ed6704c798cb25bf07b155febd69e13de",
+    "captured": "2026-12-15",
+    "environment": "isolated HOME and keystore, client.yaml with no networks; nothing was submitted to a chain",
+    "commands": [
+      "sui keytool import <address_cases[i].suiprivkey> mldsa65",
+      "sui keytool sign --address <addr> --data <tx_bytes>",
+      "sui keytool multi-sig-address --threshold 4 --pks <pk0> <pk1> <pk2> --weights 1 2 3",
+      "sui keytool multi-sig-combine-partial-sig --pks <pk0> <pk1> <pk2> --weights 1 2 3 --threshold 4 --sigs <sig0> <sig2>",
+      "sui keytool decode-or-verify-tx --tx-bytes <tx_bytes> --sig <signature>"
+    ],
+    "transaction_decoding": "decode-or-verify-tx decoded both tx_bytes as TransactionData V1 (SplitCoins + TransferObjects) with the expected sender.",
+    "cli_verification": "decode-or-verify-tx did NOT accept the signatures offline: it returned 'ML-DSA-65 signatures not supported' (single key) and 'ML-DSA-65 member not supported inside multisig' (multisig). These vectors therefore prove what Sui's tooling emits, not that a Sui verifier accepted it."
+  }
 }
