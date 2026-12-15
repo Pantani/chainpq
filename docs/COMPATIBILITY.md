@@ -1363,8 +1363,7 @@ produces or consumes this digest.
   fail with `chainpq.ErrVerification`; a flipped signature byte or a wrong public
   key also fails. ✅
 - **Domain separation:** changing any field yields a **different** digest. ✅
-- **Wrong scheme rejected:** because `signature.Key` is a type alias for
-  the scheme-tagged `signature.Key`, `SignOperation` requires
+- **Wrong scheme rejected:** `signature.Key` is scheme-tagged, so `SignOperation` requires
   `key.Scheme() == derivation.MLDSA65` and rejects ML-DSA-44/87 keys with a
   wrapped `chainpq.ErrUnsupportedScheme`. ✅
 - **Size illustration:** `EstimateWitnessBytes(1952, 3309) = 5261` bytes vs
