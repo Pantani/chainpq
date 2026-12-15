@@ -98,9 +98,9 @@ func loadWycheproofVectors(t *testing.T) wycheproofVectors {
 	return v
 }
 
-// wycheproofScheme maps an upstream algorithm label to the chainpq Scheme. An
+// vectorScheme maps an upstream algorithm label to the chainpq Scheme. An
 // unknown label fails the test rather than silently skipping vectors.
-func wycheproofScheme(t *testing.T, algorithm string) derivation.Scheme {
+func vectorScheme(t *testing.T, algorithm string) derivation.Scheme {
 	t.Helper()
 	switch algorithm {
 	case "ML-DSA-44":
@@ -110,12 +110,12 @@ func wycheproofScheme(t *testing.T, algorithm string) derivation.Scheme {
 	case "ML-DSA-87":
 		return derivation.MLDSA87
 	default:
-		t.Fatalf("unknown Wycheproof algorithm %q", algorithm)
+		t.Fatalf("unknown vector algorithm %q", algorithm)
 		return 0
 	}
 }
 
-func wycheproofHex(t *testing.T, label string, s *string) []byte {
+func vectorHex(t *testing.T, label string, s *string) []byte {
 	t.Helper()
 	if s == nil {
 		t.Fatalf("vector has no %s field", label)
@@ -135,7 +135,7 @@ func wycheproofOptions(t *testing.T, tc wycheproofCase) *Options {
 	if tc.Ctx == nil {
 		return nil
 	}
-	return &Options{Context: string(wycheproofHex(t, "ctx", tc.Ctx))}
+	return &Options{Context: string(vectorHex(t, "ctx", tc.Ctx))}
 }
 
 // requireSameSignature asserts got is byte-identical to the vector's signature.
@@ -156,8 +156,8 @@ func requireSameSignature(t *testing.T, how string, got []byte, err error, want 
 // external mu, so byte-identity with the vector is the whole check here.
 func runWycheproofMuOnly(t *testing.T, k *Key, tc wycheproofCase) {
 	t.Helper()
-	mu := wycheproofHex(t, "mu", tc.Mu)
-	want := wycheproofHex(t, "sig", &tc.Sig)
+	mu := vectorHex(t, "mu", tc.Mu)
+	want := vectorHex(t, "sig", &tc.Sig)
 	got, err := k.sk().SignDeterministic(mu, crypto.MLDSAMu)
 	requireSameSignature(t, "external-mu deterministic sign", got, err, want)
 }
@@ -170,8 +170,8 @@ func runWycheproofMuOnly(t *testing.T, k *Key, tc wycheproofCase) {
 // output differs from the deterministic vector yet verifies all the same.
 func runWycheproofMessage(t *testing.T, k *Key, tc wycheproofCase) {
 	t.Helper()
-	msg := wycheproofHex(t, "msg", tc.Msg)
-	want := wycheproofHex(t, "sig", &tc.Sig)
+	msg := vectorHex(t, "msg", tc.Msg)
+	want := vectorHex(t, "sig", &tc.Sig)
 	opts := wycheproofOptions(t, tc)
 
 	got, err := k.sk().SignDeterministic(msg, toBackendOptions(opts))
@@ -180,7 +180,7 @@ func runWycheproofMessage(t *testing.T, k *Key, tc wycheproofCase) {
 		t.Fatalf("Verify of the deterministic signature: %v", err)
 	}
 	if tc.Mu != nil {
-		viaMu, err := k.sk().SignDeterministic(wycheproofHex(t, "mu", tc.Mu), crypto.MLDSAMu)
+		viaMu, err := k.sk().SignDeterministic(vectorHex(t, "mu", tc.Mu), crypto.MLDSAMu)
 		requireSameSignature(t, "external-mu deterministic sign", viaMu, err, want)
 	}
 
@@ -201,7 +201,7 @@ func runWycheproofMessage(t *testing.T, k *Key, tc wycheproofCase) {
 // it, and the vector carries no signature.
 func runWycheproofBadContext(t *testing.T, k *Key, tc wycheproofCase) {
 	t.Helper()
-	msg := wycheproofHex(t, "msg", tc.Msg)
+	msg := vectorHex(t, "msg", tc.Msg)
 	opts := wycheproofOptions(t, tc)
 	if tc.Sig != "" || opts == nil || len(opts.Context) <= 255 {
 		t.Fatalf("not an over-long-context case: %s", tc.Comment)
@@ -275,7 +275,7 @@ func (tc wycheproofCase) isBadSeedCase() bool {
 // checks the derived public key against the vector, and runs every case.
 func runWycheproofGroup(t *testing.T, algorithm string, scheme derivation.Scheme, g wycheproofGroup) {
 	t.Helper()
-	seed := wycheproofHex(t, "privateSeed", &g.PrivateSeed)
+	seed := vectorHex(t, "privateSeed", &g.PrivateSeed)
 	if len(seed) != xiLen {
 		runWycheproofBadSeedGroup(t, scheme, g, seed)
 		return
@@ -284,7 +284,7 @@ func runWycheproofGroup(t *testing.T, algorithm string, scheme derivation.Scheme
 	if err != nil {
 		t.Fatalf("NewFromSeed: %v", err)
 	}
-	if !bytes.Equal(k.PublicKey(), wycheproofHex(t, "publicKey", g.PublicKey)) {
+	if !bytes.Equal(k.PublicKey(), vectorHex(t, "publicKey", g.PublicKey)) {
 		t.Fatal("public key derived from the seed differs from the pinned vector")
 	}
 	for _, tc := range g.Tests {
@@ -297,7 +297,7 @@ func runWycheproofGroup(t *testing.T, algorithm string, scheme derivation.Scheme
 // counts against the expected shape and the file's own declared total.
 func runWycheproofFile(t *testing.T, f wycheproofFile) {
 	t.Helper()
-	scheme := wycheproofScheme(t, f.Algorithm)
+	scheme := vectorScheme(t, f.Algorithm)
 	var got wycheproofCounts
 	for _, g := range f.TestGroups {
 		runWycheproofGroup(t, f.Algorithm, scheme, g)
