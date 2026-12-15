@@ -5,14 +5,14 @@ cryptographic primitive (see [SECURITY.md](SECURITY.md)). This document lists
 every **direct** dependency per module, its license, and why it is used.
 Licenses were read from the Go module cache (`go env GOMODCACHE`), not assumed.
 
-This inventory covers the **ten** shipped Go modules:
+This inventory covers the **eleven** shipped Go modules:
 
 - the **root** library module `github.com/Pantani/chainpq`, and
-- nine isolated blockchain-adapter submodules under `adapters/`: `cosmos`,
+- ten isolated blockchain-adapter submodules under `adapters/`: `cosmos`,
   `cosmos-next`, `ethereum`, `bitcoin`, `near`, `aptos`, `sui`, `substrate`,
-  and `solana`.
+  `solana`, and `stellar`.
 
-An eleventh module, the test-only `interop/liboqs`, is committed but out of
+A twelfth module, the test-only `interop/liboqs`, is committed but out of
 scope here (see the note below).
 
 The adapters are separate modules on purpose: their dependency graphs (heavy for
@@ -90,9 +90,9 @@ Each of these adds exactly one third-party dependency —
 | (all three) | `golang.org/x/sys` | v0.50.0 (indirect) | BSD-3-Clause | Transitive dependency of `x/crypto`. |
 | (all three) | `github.com/Pantani/chainpq` | (local `replace`) | — | The core library. |
 
-## Core-only adapters (`adapters/bitcoin`, `adapters/near`, `adapters/aptos`, `adapters/solana`)
+## Core-only adapters (`adapters/bitcoin`, `adapters/near`, `adapters/aptos`, `adapters/solana`, `adapters/stellar`)
 
-These four prototypes add **no third-party dependency at all**. Each `go.mod`
+These five prototypes add **no third-party dependency at all**. Each `go.mod`
 requires only the core module `github.com/Pantani/chainpq` (via the local
 `replace`); every hash they need comes from the Go standard library
 (`crypto/sha256`, `crypto/sha3`). They are the cheapest adapters in the
@@ -104,11 +104,13 @@ repository to audit.
 | `adapters/near` | none | `github.com/Pantani/chainpq` (local `replace`) |
 | `adapters/aptos` | none | `github.com/Pantani/chainpq` (local `replace`) |
 | `adapters/solana` | none | `github.com/Pantani/chainpq` (local `replace`) |
+| `adapters/stellar` | none | `github.com/Pantani/chainpq` (local `replace`) |
 
 ## `govulncheck` status
 
-Measured with `govulncheck ./...` per module (Go 1.27.4, re-run 2026-12-07). The
-key metric is **reachable** (called) vulnerabilities: all ten modules have
+Measured with `govulncheck ./...` per module (Go 1.27.4, re-run 2026-12-07;
+`adapters/stellar` with Go 1.27.5 on 2026-12-15). The
+key metric is **reachable** (called) vulnerabilities: all eleven modules have
 **0**.
 
 | Module | Reachable (called) | In imported packages | In required modules (not called) |
@@ -123,6 +125,7 @@ key metric is **reachable** (called) vulnerabilities: all ten modules have
 | `adapters/sui` | **0** | 0 | 0 |
 | `adapters/substrate` | **0** | 0 | 0 |
 | `adapters/solana` | **0** | 0 | 0 |
+| `adapters/stellar` | **0** | 0 | 0 |
 
 **Root — now clean (was 26).** Before this cleanup, the root module reported 26
 advisories "in modules you require, but your code doesn't appear to call." All
@@ -152,10 +155,10 @@ entries are:
 (These are the same three entries re-tabulated from `docs/COMPATIBILITY.md`, so
 this dependency doc is self-contained for a supply-chain review.)
 
-**Ethereum, Sui, Substrate, Bitcoin, NEAR, Aptos, Solana — all clean.** No
+**Ethereum, Sui, Substrate, Bitcoin, NEAR, Aptos, Solana, Stellar — all clean.** No
 vulnerabilities found at any level: 0 called, 0 in imported packages, 0 in
 required modules. The three `x/crypto` adapters pull only the hashing package;
-the four core-only adapters pull nothing beyond the audited core module.
+the five core-only adapters pull nothing beyond the audited core module.
 
 A clean reachable count is not a safety guarantee. chainpq is pre-audit and
 experimental; see [SECURITY.md](SECURITY.md).

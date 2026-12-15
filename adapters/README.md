@@ -19,7 +19,8 @@ sweeps the root plus every adapter in one command.
 | [`cosmos/`](cosmos/README.md)           | **Real signature + key-format bridge** (uses the SDK's own `crypto/keys/mldsa65`) | **ML-DSA-65** (convergent) | **No** — bridge, not activation |
 | [`cosmos-next/`](cosmos-next/README.md) | Version-pinned sibling of `cosmos/` for CI matrix across SDK releases | ML-DSA-65 | — |
 | [`near/`](near/README.md)               | Verifier-contract **prototype** (verify-in-Go)    | **ML-DSA-65** mainnet (NEP-645 Final, nearcore v2.13) | Native on mainnet, but **not via this adapter** |
-| [`sui/`](sui/README.md)                 | Verifier-module **prototype** (verify-in-Go)      | **ML-DSA-65** mainnet since 2026-12-09 (flag `0x07`, protocol version 145) | Native on mainnet, but **not via this adapter** (no Sui envelope or address) |
+| [`sui/`](sui/README.md)                 | Verifier-module **prototype** (verify-in-Go)      | **ML-DSA-65** mainnet since 2026-12-09 (flag `0x07`, protocol version 145) | Native on mainnet; this adapter emits Sui's native envelope, address, and multisig formats but verifies only in Go |
+| [`stellar/`](stellar/README.md)         | Contract-verifier **model** (verify-in-Go) | **ML-DSA-44/65/87** host functions on mainnet (CAP-0087, protocol 30) | Verifiable by a Soroban contract, but **not via this adapter**; accounts stay ed25519 |
 | [`aptos/`](aptos/README.md)             | Verifier-module **prototype** (verify-in-Go)      | AIP-137 → **SLH-DSA** (hash-based, not ML-DSA) | No |
 | [`solana/`](solana/README.md)           | Verifier-program **prototype** (verify-in-Go)    | Solana recovery keys → **ML-DSA-44** (different param set) | No |
 | [`ethereum/`](ethereum/README.md)       | Smart-account **prototype** (verify-in-Go)        | EIP-8051 Draft → **ML-DSA-65/87** (chainpq's ML-DSA-65 matches the param set + encoding; not deployed) | No |

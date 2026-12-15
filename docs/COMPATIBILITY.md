@@ -6,7 +6,7 @@ columns with real pass/fail evidence.
 
 > **Experimental.** chainpq wraps a draft (PQHD v0.1.0) and does not make
 > Bitcoin, Ethereum, Solana, Cosmos, CometBFT, Substrate/Polkadot, NEAR, Aptos,
-> or Sui natively accept the keys it generates.
+> Sui, or Stellar natively accept the keys it generates.
 
 ## Toolchain
 
@@ -181,6 +181,7 @@ natively accept its ML-DSA-65 keys.
 | Sui | verifier module (Go-only) with **native-format mode** | ⚠️ Go-only verify, but Sui's **real** byte formats | Sui accepts **native ML-DSA-65** account authentication (flag `0x07`) — the scheme chainpq emits — **live on mainnet since 2026-12-09** (protocol 145, standalone and in the upgraded multisig format). The adapter now emits Sui's **real** native formats (N3, pinned to `mainnet-v1.85.3`): the `0x07` single-key envelope (5262 B), the intent-prefixed digest over the caller's BCS `TransactionData`, the native address `Blake2b-256(0x07 ‖ pk)`, and the upgraded weighted multisig (flag `0x03`). It still verifies **off-chain in Go** and makes no on-chain claim; it implements no BCS `TransactionData` encoder (caller supplies those bytes) and no Sui mnemonic derivation (that is `experimental/suiv1853`). The 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B. The older `Operation` prototype remains for illustration. See below |
 | Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
 | NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | NEAR shipped **native ML-DSA-65 access keys** on **mainnet** (v2.13 / NEP-645, mid-2026) — the scheme chainpq emits — so ML-DSA *is* a native key type there now; but this adapter still verifies **off-chain in Go** and its digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction` (NEAR hashes pubkeys with SHA3-256, not SHA-256); account/network ids are carried as hashes (opaque, no address/derivation parity). See below |
+| Stellar | CAP-0087 host-function **model** (Go-only) | ⚠️ Go-only verify, but the host's **real** inputs and verdicts | Soroban exports `verify_sig_ml_dsa_{44,65,87}` on **mainnet** (protocol 30, observed 2026-12-15), so a **contract** can verify chainpq signatures; native accounts stay ed25519. Full message, no digest. Agrees with the host on its own 45 ACVP cases; no contract was executed. See below |
 
 Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
 
@@ -752,10 +753,12 @@ in [`adapters/sui/testdata/sui-mainnet-v1.85.3/PROVENANCE.json`](../adapters/sui
   ≤10 members. The generic equal-weight `chainpq/multisig` primitive is NOT used
   by this path.
 
-Verification runs **entirely in Go**. The byte layouts are checked against an
-independent reimplementation of the pinned Sui source (golden digests / SHA-256
-of the descriptor and envelope / the multisig address), not against a
-chain-observed transaction; see the PROVENANCE `not_verified` notes.
+Verification runs **entirely in Go**. The digest, envelope, multisig address and
+`0x03` blob match bytes emitted by the official Sui CLI 1.85.3
+(`TestSuiCLISingleKeyVector`, `TestSuiCLIMultisigVector`). No Sui verifier has
+accepted these signatures: nothing was submitted to a network, and the CLI's
+offline verifier reports ML-DSA-65 as unsupported. See the PROVENANCE
+`cli_capture` and `not_verified` notes.
 
 ### Illustrative prototype — what it does
 
@@ -1419,3 +1422,53 @@ produces or consumes this digest.
 `govulncheck ./...` in the `adapters/bitcoin` submodule reports **no
 vulnerabilities**. Its only dependency is the core chainpq module (via the local
 `replace`); it adds no third-party code.
+
+## Stellar (CAP-0087 host functions)
+
+> **EXPERIMENTAL, verify-in-Go.** No contract was deployed or executed and
+> nothing was submitted to a Stellar network.
+
+The adapter lives in the **separate** Go module `adapters/stellar`. It depends
+only on the Go standard library and the core chainpq module.
+
+### What was tested
+
+CAP-0087 adds three Soroban host functions implementing the FIPS 204 external,
+pure `ML-DSA.Verify`:
+
+| Function | Export | Public key | Signature |
+|----------|--------|-----------:|----------:|
+| `verify_sig_ml_dsa_44` | `c.A` | 1312 B | 2420 B |
+| `verify_sig_ml_dsa_65` | `c.B` | 1952 B | 3309 B |
+| `verify_sig_ml_dsa_87` | `c.C` | 2592 B | 4627 B |
+
+- **Same verdict as the host on 45 cases.** `TestHostACVPVectors` runs the NIST
+  ACVP sigVer cases (15 per parameter set, 9 valid in total) that the Soroban
+  host runs in its own test suite, taken from the `rs-soroban-env` revision
+  `stellar-core v30.0.0` ships. These cases are independent of chainpq and share
+  none with `signature/testdata/acvp`.
+- **Sizes match:** what chainpq emits is exactly the length each function needs.
+- **Boundaries:** empty messages and 0- and 255-byte contexts verify; a 256-byte
+  context is rejected when signing and verifying.
+- **Every CAP-0087 error condition** (wrong lengths, long context, malformed
+  hint, failed verification) maps to `ErrInvalidInput`, which models the host's
+  single `Crypto/InvalidInput` trap.
+
+Sources, revisions, and hashes are in
+[`PROVENANCE.json`](../adapters/stellar/testdata/soroban-env-p30/PROVENANCE.json).
+
+### Caveats
+
+- **Contracts only.** Native Stellar accounts sign transactions with ed25519.
+  ML-DSA authentication needs a contract, such as a custom account.
+- **No replay protection.** The host binds neither network, contract, nor nonce;
+  the signed message must.
+- **No metering.** The host's CPU budget is not modeled.
+- **No mnemonic-level parity** with any Stellar wallet is implied.
+- **Live status is an observation, not a test.** Mainnet reported protocol 30 on
+  2026-12-15 through Horizon and a Soroban RPC endpoint.
+
+### Vulnerabilities
+
+`govulncheck ./...` in the `adapters/stellar` submodule reports **no
+vulnerabilities** (Go 1.27.5, 2026-12-15). It adds no third-party code.

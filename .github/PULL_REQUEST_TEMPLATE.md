@@ -27,6 +27,7 @@ PR title must be a Conventional Commit, e.g. `feat(adapters/cosmos): ...`,
 - [ ] `adapters/bitcoin`
 - [ ] `adapters/aptos`
 - [ ] `adapters/sui`
+- [ ] `adapters/stellar`
 
 ## Checklist
 
