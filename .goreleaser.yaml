@@ -4,7 +4,7 @@
 # checksums, and generated notes to a GitHub Release whenever a `v*` tag is
 # pushed (see .github/workflows/release.yml).
 #
-# EXPERIMENTAL: chainpq is v0.1.0-alpha — unaudited, not FIPS-certified, and
+# EXPERIMENTAL: chainpq is alpha software — unaudited, not FIPS-certified, and
 # must never protect real funds. The release footer repeats this.
 #
 # Validate locally with: `goreleaser check` and `goreleaser release --snapshot --clean`.
@@ -33,7 +33,7 @@ builds:
     # Reproducible builds: stamp the archive mtime from the commit, strip local
     # paths, and drop the symbol/DWARF tables. Version is injected into the one
     # package-level var the CLI exposes for exactly this purpose (internal/cli.Version),
-    # so `chainpq version` reports the released tag (e.g. v0.1.0-alpha).
+    # so `chainpq version` reports the released tag (e.g. v0.2.0).
     mod_timestamp: "{{ .CommitTimestamp }}"
     flags:
       - -trimpath
@@ -106,13 +106,14 @@ release:
   github:
     owner: Pantani
     name: chainpq
-  # Alpha/beta/rc tags are flagged as GitHub pre-releases automatically.
-  prerelease: auto
+  # Every release is a GitHub pre-release until the hard gate in docs/ROADMAP.md
+  # is met. `auto` would publish a plain v0.x tag as a stable release.
+  prerelease: true
   draft: false
   name_template: "{{ .ProjectName }} {{ .Tag }}"
   footer: |
     ---
-    ⚠️ **EXPERIMENTAL — do not use for real funds.** chainpq is v0.1.0-alpha:
+    ⚠️ **EXPERIMENTAL — do not use for real funds.** chainpq {{ .Tag }} is alpha software:
     the PQHD v0.1.0 derivation is a draft, the implementation is unaudited and
     not FIPS-certified, and keys are not stable across draft revisions. These
     binaries are for research and interoperability testing only.

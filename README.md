@@ -11,7 +11,7 @@
 Post-quantum hierarchical-deterministic wallet primitives for Go: a BIP-39
 mnemonic layer, PQHD v0.1.0 key derivation, and ML-DSA-65 (FIPS 204) signatures,
 tied together by a small high-level `wallet` API, a password-encrypted on-disk
-`keyring`, a stateless reference CLI, and nine chain-isolated adapter
+`keyring`, a stateless reference CLI, and ten chain-isolated adapter
 submodules.
 
 > ## EXPERIMENTAL — DO NOT USE FOR REAL FUNDS
@@ -38,10 +38,10 @@ submodules.
 - **Reference CLI (`chainpq`).** Two groups: `keys` (stateless) and `keyring`
   (encrypted store). Mnemonics, BIP-39 passphrases, and KEKs never come from
   command-line arguments.
-- **Nine chain-isolated adapter submodules.** Two Cosmos ML-DSA-65 signature +
+- **Ten chain-isolated adapter submodules.** Two Cosmos ML-DSA-65 signature +
   key-format + address bridges (`cosmos` and its version-pinned sibling
-  `cosmos-next`) plus seven verify-in-Go prototypes (NEAR, Sui, Aptos, Solana,
-  Ethereum, Substrate, Bitcoin).
+  `cosmos-next`) plus eight verify-in-Go prototypes (NEAR, Sui, Stellar, Aptos,
+  Solana, Ethereum, Substrate, Bitcoin).
 - **No hand-rolled crypto.** Every primitive comes from `crypto/*`,
   `golang.org/x/crypto` under its reviewed interface, or the reviewed
   `decred/dcrd/dcrec/secp256k1/v4` (used only for scalar arithmetic, no point
@@ -245,7 +245,7 @@ Exit codes: `0` success, `1` runtime error, `2` usage error, `3` only
 | `.../keyring` | Password-encrypted on-disk store: `Open`, `OpenWithOptions`, `Store`, `Load`, `Get`, `List`, `Delete`. Seals the mnemonic + optional BIP-39 passphrase under a user-chosen KEK with Argon2id (`golang.org/x/crypto/argon2`) + XChaCha20-Poly1305 (`golang.org/x/crypto/chacha20poly1305`); every operation appends one audit line. See [`docs/KEYRING.md`](docs/KEYRING.md). |
 | `.../multisig` | Chain-agnostic k-of-n ML-DSA multisig primitive. ML-DSA has no native aggregation, so a multisig is a *collection* of independent signatures; each adapter's multisig helper documents the byte budget relative to the chain's native signature. |
 | `.../cmd/chainpq` | Reference CLI. Two groups: `chainpq keys {new,show,sign,verify}` (stateless) and `chainpq keyring {add,list,show,sign,delete}` (on-disk, encrypted). See [`docs/CLI.md`](docs/CLI.md) and [`docs/KEYRING.md`](docs/KEYRING.md). |
-| `.../adapters/<chain>` | Nine chain-isolated submodules (each its own `go.mod`): two Cosmos bridges (`cosmos`, `cosmos-next`) plus seven verify-in-Go prototypes. Pick one, read its README for status + PQ convergence. See [`adapters/README.md`](adapters/README.md). |
+| `.../adapters/<chain>` | Ten chain-isolated submodules (each its own `go.mod`): two Cosmos bridges (`cosmos`, `cosmos-next`) plus eight verify-in-Go prototypes. Pick one, read its README for status + PQ convergence. See [`adapters/README.md`](adapters/README.md). |
 
 ## Adapters at a glance
 
@@ -258,7 +258,8 @@ into callers of the library. A root `go build ./...` does not walk into them;
 | [`cosmos/`](adapters/cosmos/README.md)           | **Real signature + key-format + address bridge** (uses the SDK's own `crypto/keys/mldsa65`) | **ML-DSA-65** (convergent) | **No** — bridge, not activation |
 | [`cosmos-next/`](adapters/cosmos-next/README.md) | Version-pinned sibling of `cosmos/` for CI matrix across SDK releases | ML-DSA-65 | — |
 | [`near/`](adapters/near/README.md)               | Verifier-contract **prototype** (verify-in-Go) | **ML-DSA-65** mainnet (NEP-645 Final, nearcore v2.13) | Native on mainnet, but **not via this adapter** |
-| [`sui/`](adapters/sui/README.md)                 | Verifier-module **prototype** (verify-in-Go)   | **ML-DSA-65** mainnet since 2026-12-09 (flag `0x07`, protocol version 145) | Native on mainnet, but **not via this adapter** (no Sui envelope or address) |
+| [`sui/`](adapters/sui/README.md)                 | Verifier-module **prototype** (verify-in-Go)   | **ML-DSA-65** mainnet since 2026-12-09 (flag `0x07`, protocol version 145) | Native on mainnet; this adapter emits Sui's native envelope, address, and multisig formats but verifies only in Go |
+| [`stellar/`](adapters/stellar/README.md)         | Contract-verifier **model** (verify-in-Go) | **ML-DSA-44/65/87** host functions on mainnet (CAP-0087, protocol 30) | Verifiable by a Soroban contract, but **not via this adapter**; accounts stay ed25519 |
 | [`aptos/`](adapters/aptos/README.md)             | Verifier-module **prototype** (verify-in-Go)   | AIP-137 → **SLH-DSA** (hash-based, not ML-DSA) | No |
 | [`solana/`](adapters/solana/README.md)           | Verifier-program **prototype** (verify-in-Go)  | Solana recovery keys → **ML-DSA-44** (different param set) | No |
 | [`ethereum/`](adapters/ethereum/README.md)       | Smart-account **prototype** (verify-in-Go)     | EIP-8051 Draft → **ML-DSA-65/87** (chainpq's ML-DSA-65 matches the param set + encoding; not deployed) | No |
@@ -287,7 +288,7 @@ code — never the code alone.
   chainpq's own derivation, wallet, keyring, and secret handling are themselves
   neither FIPS-validated nor independently audited.
 - **No native blockchain interop.** chainpq does **not** make Bitcoin, Ethereum,
-  Solana, Cosmos, CometBFT, Substrate/Polkadot, NEAR, Aptos, or Sui natively
+  Solana, Cosmos, CometBFT, Substrate/Polkadot, NEAR, Aptos, Sui, or Stellar natively
   accept the ML-DSA-65 keys it generates. A standard Ethereum EOA (secp256k1/ECDSA)
   cannot verify these signatures. The Cosmos adapter is tested for ML-DSA-65
   signature/key-format interoperability **and** account-address derivation
@@ -296,18 +297,19 @@ code — never the code alone.
   and `adapters/cosmos-next`) —
   byte-level parity for a shared seed, **not** mnemonic-level derivation parity
   and **not** on-chain account activation. The Ethereum, Solana,
-  Substrate/Polkadot, NEAR, Aptos, and Sui adapters are Go-only prototypes:
-  nothing is verified on-chain, and each digest is a prototype encoding, not
-  the chain's real signing payload. **NEAR** has shipped native ML-DSA-65
+  Substrate/Polkadot, NEAR, Aptos, Sui, and Stellar adapters are Go-only
+  prototypes: nothing is verified on-chain. Except for Sui's native-format mode
+  and Stellar (which signs the message whole), each digest is a prototype
+  encoding, not the chain's real signing payload. **NEAR** has shipped native ML-DSA-65
   access keys on mainnet (NEP-645 Final, nearcore v2.13), and **Sui** has accepted
   native ML-DSA-65 accounts on mainnet since 2026-12-09 (signature flag
   `0x07`, protocol version 145) — but these adapters still verify entirely
-  in Go, not on-chain, and the Sui adapter does not produce Sui's native
-  signature envelope or address. Mnemonic-level derivation differs as well:
+  in Go, not on-chain. **Stellar** contracts can verify ML-DSA on mainnet
+  (CAP-0087, protocol 30), while its accounts still sign with ed25519. Mnemonic-level derivation differs as well:
   on the PQHD path the same BIP-39 mnemonic yields different keys in chainpq
   than in a NEAR or Sui wallet. NEAR's NEP-649 path exists separately in
-  `experimental/nearnep649` (vector-checked, not wallet-cross-checked); Sui's
-  path is not implemented. Ethereum, Solana, Substrate/Polkadot, and Aptos do not yet accept
+  `experimental/nearnep649` and Sui's in `experimental/suiv1853` (both
+  vector-checked, not wallet-cross-checked). Ethereum, Solana, Substrate/Polkadot, and Aptos do not yet accept
   ML-DSA as a native key type. The Bitcoin adapter is **purely illustrative**: Bitcoin Script has no
   ML-DSA opcode and no way to verify ML-DSA on any network (it would need a new
   soft-fork opcode or a nonexistent covenant), so nothing it produces is
@@ -349,7 +351,7 @@ everything below.
   (clean-code audit + focused BIP-32 review).
 - [`docs/LIBOQS-INTEROP.md`](docs/LIBOQS-INTEROP.md) — the test-only liboqs
   differential-interop record.
-- [`adapters/README.md`](adapters/README.md) — the nine chain-isolated
+- [`adapters/README.md`](adapters/README.md) — the ten chain-isolated
   adapter submodules, at-a-glance.
 
 ## Contributing

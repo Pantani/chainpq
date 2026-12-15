@@ -7,7 +7,17 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - not yet released
+
 ### Added
+
+- **Stellar adapter (`adapters/stellar`, new module).** A verify-in-Go model of
+  the CAP-0087 Soroban host functions `verify_sig_ml_dsa_{44,65,87}`, which are
+  live on Stellar mainnet since protocol 30. `Sign` and `VerifySig` take the full
+  message and an optional 0–255-byte context; every host rejection wraps
+  `ErrInvalidInput`. Tested against the 45 NIST ACVP cases the Soroban host
+  itself runs, pinned from the `rs-soroban-env` revision in `stellar-core
+  v30.0.0`. No contract was executed on a network.
 
 - **README status badges and Codecov coverage upload (CI/docs; no code
   change).** The README now carries CI, Codecov, pkg.go.dev, Go version,
@@ -34,13 +44,13 @@ All notable changes to chainpq are recorded here. The format follows
   same mnemonic (the honest current state). The true `bytes.Equal` parity
   assertion is `t.Skip`-gated behind a one-line `var` flip, to be enabled once a
   cosmos-sdk release ships #26872. cosmos-sdk pin unchanged (v0.55.2).
-- **Sui real-vector follow-up marker (test-only).** A new skipped
-  `adapters/sui/native_test.go#TestRealSuiVectorPending` documents the N3
-  follow-up gap (the single-key `0x07` envelope, `TransactionDigest` preimage,
-  and upgraded `0x03` multisig blob are still checked only against a synthetic
-  reimplementation of the pinned layout, not bytes Sui itself produced) and
-  records the exact capture procedure with the pinned `mainnet-v1.85.3` CLI, so
-  the follow-up is turnkey. No goldens changed.
+- **Sui CLI vectors (test-only).** `adapters/sui` now pins bytes emitted by the
+  official Sui CLI 1.85.3: a signed transaction and a 3-member weighted multisig.
+  The adapter's signing digest, `0x07` envelope, multisig address and `0x03` blob
+  match them byte for byte (`TestSuiCLISingleKeyVector`,
+  `TestSuiCLIMultisigVector`). This shows what Sui's tooling emits, not that a Sui
+  verifier accepted it: the CLI's offline verifier reports ML-DSA-65 as
+  unsupported, and nothing was submitted to a network.
 
 ### Changed
 
@@ -106,6 +116,16 @@ All notable changes to chainpq are recorded here. The format follows
   `wallet/wallet_test.go`; the only remaining in-tree mentions of the
   `…MLDSA65…` names are the wrapper definitions themselves and their dedicated
   same-package back-compat tests.)
+
+### Fixed
+
+- **Docs no longer understate what has shipped.** `docs/ROADMAP.md` and
+  `CLAUDE.md` still called the project "v0.1.0-alpha (not yet tagged)" after
+  `v0.1.0` was published; the README still said the Sui adapter emits no native
+  envelope and that Sui derivation was not implemented.
+- **Releases are always GitHub pre-releases.** `.goreleaser.yaml` used
+  `prerelease: auto`, which publishes a plain `v0.x` tag as a stable release; it
+  is now `true`, and the release footer names the actual tag.
 
 ## [0.1.0] - 2026-12-09
 

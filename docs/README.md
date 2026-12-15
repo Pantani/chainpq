@@ -25,12 +25,12 @@ chains through isolated adapters).
 | [COMPATIBILITY.md](COMPATIBILITY.md) | What has actually been tested: toolchain, FIPS mode, vector pins, ML-DSA constants, and per-adapter parity (byte sizes, digest encoding, limits, vuln status). |
 | [KEYRING.md](KEYRING.md) | The encrypted on-disk keyring: threat model, on-disk format, crypto recipe, subcommands. |
 | [LIBOQS-INTEROP.md](LIBOQS-INTEROP.md) | Differential-testing record against the Open Quantum Safe liboqs oracle (test-only, never a runtime dependency). |
-| [../adapters/README.md](../adapters/README.md) | The nine chain-isolated adapter submodules at a glance. |
+| [../adapters/README.md](../adapters/README.md) | The ten chain-isolated adapter submodules at a glance. |
 
 ## Security & assurance
 
 | Doc | What it answers |
 |-----|-----------------|
 | [SECURITY.md](SECURITY.md) | Status, scope, threat model, FIPS 140 modes, side-channel posture, signing randomness, memory wiping, and vulnerability disclosure. |
-| [DEPENDENCIES.md](DEPENDENCIES.md) | Every direct dependency of the root module and the nine adapters, its license and purpose, and `govulncheck` status (the test-only `interop/liboqs` module is excluded). |
+| [DEPENDENCIES.md](DEPENDENCIES.md) | Every direct dependency of the root module and the ten adapters, its license and purpose, and `govulncheck` status (the test-only `interop/liboqs` module is excluded). |
 | [ASSURANCE.md](ASSURANCE.md) | The pre-audit internal reviews: the whole-repo clean-code audit and the focused BIP-32 review. Not an independent audit. |

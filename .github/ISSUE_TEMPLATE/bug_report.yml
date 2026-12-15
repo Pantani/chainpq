@@ -42,6 +42,7 @@ body:
         - adapters/bitcoin
         - adapters/aptos
         - adapters/sui
+        - adapters/stellar
         - docs / other
     validations:
       required: true

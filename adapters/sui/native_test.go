@@ -13,11 +13,12 @@ import (
 	"github.com/Pantani/chainpq"
 	"github.com/Pantani/chainpq/adapters/sui"
 	"github.com/Pantani/chainpq/derivation"
+	"github.com/Pantani/chainpq/multisig"
 	"github.com/Pantani/chainpq/signature"
 )
 
 // nativeVectorFile is the adapter's pinned Sui vector set (address cases from the
-// Sui CLI keystore; see its PROVENANCE.json).
+// Sui CLI keystore plus signatures emitted by the CLI; see its PROVENANCE.json).
 const nativeVectorFile = "testdata/sui-mainnet-v1.85.3/vectors.json"
 
 // addressVectors mirrors the address_cases this suite consumes.
@@ -332,74 +333,143 @@ func TestSignTransactionErrors(t *testing.T) {
 	})
 }
 
-// --- Real-Sui vector capture (pending) --------------------------------------
+// --- Parity with bytes emitted by the Sui CLI -------------------------------
 
-// TestRealSuiVectorPending is a deliberately SKIPPED placeholder that records
-// the one open assurance gap for this adapter and the exact, turnkey procedure
-// to close it. It asserts nothing yet: the native single-key 0x07 envelope, the
-// TransactionDigest preimage, and the upgraded-multisig 0x03 wire blob are
-// currently checked only against an independent Go reimplementation of the
-// pinned Sui layout using SYNTHETIC keys/signatures (see the goldens in this
-// file and native_multisig_test.go, and the "not_verified" list in
-// testdata/sui-mainnet-v1.85.3/PROVENANCE.json). A misread BCS enum tag, field
-// order, or bitmap width would therefore pass the whole suite. Only bytes
-// emitted by Sui's own tooling can ground these formats in a second,
-// independent implementation.
-//
-// Why it is still skipped: producing those bytes requires CLIENT-SIDE signing
-// with an ML-DSA-65 key — a Sui RPC node never signs for you, and
-// dryRunTransactionBlock / executeTransactionBlock only consume an
-// already-signed envelope. So a real vector can only come from the Sui CLI
-// keytool (or a Sui SDK that supports scheme 0x07). The exact pinned release,
-// sui-mainnet-v1.85.3 (macos-arm64), was confirmed to carry ML-DSA-65 keytool
-// support (SignatureScheme value-enum "Ed25519 Secp256k1 Secp256r1 MLDSA65",
-// bech32 "suiprivkey" export, fastcrypto rev a58b298 matching PROVENANCE), but
-// executing that freshly downloaded binary was not permitted in the capture
-// environment, so no real bytes were obtained here.
-//
-// Turnkey capture procedure (run with the pinned sui-mainnet-v1.85.3 CLI):
-//
-//  1. Generate an ML-DSA-65 key, then import it into the keystore so the
-//     signing step can find it. In this pinned CLI `keytool generate` only
-//     writes a standalone `<addr>.key` file and prints the mnemonic — it does
-//     NOT populate sui.keystore, and `keytool sign` resolves `--address` only
-//     against the keystore. So two commands are needed:
-//     `sui keytool generate mldsa65`  (note the printed address; the suiprivkey
-//     is bech32 of 0x07||32-byte seed — the same seed keyFromSuiPrivKey already
-//     decodes for the address vectors)
-//     `sui keytool import --alias v1853 "<mnemonic printed by generate>" mldsa65`
-//     (treat the mnemonic as secret; default path m/94'/784'/0'/0'/0'). Then
-//     sign with `--address <addr>` or `--address v1853`.
-//  2. Single-key envelope + digest: sign opaque BCS TransactionData bytes
-//     `sui keytool sign --address <addr> --data <base64(txDataBCS)>` and record
-//     the emitted suiSignature (base64 of the 5262-byte 0x07||sig||pubkey
-//     envelope) and the reported transaction digest.
-//  3. Multisig 0x03 blob: build a weighted MultiSigPublicKey over >=2 generated
-//     mldsa65 keys with `sui keytool multi-sig-address`, sign the same tx with
-//     each member, then `sui keytool multi-sig-combine-partial-sig` to get the
-//     on-wire 0x03 signature, and record it with the member pubkeys/weights,
-//     threshold, and the reported multisig address.
-//  4. Pin the captured bytes under testdata/sui-mainnet-v1.85.3/ (extend
-//     vectors.json, or add a real_vectors.json — the latter also requires
-//     bumping pinnedFileCount in provenance_test.go, since TestPinnedFileDigests
-//     enforces an exact file count; extending vectors.json does not), add its
-//     SHA-256 to PROVENANCE.json "files" (TestPinnedFileDigests enforces this),
-//     and record the tool/version/command in PROVENANCE.
-//  5. Replace this skip with assertions:
-//     - sui.TransactionDigest(txDataBCS) == Sui's reported digest;
-//     - sui.VerifyTransaction(txDataBCS, envelope) == nil, sui.ParseSignature
-//     splits to the captured sig/pubkey, and sui.AddressHex(pubkey) == addr;
-//     - the rebuilt sui.MultisigPublicKey.AddressHex() == the captured multisig
-//     address, mpk.Bytes() matches, and mpk.VerifyTransaction(txDataBCS,
-//     blob) == nil against the captured 0x03 blob.
-//  6. Flip the matching PROVENANCE "not_verified" entries (the "checked against
-//     an independent reimplementation ... no on-chain artifact was captured"
-//     and "synthetic ... member keys and signatures" items; also the "No
-//     cross-check against a live Sui wallet or RPC" item if captured via RPC)
-//     into "confirmed".
-func TestRealSuiVectorPending(t *testing.T) {
+// cliVectors mirrors the cli_* sections of vectors.json: output of the official
+// Sui CLI 1.85.3 (see cli_capture in PROVENANCE.json). encoding/json decodes the
+// base64 strings into the []byte fields.
+type cliVectors struct {
+	Single struct {
+		Address   string `json:"address"`
+		PublicKey []byte `json:"public_key_base64"`
+		TxBytes   []byte `json:"tx_bytes"`
+		Digest    []byte `json:"digest"`
+		Signature []byte `json:"sui_signature"`
+	} `json:"cli_single_key"`
+	Multisig struct {
+		Weights   []uint8  `json:"weights"`
+		Threshold uint16   `json:"threshold"`
+		Address   string   `json:"address"`
+		TxBytes   []byte   `json:"tx_bytes"`
+		Digest    []byte   `json:"digest"`
+		Partials  [][]byte `json:"partial_signatures"`
+		Signature []byte   `json:"multisig_signature"`
+	} `json:"cli_multisig"`
+}
+
+func loadCLIVectors(t *testing.T) cliVectors {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Clean(nativeVectorFile))
+	if err != nil {
+		t.Fatalf("read vectors: %v", err)
+	}
+	var v cliVectors
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatalf("decode vectors: %v", err)
+	}
+	if len(v.Single.Signature) != sui.EnvelopeSize || len(v.Multisig.Partials) != 2 {
+		t.Fatalf("unexpected CLI vector shape: envelope %d bytes, %d partials", len(v.Single.Signature), len(v.Multisig.Partials))
+	}
+	return v
+}
+
+func requireDigest(t *testing.T, txDataBCS, want []byte) {
+	t.Helper()
+	got := sui.TransactionDigest(txDataBCS)
+	if !bytes.Equal(got[:], want) {
+		t.Fatalf("TransactionDigest = %x, Sui CLI reported %x", got, want)
+	}
+}
+
+// TestSuiCLISingleKeyVector checks the digest preimage, the 0x07 envelope and the
+// address against a transaction signed by the Sui CLI.
+func TestSuiCLISingleKeyVector(t *testing.T) {
 	t.Parallel()
-	t.Skip("real Sui-produced ML-DSA-65 vector not yet captured; see this test's doc comment for the turnkey procedure and PROVENANCE.json not_verified list")
+	v := loadCLIVectors(t).Single
+	requireDigest(t, v.TxBytes, v.Digest)
+	if err := sui.VerifyTransaction(v.TxBytes, v.Signature); err != nil {
+		t.Fatalf("VerifyTransaction(CLI envelope): %v", err)
+	}
+	sig, pub, err := sui.ParseSignature(v.Signature)
+	if err != nil {
+		t.Fatalf("ParseSignature: %v", err)
+	}
+	// The CLI prints public keys as flag || key.
+	if !bytes.Equal(append([]byte{sui.SchemeFlagMLDSA65}, pub...), v.PublicKey) {
+		t.Fatal("envelope public key differs from the key the CLI reported")
+	}
+	addr, err := sui.AddressHex(pub)
+	if err != nil {
+		t.Fatalf("AddressHex: %v", err)
+	}
+	if addr != v.Address {
+		t.Fatalf("AddressHex = %s, want %s", addr, v.Address)
+	}
+	env, err := sui.SerializeSignature(sig, pub)
+	if err != nil {
+		t.Fatalf("SerializeSignature: %v", err)
+	}
+	if !bytes.Equal(env, v.Signature) {
+		t.Fatal("SerializeSignature does not reproduce the CLI envelope")
+	}
+	tampered := append([]byte(nil), v.TxBytes...)
+	tampered[len(tampered)-1] ^= 0x01
+	if err := sui.VerifyTransaction(tampered, v.Signature); !errors.Is(err, chainpq.ErrVerification) {
+		t.Fatalf("tampered tx err = %v, want ErrVerification", err)
+	}
+}
+
+// cliMultisigKey rebuilds the CLI's multisig key from the pinned seeds.
+func cliMultisigKey(t *testing.T, weights []uint8, threshold uint16) *sui.MultisigPublicKey {
+	t.Helper()
+	cases := loadAddressVectors(t).AddressCases
+	if len(weights) != len(cases) {
+		t.Fatalf("%d weights for %d members", len(weights), len(cases))
+	}
+	members := make([]sui.MultisigMember, len(cases))
+	for i, c := range cases {
+		members[i] = sui.MultisigMember{PublicKey: keyFromSuiPrivKey(t, c.SuiPrivKey).PublicKey(), Weight: weights[i]}
+	}
+	mpk, err := sui.NewMultisigPublicKey(threshold, members)
+	if err != nil {
+		t.Fatalf("NewMultisigPublicKey: %v", err)
+	}
+	return mpk
+}
+
+// TestSuiCLIMultisigVector checks the multisig address and the 0x03 blob against
+// the Sui CLI: the adapter must assemble the CLI's partial signatures into the
+// CLI's exact bytes, which fixes every BCS tag, field order and width.
+func TestSuiCLIMultisigVector(t *testing.T) {
+	t.Parallel()
+	v := loadCLIVectors(t).Multisig
+	requireDigest(t, v.TxBytes, v.Digest)
+	mpk := cliMultisigKey(t, v.Weights, v.Threshold)
+	addr, err := mpk.AddressHex()
+	if err != nil {
+		t.Fatalf("AddressHex: %v", err)
+	}
+	if addr != v.Address {
+		t.Fatalf("multisig AddressHex = %s, want %s", addr, v.Address)
+	}
+	parts := make([]multisig.PartialSignature, len(v.Partials))
+	for i, env := range v.Partials {
+		sig, pub, err := sui.ParseSignature(env)
+		if err != nil {
+			t.Fatalf("ParseSignature(partial %d): %v", i, err)
+		}
+		parts[i] = multisig.PartialSignature{PublicKey: pub, Signature: sig}
+	}
+	blob, err := mpk.AssembleSignature(parts)
+	if err != nil {
+		t.Fatalf("AssembleSignature: %v", err)
+	}
+	if !bytes.Equal(blob, v.Signature) {
+		t.Fatal("AssembleSignature does not reproduce the CLI multisig blob")
+	}
+	if err := mpk.VerifyTransaction(v.TxBytes, v.Signature); err != nil {
+		t.Fatalf("VerifyTransaction(CLI multisig): %v", err)
+	}
 }
 
 // --- Secret hygiene ----------------------------------------------------------

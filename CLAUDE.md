@@ -5,7 +5,7 @@
 A post-quantum HD wallet interoperability laboratory. It derives keys with the
 **PQHD v0.1.0 draft** path, signs with **ML-DSA** (FIPS 204, via stdlib
 `crypto/mldsa`, Go 1.27+), and bridges the result to blockchains through isolated
-adapter submodules. Status: **v0.1.0-alpha, EXPERIMENTAL** — not audited, not
+adapter submodules. Status: **alpha (`v0.x`), EXPERIMENTAL** — not audited, not
 FIPS-certified, must not protect real funds.
 
 ## Layout

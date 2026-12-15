@@ -5,8 +5,8 @@ name: Release
 # (v*) is pushed. GoReleaser drives the build; see .goreleaser.yaml.
 #
 # Cut a release with an annotated, SSH-signed tag, e.g.:
-#   git tag -s v0.1.0-alpha -m "chainpq v0.1.0-alpha"
-#   git push origin v0.1.0-alpha
+#   git tag -s v0.2.0 -m "chainpq v0.2.0"
+#   git push origin v0.2.0
 
 on:
   push:

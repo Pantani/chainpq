@@ -1,6 +1,8 @@
 # chainpq Roadmap
 
-**Status: v0.1.0-alpha (not yet tagged) — EXPERIMENTAL.** chainpq is a
+**Status: alpha (`v0.x`, pre-release) — EXPERIMENTAL.** The first tag, `v0.1.0`,
+was published on 2026-12-09 as a pre-release; see
+[CHANGELOG.md](../CHANGELOG.md) for what has shipped since. chainpq is a
 post-quantum wallet interoperability laboratory built on the **PQHD v0.1.0
 draft** derivation. It has **not** been independently audited and must **not**
 protect real funds. Its ML-DSA primitive runs inside the CMVP-validated Go
@@ -25,12 +27,12 @@ an external blocker; **P3** is a known gap with a concrete obstacle.
 
 | ID | Next step | Prio | Type | Status / blocker |
 |----|-----------|:----:|------|------------------|
-| **N1** | **Track PQHD toward v1.0** and re-pin vectors+code as a unit | P0 | Spec / maintenance | Ongoing. No drift as of 2026-12-14 (pinned `c98c938`, 0 tags). One open upstream issue (**issue #7**, Backlog, no maintainer response) raises — as its *question 2* — whether to derive directly from the BIP-39 seed, skipping BIP-32; this is a backlog question, **not** an accepted direction, and no action follows until a maintainer signals intent. If accepted it would force a coordinated re-pin (spec text + vectors + code + PROVENANCE + CHANGELOG, one PR, never a bare bump) and invalidate current keys. (The same issue also floats a lower-category 12-word / 128-bit mnemonic mode — chainpq requires exactly 24 words today — and a single-static-key clarification.) |
-| **N2** | **Cosmos SDK BIP-85 convergence** (cosmos-sdk PR #26872) | P1 | Integration / track | PR open, derives on chainpq's **exact** PQHD path, but as of 2026-12-14 it is **open, unreleased, and blocked on two unresolved review change-requests**. The author reports a clean merge, but GitHub currently reports the PR as not mergeable (`mergeable_state` `dirty`) against `main`. No SDK release past v0.55.2 carries it — merge is **not imminent**, so the parity cross-check stays `t.Skip`-gated (`adapters/cosmos/pqhd_parity_test.go`). When it merges + ships: enable the `adapters/cosmos` parity cross-check and flip the "mnemonic-level diverges" caveat. |
-| **N3** | **Sui native-format mode** for `adapters/sui` | ✓ | Feature (adapter) | **Delivered 2026-12-09.** Native single-key envelope (flag `0x07`, 5262 B), intent-prefixed digest over the caller's BCS `TransactionData`, native address `Blake2b-256(0x07 ‖ pk)`, and upgraded weighted multisig (flag `0x03`, `u8` weights, `u16` threshold, ≤10 members), pinned to `mainnet-v1.85.3`. Verify-in-Go; no BCS `TransactionData` encoder (caller supplies those bytes). **Follow-up:** pin ≥1 real Sui-produced multisig / single-key vector — today only the single-key address is grounded in Sui-CLI output, while the multisig, digest, and envelope goldens are self-recomputed from synthetic keys, so a misread BCS enum tag / field order / bitmap width would pass the suite. As of 2026-12-14 `testnet/devnet-v1.86.0` exist but mainnet is still `mainnet-v1.85.3`; re-verify the `0x07` / digest / address / `0x03` multisig bytes are unchanged against `mainnet-v1.86.x` before any pin bump. |
+| **N1** | **Track PQHD toward v1.0** and re-pin vectors+code as a unit | P0 | Spec / maintenance | Ongoing. No drift as of 2026-12-15 (pinned `c98c938`, 0 tags). One open upstream issue (**issue #7**, Backlog, no maintainer response) raises — as its *question 2* — whether to derive directly from the BIP-39 seed, skipping BIP-32; this is a backlog question, **not** an accepted direction, and no action follows until a maintainer signals intent. If accepted it would force a coordinated re-pin (spec text + vectors + code + PROVENANCE + CHANGELOG, one PR, never a bare bump) and invalidate current keys. (The same issue also floats a lower-category 12-word / 128-bit mnemonic mode — chainpq requires exactly 24 words today — and a single-static-key clarification.) |
+| **N2** | **Cosmos SDK BIP-85 convergence** (cosmos-sdk PR #26872) | P1 | Integration / track | PR open, derives on chainpq's **exact** PQHD path, but as of 2026-12-15 it is **open, unreleased, and blocked on two unresolved review change-requests**. The author reports a clean merge, but GitHub currently reports the PR as not mergeable (`mergeable_state` `dirty`) against `main`. No SDK release past v0.55.2 carries it — merge is **not imminent**, so the parity cross-check stays `t.Skip`-gated (`adapters/cosmos/pqhd_parity_test.go`). When it merges + ships: enable the `adapters/cosmos` parity cross-check and flip the "mnemonic-level diverges" caveat. |
+| **N3** | **Sui native-format mode** for `adapters/sui` | ✓ | Feature (adapter) | **Delivered 2026-12-09.** Native single-key envelope (flag `0x07`, 5262 B), intent-prefixed digest over the caller's BCS `TransactionData`, native address `Blake2b-256(0x07 ‖ pk)`, and upgraded weighted multisig (flag `0x03`, `u8` weights, `u16` threshold, ≤10 members), pinned to `mainnet-v1.85.3`. Verify-in-Go; no BCS `TransactionData` encoder (caller supplies those bytes). **Real vectors pinned 2026-12-15:** the digest, `0x07` envelope, multisig address and `0x03` blob match bytes emitted by the official Sui CLI 1.85.3. **Follow-up:** get a signature accepted by a real Sui verifier (e.g. a testnet submission); the CLI's offline verifier reports ML-DSA-65 as unsupported. As of 2026-12-15 `testnet/devnet-v1.86.0` exist but mainnet is still `mainnet-v1.85.3`; re-verify the `0x07` / digest / address / `0x03` multisig bytes are unchanged against `mainnet-v1.86.x` before any pin bump. |
 | **N4** | **Pre-audit hardening** (statistical timing tests for the derivation path, etc.) | ◐ | Assurance | **Timing measurement delivered 2026-12-09** — dudect-style Welch t-test over `DeriveMLDSA65Seed` (`make test-timing`), no secret-content-dependent timing detectable (`\|t\| ≈ 0.1–1.2`); see [ASSURANCE.md §3](ASSURANCE.md#3-derivation-timing-measurement-2026-12-09). Optional extension: rotate the second secret across several values per run and report the max `\|t\|`. Other hardening toward the hard gate continues. |
-| **N5** | **Stellar verify-in-Go prototype** (CAP-0087, Soroban) | P2 | Feature (new adapter) | Actionable — CAP-0087 is **Implemented** on protocol 30 (mainnet-activation date to be confirmed against a primary stellar-core release note before pinning). Three Soroban host functions `verify_sig_ml_dsa_{44,65,87}(public_key, msg, signature, context)` do pure FIPS 204 `ML-DSA.Verify` over the **full message** (no chain digest), 0–255-byte context — mapping **exactly** to `signature.VerifyMLDSA65(pub, msg, sig, &signature.Options{Context: string(context)})`, so this adapter is smaller than the digest-shaped ones. Contract-verifier-shaped (no native account signer). Pin the CAP-0087 host-function signatures + the protocol-30 core release from `stellar/stellar-protocol` first. |
-| **N6** | **Ethereum ML-DSA precompile adapter re-point** (EIP-8051 `0x25` / EIP-8355 `0x13`) | P2 | Track → feature | Deferred (checked 2026-12-14): both ML-DSA EIPs remain **Draft**. **EIP-8051** ("Precompile for ML-DSA signature verification") targets **ML-DSA-65 + ML-DSA-87** at provisional precompiles `0x25`/`0x26`, in the **compressed FIPS 204 `pkEncode`** (1952 B / 2592 B) chainpq already emits, and **explicitly excludes ML-DSA-44**. Its message framing is now specified: EIP-8051 `Requires: EIP-7932` ("Secondary Signature Algorithms"), under which a non-32-byte message is `keccak256`-hashed to a 32-byte field (or used as-is if already 32 B), then `ML-DSA.Verify` runs with an **empty context** and the FIPS 204 pure `0x00 0x00` framing — mapping exactly to `signature.VerifyMLDSA65(pub, msg32, sig, &signature.Options{Context: ""})`. The earlier "digest-vs-message mapping unstated" caveat is therefore **resolved**. **EIP-8355**'s specification currently presents ML-DSA-44 verify test cases, and its ML-DSA-65/87 encoding is **not finalized** (Draft), which is the active reason to keep this item deferred. EIP-8052 is a *different* scheme (Falcon-512). Key format already matches (compressed FIPS 204) — the remaining blocker is Draft status + EIP-8355's unsettled 65/87 encoding, **not** chainpq's key format. Re-point only when an EIP reaches Review/Last Call with a stable, non-reverting encoding; do not re-point `adapters/ethereum` now. |
+| **N5** | **Stellar verify-in-Go prototype** (CAP-0087, Soroban) | ✓ | Feature (new adapter) | **Delivered 2026-12-15** as `adapters/stellar`. The old blocker is gone: Stellar **mainnet reports protocol version 30** (checked 2026-12-15 on two public endpoints), the version that exports `verify_sig_ml_dsa_{44,65,87}(public_key, msg, signature, context)`. `stellar.VerifySig` models all three over the **full message** with a 0–255-byte context, via `signature.Verify(scheme, …)`. Pinned to CAP-0087 and to the `rs-soroban-env` revision shipped in `stellar-core v30.0.0`; it agrees with the host on the 45 NIST ACVP cases the host itself runs. Contract-verifier-shaped: no native account signer. **Follow-up:** verify a chainpq signature through a real Soroban contract (local sandbox or testnet). |
+| **N6** | **Ethereum ML-DSA precompile adapter re-point** (EIP-8051 `0x25` / EIP-8355 `0x13`) | P2 | Track → feature | Deferred (checked 2026-12-14): both ML-DSA EIPs remain **Draft**. **EIP-8051** ("Precompile for ML-DSA signature verification") targets **ML-DSA-65 + ML-DSA-87** at provisional precompiles `0x25`/`0x26`, in the **compressed FIPS 204 `pkEncode`** (1952 B / 2592 B) chainpq already emits, and **explicitly excludes ML-DSA-44**. Its message framing is now specified: EIP-8051 `Requires: EIP-7932` ("Secondary Signature Algorithms"), under which a non-32-byte message is `keccak256`-hashed to a 32-byte field (or used as-is if already 32 B), then `ML-DSA.Verify` runs with an **empty context** and the FIPS 204 pure `0x00 0x00` framing — mapping exactly to `signature.Verify(derivation.MLDSA65, pub, msg32, sig, nil)`. The earlier "digest-vs-message mapping unstated" caveat is therefore **resolved**. **EIP-8355**'s specification currently presents ML-DSA-44 verify test cases, and its ML-DSA-65/87 encoding is **not finalized** (Draft), which is the active reason to keep this item deferred. EIP-8052 is a *different* scheme (Falcon-512). Key format already matches (compressed FIPS 204) — the remaining blocker is Draft status + EIP-8355's unsettled 65/87 encoding, **not** chainpq's key format. Re-point only when an EIP reaches Review/Last Call with a stable, non-reverting encoding; do not re-point `adapters/ethereum` now. |
 | **N7** | **Signing sigGen known-answer coverage** | P3 | Test hardening | Blocked: NIST ACVP sigGen cases carry only the expanded private key; `crypto/mldsa` imports the 32-byte seed only. sigVer is already pinned. Blocker now has a live marker — `signature.TestSigGenKATBlocked` locks the chainpq wrapper contract (`NewFromSeed` accepts only a 32-byte seed, so an expanded sigGen key cannot be loaded) and skips with the reason. It is a wrapper-contract check, not a backend-capability probe: unblocking still needs seed-carrying vectors or a separate backend check. |
 
 **Explicitly out of scope** (not near-term, each for a structural reason):
@@ -107,20 +109,22 @@ gate). See [SLIP10-DERIVATIONS.md](SLIP10-DERIVATIONS.md).
   `mainnet-v1.85.3`, checked against Sui's own CLI keystore vectors. Shares one
   SLIP-0010 core with NEAR in `internal/slip10mldsa`.
 
-**Adapters** (nine chain-isolated submodules, each its own `go.mod`): two Cosmos
+**Adapters** (ten chain-isolated submodules, each its own `go.mod`): two Cosmos
 ML-DSA-65 bridges (`cosmos`, `cosmos-next`, both @ `cosmos-sdk v0.55.2`) that do
 real signature/key-format + ADR-28 address derivation across two module graphs,
-plus seven verify-in-Go prototypes (Ethereum, Solana, Substrate, NEAR, Aptos,
-Sui, Bitcoin). Cosmos is derivation/format parity; the rest are integration
+plus eight verify-in-Go prototypes (Ethereum, Solana, Substrate, NEAR, Aptos,
+Sui, Bitcoin, Stellar). Cosmos is derivation/format parity; the rest are integration
 experiments, **not** protocol activation. `adapters/sui` additionally emits
 Sui's **native** byte formats (N3): the single-key signature envelope (flag
 `0x07`), the intent-prefixed digest, the native address, and the upgraded
 weighted multisig (flag `0x03`), pinned to `mainnet-v1.85.3` and still checked
-verify-in-Go. See [adapters/README.md](../adapters/README.md)
+verify-in-Go. `adapters/stellar` models the CAP-0087 host functions (N5) for all
+three parameter sets and matches the Soroban host's own verdicts on its 45 ACVP
+cases. See [adapters/README.md](../adapters/README.md)
 and the per-adapter detail in [COMPATIBILITY.md](COMPATIBILITY.md).
 
 **Hardening & supply chain**: benchmarks, extended fuzzing, `govulncheck` across
-all ten gate-harness modules — root plus the nine adapters; an eleventh module,
+all eleven gate-harness modules — root plus the ten adapters; a twelfth module,
 the test-only `interop/liboqs` cgo oracle, sits outside `make gates-all` and is
 gated by its own cgo-tagged CI job — (root now **0**; the 26 prior advisories were all
 non-reachable — flagged in required-but-uncalled modules, not an active risk —
@@ -134,20 +138,23 @@ test-only liboqs differential oracle ([LIBOQS-INTEROP.md](LIBOQS-INTEROP.md)).
 ## 3. Per-chain PQ scheme alignment (read the prototypes honestly)
 
 This section is the single source for chainpq's convergence picture; the README
-and COMPATIBILITY tables point here. Every adapter emits **ML-DSA-65** (scheme
-201) because that is what chainpq derives — but the chains diverge by *which*
-post-quantum scheme they adopt, and only a few converge. **A prototype adapter
+and COMPATIBILITY tables point here. Every adapter supports **ML-DSA-65**
+(scheme 201), chainpq's main parameter set, and only the Stellar adapter also
+signs and verifies ML-DSA-44 and ML-DSA-87. The chains themselves diverge by
+*which* post-quantum scheme they adopt, and only a few converge. **A prototype adapter
 existing for a chain does not mean that chain will natively verify a chainpq
 key.** _(Native-PQ status re-verified 2026-12-09 against each project's own
-releases and live network state.)_
+releases and live network state; Stellar added 2026-12-15.)_
 
 | Upstream scheme | Chains moving toward it | Relationship to chainpq |
 |-----------------|-------------------------|-------------------------|
 | **ML-DSA-65** (chainpq's) | Cosmos SDK (`mldsa65` key types) · NEAR (native access keys, **live on mainnet**, NEP-645) · Sui (native, **live on mainnet** since 2026-12-09, protocol 145, standalone + in the upgraded multisig format) | **convergent** — where a chainpq ML-DSA-65 key is or will be natively verifiable |
-| **ML-DSA-44 / 65 / 87** (Ethereum precompiles) | Ethereum (**EIP-8051** targets ML-DSA-65/87 at `0x25`/`0x26`, **excludes ML-DSA-44**, and now `Requires: EIP-7932` for message framing; **EIP-8355** Draft proposes all three at `0x12`/`0x13`/`0x14`, though its ML-DSA-65/87 encoding is not yet finalized; EIP-8052 is Falcon-512, not ML-DSA) | all Draft; both EIP-8051 (`0x25`) and EIP-8355 (`0x13`) use the **compressed FIPS 204 encoding chainpq already emits** (1952-byte ML-DSA-65). EIP-8051's framing maps to `signature.VerifyMLDSA65` (empty context) once the caller reduces a non-32-byte message to the 32-byte field with keccak256 (see N6); the open blocker is Draft status + EIP-8355's unfinalized ML-DSA-65/87 encoding, **not** key format |
+| **ML-DSA-44 / 65 / 87** (Stellar host functions) | Stellar (CAP-0087, **live on mainnet** with protocol 30) | **convergent inside contracts** — a Soroban contract can verify a chainpq signature as-is; native Stellar accounts still sign with ed25519 |
+| **ML-DSA-44 / 65 / 87** (Ethereum precompiles) | Ethereum (**EIP-8051** targets ML-DSA-65/87 at `0x25`/`0x26`, **excludes ML-DSA-44**, and now `Requires: EIP-7932` for message framing; **EIP-8355** Draft proposes all three at `0x12`/`0x13`/`0x14`, though its ML-DSA-65/87 encoding is not yet finalized; EIP-8052 is Falcon-512, not ML-DSA) | all Draft; both EIP-8051 (`0x25`) and EIP-8355 (`0x13`) use the **compressed FIPS 204 encoding chainpq already emits** (1952-byte ML-DSA-65). EIP-8051's framing maps to `signature.Verify` (ML-DSA-65, empty context) once the caller reduces a non-32-byte message to the 32-byte field with keccak256 (see N6); the open blocker is Draft status + EIP-8355's unfinalized ML-DSA-65/87 encoding, **not** key format |
 | **Hash-based / SLH-DSA / FN-DSA** | Aptos (AIP-137 = SLH-DSA), Polkadot, Sui vault track (SLH-DSA), Bitcoin PQ candidates | chainpq does not implement these (blocked on a Go stdlib backend) |
 
-**The genuine convergence bets are Cosmos, NEAR, and Sui.** NEAR and Sui verify
+**The genuine convergence bets are Cosmos, NEAR, Sui, and (inside contracts)
+Stellar.** NEAR and Sui verify
 native ML-DSA-65 on mainnet today; the Sui adapter now emits Sui's **native**
 single-key envelope, digest, address, and upgraded weighted multisig (**N3**,
 delivered — verify-in-Go, pinned to `mainnet-v1.85.3`; the caller still supplies
@@ -188,7 +195,7 @@ confirmation and sits under the hard gate.)
 | **Cosmos SDK** (`adapters/cosmos`) | Injective, Celestia (ADR-035), Sei (SIP-5, ML-DSA-44); Cosmos Hub Gaia v29.2.0 verifies ML-DSA-65 *counterparty* IBC headers (not Hub tx signing) | High — format/address bridge transfers; HRP + maturity differ per chain |
 | **EVM precompile** (`adapters/ethereum`, EIP-8355) | Polygon (ML-DSA-65 devnet), BNB (ML-DSA-44 PoC), Monad, Ethereum Classic (ECIP-1122) | High — same digest/encoding; all gated on EIP-8355 leaving Draft (**N6**) |
 | **Move native** (`adapters/sui`) | Sui is the ML-DSA-65 member; Aptos (AIP-137) is SLH-DSA, non-convergent | Sui mnemonic parity **delivered**; native-format mode (envelope, digest, address, weighted multisig) **delivered** (**N3**) |
-| **Standalone native** | NEAR (live); **Stellar** (Soroban, CAP-0087) | Stellar is a new-adapter candidate (**N5**) — contract-verifier-shaped, pure FIPS 204 verify over the full message (no chain-defined tx digest), mapping exactly to `signature.VerifyMLDSA65` |
+| **Standalone native** | NEAR (live); **Stellar** (Soroban, CAP-0087, live) | Stellar **delivered** (**N5**) — contract-verifier-shaped, pure FIPS 204 verify over the full message (no chain-defined tx digest), mapping exactly to `signature.Verify` |
 
 **Watch-only** (a proposal is moving but not stable enough to act): XRPL
 (ML-DSA-44 "Quantum" amendment, ~2028), Tezos (ML-DSA-44 Quantumnet testnet),

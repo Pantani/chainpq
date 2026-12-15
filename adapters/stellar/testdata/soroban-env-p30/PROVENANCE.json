@@ -1,0 +1,67 @@
+{
+  "scheme": "Stellar CAP-0087 ML-DSA verification host functions (Soroban, protocol 30), verified ENTIRELY IN GO",
+  "status": "chainpq EXPERIMENTAL - not audited, not for real funds. This adapter does not submit to or depend on a live Stellar network.",
+  "primary_sources": [
+    {
+      "repo": "stellar/stellar-protocol",
+      "commit": "1ae39233055a0fb94bb737650a39ede8d77d924c",
+      "retrieved": "2026-12-15",
+      "paths": {
+        "core/cap-0087.md": {
+          "sha256": "437a32775ced644a58a00d2c93b507c41a959bbfbcd91398858c1b04ebf03bc9",
+          "fixes": "host function names, exports A/B/C in module c, argument order, input lengths, 0-255-byte context, pure external ML-DSA.Verify over the full message, Crypto/InvalidInput on every rejection, protocol 30"
+        }
+      }
+    },
+    {
+      "repo": "stellar/stellar-core",
+      "tag": "v30.0.0",
+      "commit": "0e49751aa9ddf892302cca02cea7f3f5d97df9f1",
+      "retrieved": "2026-12-15",
+      "paths": {
+        "src/rust/soroban/p30": {
+          "fixes": "submodule pin: the protocol 30 host is stellar/rs-soroban-env @ 6e6c4a87f46c7fdab0c2e2be82901b1e32378223"
+        }
+      }
+    },
+    {
+      "repo": "stellar/rs-soroban-env",
+      "commit": "6e6c4a87f46c7fdab0c2e2be82901b1e32378223",
+      "license": "Apache-2.0",
+      "retrieved": "2026-12-15",
+      "paths": {
+        "soroban-env-host/src/crypto/ml_dsa.rs": {
+          "sha256": "106302dab96ec9e9f99551b8b138a585b99bb86982fac5715ff37b99f18d4201",
+          "fixes": "host check order (public key, signature, context, verification)"
+        },
+        "soroban-env-host/src/test/ml_dsa.rs": {
+          "sha256": "29c8a22bca0c35b3a284959adccb9ba878ba3666334b4d52b86463f2d394024e",
+          "fixes": "ml_dsa_acvp_sig_ver_external: the host runs these 45 cases, and every invalid one must trap with Crypto/InvalidInput"
+        },
+        "soroban-env-host/src/test/data/ml_dsa/acvp/ML-DSA-sigVer-FIPS204/internalProjection.json": {
+          "sha256": "47cdd6314c7f746d02421ffcba89d4dbc7bb875ac49e07a029fdfc26fba55437",
+          "fixes": "source of acvp-sigver.json"
+        }
+      }
+    }
+  ],
+  "network_observation": {
+    "date": "2026-12-15",
+    "fact": "Stellar mainnet (Public Global Stellar Network ; September 2015) reported protocol version 30",
+    "sources": [
+      "https://horizon.stellar.org/ current_protocol_version",
+      "https://mainnet.sorobanrpc.com getNetwork protocolVersion"
+    ]
+  },
+  "files": {
+    "acvp-sigver.json": {
+      "sha256": "86e059a1079620f7aa3ed126b537c3b2016cb372d0b518982f9a97bb3dbaf1c5",
+      "origin": "The external / pure NIST ACVP ML-DSA sigVer groups from the host test data above (45 cases, 15 per parameter set). Secret keys (sk) and unused fields are stripped. This is a different ACVP revision from signature/testdata/acvp: the two sets share no case."
+    }
+  },
+  "not_verified": [
+    "No signature was verified by a deployed Soroban contract or a live Stellar node.",
+    "Host CPU/memory budget metering is not modeled."
+  ],
+  "captured": "2026-12-15"
+}
