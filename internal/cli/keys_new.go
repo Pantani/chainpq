@@ -65,8 +65,7 @@ func emitNewFileMode(a *newKeysArgs, v publicView, stdout, stderr io.Writer) int
 	_, _ = fmt.Fprintf(stdout, "mnemonic written to %s (chmod 0600)\n", a.mnemonicOut)
 	_, _ = fmt.Fprintln(stdout, "KEEP THIS FILE OFFLINE — anyone who reads it controls the wallet.")
 	_, _ = fmt.Fprintln(stdout)
-	_ = writeView(stdout, v, false)
-	return ExitOK
+	return writeViewOrFail(stdout, stderr, "new", v, false)
 }
 
 // emitNewStdoutMode prints the mnemonic to stdout, bracketed by the warning
@@ -85,8 +84,7 @@ func emitNewStdoutMode(a *newKeysArgs, phrase string, v publicView, stdout, stde
 		_, _ = fmt.Fprintf(stderr, "chainpq keys new: write mnemonic: %v\n", err)
 		return ExitFail
 	}
-	_ = writeView(stdout, v, false)
-	return ExitOK
+	return writeViewOrFail(stdout, stderr, "new", v, false)
 }
 
 // writeJSONOrFail encodes v on stdout and reports any encode failure on

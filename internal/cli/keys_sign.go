@@ -129,8 +129,13 @@ func emitSign(a *signArgs, sig []byte, v publicView, stdout, stderr io.Writer) i
 	if a.asJSON {
 		return writeSignJSON(stdout, stderr, encoded, a.format, v)
 	}
-	_ = writeView(stdout, v, false)
-	_, _ = fmt.Fprintf(stdout, "signature (%s): %s\n", a.format, encoded)
+	if code := writeViewOrFail(stdout, stderr, "sign", v, false); code != ExitOK {
+		return code
+	}
+	if _, err := fmt.Fprintf(stdout, "signature (%s): %s\n", a.format, encoded); err != nil {
+		_, _ = fmt.Fprintf(stderr, "chainpq keys sign: write signature: %v\n", err)
+		return ExitFail
+	}
 	return ExitOK
 }
 

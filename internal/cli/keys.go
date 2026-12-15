@@ -71,11 +71,19 @@ func writeView(w io.Writer, v publicView, asJSON bool) error {
 	if asJSON {
 		return writeJSON(w, v)
 	}
-	_, _ = fmt.Fprintf(w, "scheme:      %s\n", v.Scheme)
-	_, _ = fmt.Fprintf(w, "path:        %s\n", v.Path)
-	_, _ = fmt.Fprintf(w, "fingerprint: %s\n", v.Fingerprint)
-	_, _ = fmt.Fprintf(w, "public_key:  %s\n", v.PublicKeyHex)
-	return nil
+	_, err := fmt.Fprintf(w, "scheme:      %s\npath:        %s\nfingerprint: %s\npublic_key:  %s\n",
+		v.Scheme, v.Path, v.Fingerprint, v.PublicKeyHex)
+	return err
+}
+
+// writeViewOrFail writes the public view and maps a write failure to ExitFail
+// with a diagnostic on stderr, so a closed pipe or full disk never exits 0.
+func writeViewOrFail(stdout, stderr io.Writer, cmd string, v publicView, asJSON bool) int {
+	if err := writeView(stdout, v, asJSON); err != nil {
+		_, _ = fmt.Fprintf(stderr, "chainpq keys %s: write output: %v\n", cmd, err)
+		return ExitFail
+	}
+	return ExitOK
 }
 
 // writeJSON writes a pretty-printed JSON object.
