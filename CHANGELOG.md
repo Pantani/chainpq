@@ -33,6 +33,10 @@ All notable changes to chainpq are recorded here. The format follows
   Stellar and NEAR contract tests every week, on demand, and on pull requests
   that touch them.
 
+- **External audit brief (docs).** `docs/AUDIT.md` gives an independent auditor
+  the scope, threat model, claims to test, open observations, and commands to
+  reproduce each check. No independent audit has taken place.
+
 ## [0.2.0] - 2026-12-16
 
 **The `adapters/<chain>` modules are source-only in this release.** The tag

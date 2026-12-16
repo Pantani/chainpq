@@ -216,7 +216,8 @@ variant), Hedera / TRON / XDC (FN-DSA/Falcon).
 production keys, or anything of value until **all three** hold:
 
 1. the PQHD derivation it targets reaches a **stable (v1.0, non-draft) release**,
-2. the implementation passes an **independent, third-party security audit**, and
+2. the implementation passes an **independent, third-party security audit**
+   (brief for the auditor: [AUDIT.md](AUDIT.md); no audit has taken place), and
 3. the release notes **drop the EXPERIMENTAL marker**.
 
 Using a standard-library primitive (`crypto/mldsa`) does **not** make the
