@@ -9,6 +9,19 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **External audit brief (docs).** `docs/AUDIT.md` gives an independent auditor
+  the scope, threat model, claims to test, open observations, and commands to
+  reproduce each check. No independent audit has taken place.
+
+## [0.2.0] - 2026-12-16
+
+**The `adapters/<chain>` modules are source-only in this release.** The tag
+publishes the root library and the `chainpq` CLI. Each adapter still resolves the
+core through a local `replace`, so none can be fetched with `go get` on its own;
+see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+### Added
+
 - **Sui's own verifier accepts chainpq signatures (`adapters/sui`; tests only,
   N3).** An opt-in test (`-tags suicli`) signs the pinned transactions with
   chainpq and has the official Sui CLI verify them offline. CLI 1.86.0 accepted
@@ -32,19 +45,6 @@ All notable changes to chainpq are recorded here. The format follows
 - **Scheduled contract checks (CI).** A new `Contract checks` workflow runs the
   Stellar and NEAR contract tests every week, on demand, and on pull requests
   that touch them.
-
-- **External audit brief (docs).** `docs/AUDIT.md` gives an independent auditor
-  the scope, threat model, claims to test, open observations, and commands to
-  reproduce each check. No independent audit has taken place.
-
-## [0.2.0] - 2026-12-16
-
-**The `adapters/<chain>` modules are source-only in this release.** The tag
-publishes the root library and the `chainpq` CLI. Each adapter still resolves the
-core through a local `replace`, so none can be fetched with `go get` on its own;
-see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
-
-### Added
 
 - **Stellar adapter (`adapters/stellar`, new module).** A verify-in-Go model of
   the CAP-0087 Soroban host functions `verify_sig_ml_dsa_{44,65,87}`, which are
