@@ -29,6 +29,10 @@ All notable changes to chainpq are recorded here. The format follows
   returned 0 for the invalid ones, and aborted on wrong lengths. Nothing was
   submitted to a network.
 
+- **Scheduled contract checks (CI).** A new `Contract checks` workflow runs the
+  Stellar and NEAR contract tests every week, on demand, and on pull requests
+  that touch them.
+
 ## [0.2.0] - 2026-12-16
 
 **The `adapters/<chain>` modules are source-only in this release.** The tag

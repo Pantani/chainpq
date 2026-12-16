@@ -1,0 +1,67 @@
+name: Contract checks
+
+# Runs chainpq signatures through contracts in the local Stellar and NEAR VMs
+# (interop/soroban, interop/nearvm). They need Rust and compile each chain's VM,
+# so they stay out of ci.yml: weekly, plus pull requests that touch them.
+
+on:
+  schedule:
+    # 07:00 UTC every Monday.
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/contracts.yml
+      - interop/soroban/**
+      - interop/nearvm/**
+      - adapters/stellar/**
+      - adapters/near/**
+      - signature/**
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    name: contract (${{ matrix.chain }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - chain: stellar
+            tag: soroban
+            test: TestSorobanContract
+          - chain: near
+            tag: nearvm
+            test: TestNearVMContract
+    env:
+      # The newest `rust-version` the two crates declare.
+      RUSTUP_TOOLCHAIN: "1.95.0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+
+      - name: Set up Rust
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo --version
+
+      - name: Verify chainpq signatures in a contract
+        working-directory: adapters/${{ matrix.chain }}
+        env:
+          TAG: ${{ matrix.tag }}
+          TEST: ${{ matrix.test }}
+        run: |
+          set -euo pipefail
+          go test -count=1 -tags "$TAG" -run "^${TEST}\$" -v . | tee "$RUNNER_TEMP/out.txt"
+          # `go test` also succeeds when -run matches nothing.
+          grep -q "^--- PASS: $TEST " "$RUNNER_TEMP/out.txt"
