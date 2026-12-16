@@ -28,10 +28,10 @@ never imported by the shipped library, its only direct requirement is the core
 via a local `replace`, and it is **excluded** from the per-module inventory
 below.
 
-`interop/soroban` is also test-only and excluded. It is a Rust crate, not a Go
-module, and its crates (`soroban-sdk` and its dependencies, pinned in
-`Cargo.lock`) are fetched only when someone runs that check. `govulncheck` does
-not cover them.
+`interop/soroban` and `interop/nearvm` are also test-only and excluded. They are
+Rust crates, not Go modules, and their dependencies (`soroban-sdk`,
+`near-vm-runner`, and what those need, pinned in each `Cargo.lock`) are fetched
+only when someone runs those checks. `govulncheck` does not cover them.
 
 ## Core library (root module)
 

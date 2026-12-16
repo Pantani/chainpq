@@ -1227,7 +1227,19 @@ each time. The ninth passes inputs from registers, which are not modeled. Source
 and hashes are in
 [`PROVENANCE.json`](../adapters/near/testdata/nearcore-2.15.1/PROVENANCE.json).
 
-- **No contract was executed**, on a network or in a local VM.
+- **A contract accepts chainpq signatures (run 2026-12-16).** A minimal contract
+  in NEAR's VM (`near-vm-runner` 0.39.1, the crate version of nearcore 2.15.1)
+  gave the expected outcome on 12 calls, under the mainnet configuration of both
+  protocol 87 and 89. The host returned 1 for fresh chainpq signatures over
+  short, empty, and 10,000-byte messages and for nearcore's own vector. It
+  returned 0 for a tampered signature, another message or key, a non-empty
+  context, and a pre-hashed message, and aborted with `MlDsaVerifyInvalidInput`
+  on wrong lengths. `MLDSAVerify` agreed on all 12. Under protocol 86 the
+  contract fails to link, as expected. The check is opt-in and needs Rust; see
+  [`interop/nearvm`](../interop/nearvm/README.md).
+- **Gas in that run:** about 0.6 Tgas for the whole call with a short message and
+  0.77 Tgas with 10,000 bytes, contract overhead included.
+- **Nothing ran on a network.** Accounts and storage were mocked.
 - **Gas is not modeled.** nearcore 2.15.1 lists 540 Ggas plus 11 Mgas per message
   byte, on top of the cost of reading the inputs.
 - **No replay protection.** The host binds only the message, so a contract must

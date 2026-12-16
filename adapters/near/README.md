@@ -64,7 +64,9 @@ since protocol 87 (nearcore 2.14.0); it is enabled on mainnet.
 ## What this adapter does NOT do
 
 - No native-verification path. It verifies in Go, not on NEAR: no contract
-  is deployed or executed, and gas is not modeled.
+  is deployed, and gas is not modeled. A contract in NEAR's VM, run
+  **locally**, does verify its signatures in an opt-in test: see
+  [`../../interop/nearvm`](../../interop/nearvm/README.md).
 - No real Borsh-serialized NEAR `Transaction`. The digest encoding is a
   prototype, modeled on what a WASM contract would commit to.
 - No real NEAR access-key or account id derivation.

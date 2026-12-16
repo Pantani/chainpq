@@ -22,6 +22,13 @@ All notable changes to chainpq are recorded here. The format follows
   invalid ones with the host's `Crypto/InvalidInput`. Nothing was submitted to a
   network.
 
+- **A NEAR contract accepts chainpq signatures (`interop/nearvm`; tests only,
+  N8).** An opt-in test (`-tags nearvm`, needs Rust) runs signatures from
+  `adapters/near` through a minimal contract in nearcore 2.15.1's VM, under
+  protocols 87 and 89. The `ml_dsa_verify` host function accepted the valid ones,
+  returned 0 for the invalid ones, and aborted on wrong lengths. Nothing was
+  submitted to a network.
+
 ## [0.2.0] - 2026-12-16
 
 **The `adapters/<chain>` modules are source-only in this release.** The tag
