@@ -47,6 +47,13 @@ const (
 	saltPrefix = "mnemonic"
 )
 
+// Seams over the wipe helpers so tests can observe which buffers are cleared.
+// Production code binds the real functions; only tests rebind them.
+var (
+	wipeBytes = wipe.Bytes
+	wipeInts  = wipe.Ints
+)
+
 // NewMnemonic24 returns a fresh 24-word English BIP-39 mnemonic backed by 256
 // bits of entropy read from crypto/rand. The caller is responsible for the
 // returned phrase; it is secret material and must not be logged.
@@ -56,7 +63,7 @@ func NewMnemonic24() (string, error) {
 		return "", fmt.Errorf("chainpq: read entropy: %w", err)
 	}
 	phrase := entropyToMnemonic(entropy)
-	wipe.Bytes(entropy)
+	wipeBytes(entropy)
 	return phrase, nil
 }
 
@@ -95,6 +102,7 @@ func validate(phrase string) error {
 	if err != nil {
 		return err
 	}
+	defer wipeInts(indices)
 	return verifyChecksum(indices)
 }
 
@@ -110,12 +118,15 @@ func validWordCount(n int) bool {
 }
 
 // wordsToIndices maps each word to its wordlist index, returning
-// chainpq.ErrInvalidMnemonic (without naming the word) on the first miss.
+// chainpq.ErrInvalidMnemonic (without naming the word) on the first miss. The
+// indices encode the entropy: the caller wipes the returned slice, and a miss
+// wipes the partial one here.
 func wordsToIndices(words []string) ([]int, error) {
 	indices := make([]int, len(words))
 	for i, w := range words {
 		idx, ok := wordIndex[w]
 		if !ok {
+			wipeInts(indices)
 			return nil, fmt.Errorf("%w: unknown word", chainpq.ErrInvalidMnemonic)
 		}
 		indices[i] = idx
@@ -125,9 +136,11 @@ func wordsToIndices(words []string) ([]int, error) {
 
 // verifyChecksum reconstructs the entropy+checksum bitstream from indices and
 // checks that the leading checksum bits equal the top bits of SHA-256(entropy),
-// per BIP-39. The entropy length is always a whole number of bytes.
+// per BIP-39. The entropy length is always a whole number of bytes. The decoded
+// entropy is wiped best-effort before return.
 func verifyChecksum(indices []int) error {
 	buf := indicesToBits(indices)
+	defer wipeBytes(buf)
 	entropyBytes := len(indices) * bitsPerWord / 33 * 4
 	checksumBits := len(indices) / 3
 	sum := sha256.Sum256(buf[:entropyBytes])
@@ -152,8 +165,10 @@ func entropyToMnemonic(entropy []byte) string {
 	buf := make([]byte, len(entropy)+1)
 	copy(buf, entropy)
 	buf[len(entropy)] = sum[0]
-	words := indicesToWords(readIndices(buf, wordCount24))
-	wipe.Bytes(buf)
+	indices := readIndices(buf, wordCount24)
+	wipeBytes(buf)
+	words := indicesToWords(indices)
+	wipeInts(indices)
 	return strings.Join(words, " ")
 }
 

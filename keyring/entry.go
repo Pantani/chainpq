@@ -121,11 +121,16 @@ type sealedPayload struct {
 }
 
 // marshalEntry renders an entryFile. json.MarshalIndent keeps the file
-// diffable by eye and small enough to inspect without tools.
+// diffable by eye and small enough to inspect without tools. It refuses
+// an entry larger than maxEntryBytes, which only an extremely long BIP-39
+// passphrase can produce, so Store never writes a file Load would reject.
 func marshalEntry(e entryFile) ([]byte, error) {
 	out, err := json.MarshalIndent(e, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("keyring: marshal entry: %w", err)
+	}
+	if len(out) >= maxEntryBytes {
+		return nil, fmt.Errorf("keyring: entry exceeds %d bytes; shorten the BIP-39 passphrase", maxEntryBytes)
 	}
 	return append(out, '\n'), nil
 }

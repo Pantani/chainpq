@@ -1,6 +1,7 @@
 package multisig
 
 import (
+	"encoding/binary"
 	"errors"
 	"math"
 	"runtime"
@@ -56,6 +57,35 @@ func TestParseSignatureRejectsHugeSignerCount(t *testing.T) {
 	})
 }
 
+// TestParsersRejectHugeCountsOn32Bit pins the bounds checks where int has 32
+// bits: a count or length above MaxInt32 must not turn negative, and adding one
+// to the cursor must not overflow, so neither can pass as small. On 64-bit
+// targets these inputs were always rejected; CI also runs this package with
+// GOARCH=386, where the previous int conversions let them through and panicked.
+func TestParsersRejectHugeCountsOn32Bit(t *testing.T) {
+	for _, n := range []uint32{math.MaxInt32, math.MaxInt32 + 1, math.MaxUint32} {
+		if countFits(n, 64) {
+			t.Fatalf("countFits(%d) with 64 bytes left: want false", n)
+		}
+		pub := binary.BigEndian.AppendUint32([]byte{encodingVersion, 0, 0, 0, 1}, n)
+		if _, err := ParsePubKey(pub); !errors.Is(err, ErrMalformed) {
+			t.Fatalf("ParsePubKey count %d: err = %v, want ErrMalformed", n, err)
+		}
+		sig := binary.BigEndian.AppendUint32([]byte{encodingVersion}, n)
+		if _, err := ParseSignature(sig); !errors.Is(err, ErrMalformed) {
+			t.Fatalf("ParseSignature count %d: err = %v, want ErrMalformed", n, err)
+		}
+		// One signer at index 0 whose signature length is n.
+		rec := binary.BigEndian.AppendUint32([]byte{encodingVersion, 0, 0, 0, 1, 0, 0, 0, 0}, n)
+		if _, err := ParseSignature(rec); !errors.Is(err, ErrMalformed) {
+			t.Fatalf("ParseSignature length %d: err = %v, want ErrMalformed", n, err)
+		}
+	}
+	if !countFits(8, 64) || countFits(9, 64) {
+		t.Fatal("countFits is off by one at the exact boundary")
+	}
+}
+
 // This file covers the defensive and otherwise-unreachable branches of the
 // multisig internals that the public-API and fuzz tests cannot drive: the
 // appendLen range panic, the structural guard on a hand-built Signature, and
@@ -70,7 +100,8 @@ func TestAppendLenRange(t *testing.T) {
 	// int64 literals keep math.MaxUint32(+1) from overflowing an int constant on
 	// a 32-bit builder; the values fit a 64-bit int at runtime where it matters.
 	t.Run("in range does not panic", func(t *testing.T) {
-		for _, n := range []int64{0, 1, math.MaxUint32} {
+		for _, n := range []int64{0, 1, math.MaxInt} {
+			n = min(n, math.MaxUint32) // the largest length int can hold here
 			func() {
 				defer func() {
 					if r := recover(); r != nil {
@@ -83,6 +114,9 @@ func TestAppendLenRange(t *testing.T) {
 	})
 	t.Run("out of range panics", func(t *testing.T) {
 		for _, n := range []int64{-1, math.MaxUint32 + 1} {
+			if int64(int(n)) != n {
+				continue // not representable where int has 32 bits
+			}
 			func() {
 				defer func() {
 					if r := recover(); r == nil {

@@ -70,6 +70,14 @@ jobs:
             GOOS="$os" GOARCH=amd64 go build ./...
           done
 
+      # The multisig parsers compare untrusted uint32 counts with int lengths.
+      # The wrong comparison only misbehaves where int has 32 bits, so the
+      # regression tests mean something only when they run there. Linux only:
+      # Go has no darwin/386 target.
+      - name: 32-bit tests — multisig (386)
+        if: runner.os == 'Linux'
+        run: GOARCH=386 go test ./multisig
+
       # FIPS position (docs/SECURITY.md "FIPS 140 modes"): fips140=on and the
       # frozen v1.26.0 module are supported. fips140=only is documented as
       # unsupported and is deliberately not run.

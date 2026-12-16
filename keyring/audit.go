@@ -35,6 +35,9 @@ const (
 	auditErrNameInvalid         = "name_invalid"
 	auditErrPublishedNotDurable = "published_not_durable"
 	auditErrMemoryBudget        = "memory_budget_exceeded"
+	auditErrNameMismatch        = "name_mismatch"
+	auditErrFingerprintMismatch = "fingerprint_mismatch"
+	auditErrEmptyKEK            = "empty_kek"
 	auditErrOther               = "other"
 )
 
@@ -72,6 +75,9 @@ var auditClassTable = []struct {
 	{ErrPublishedNotDurable, auditErrPublishedNotDurable},
 	{ErrMemoryBudgetExceeded, auditErrMemoryBudget},
 	{ErrCorrupt, auditErrCorrupt},
+	{ErrNameMismatch, auditErrNameMismatch},
+	{ErrFingerprintMismatch, auditErrFingerprintMismatch},
+	{ErrEmptyKEK, auditErrEmptyKEK},
 }
 
 // errClass maps an operation error to the coarse class recorded in the

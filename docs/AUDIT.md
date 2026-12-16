@@ -42,12 +42,12 @@ Line counts are non-test Go, measured on 2026-12-16.
 | Package | Lines | What to look at |
 |---------|------:|-----------------|
 | [`experimental/pqhdv010`](../experimental/pqhdv010) | 384 | PQHD derivation. `bip32.go` is the in-tree BIP-32 hardened derivation, the only in-tree code that combines keys arithmetically. |
-| [`mnemonic`](../mnemonic) | 288 | BIP-39 generation, validation, and seed. The entropy-to-words bit packing is in-tree. |
-| [`keyring`](../keyring) | 1379 | Encrypted storage: Argon2id, XChaCha20-Poly1305, file handling, audit log. |
+| [`mnemonic`](../mnemonic) | 303 | BIP-39 generation, validation, and seed. The entropy-to-words bit packing is in-tree. |
+| [`keyring`](../keyring) | 1501 | Encrypted storage: Argon2id, XChaCha20-Poly1305, file handling, audit log. |
 | [`wallet`](../wallet) | 223 | Public entry point. Owns the derived seed and its wiping. |
 | [`signature`](../signature) | 309 | Only wrapper around `crypto/mldsa`. |
 | [`internal/cli`](../internal/cli) | 1775 | Reads mnemonics and passphrases; writes mnemonic files. |
-| [`internal/wipe`](../internal/wipe) | 27 | The one zeroing helper. |
+| [`internal/wipe`](../internal/wipe) | 38 | The two zeroing helpers, for bytes and integers. |
 | [`derivation`](../derivation) | 118 | Path parameters and their validation. |
 
 ### Priority 2: other paths
@@ -57,7 +57,7 @@ Line counts are non-test Go, measured on 2026-12-16.
 | [`internal/slip10mldsa`](../internal/slip10mldsa) | 252 | SLIP-0010 derivation shared by the two packages below. |
 | [`experimental/nearnep649`](../experimental/nearnep649) | 264 | NEAR derivation. Not reachable from `wallet` or the CLI. |
 | [`experimental/suiv1853`](../experimental/suiv1853) | 263 | Sui derivation. Not reachable from `wallet` or the CLI. |
-| [`multisig`](../multisig) | 571 | k-of-n verification and two binary parsers that read untrusted input. Holds no secrets. |
+| [`multisig`](../multisig) | 567 | k-of-n verification and two binary parsers that read untrusted input. Holds no secrets. |
 
 ### Optional: chain adapters
 
@@ -110,7 +110,7 @@ with a key derived from the user's keyring passphrase (the KEK), and written to
 | Reader of logs, errors, or output | See anything the process prints or returns as an error | Reveal no secret. `keys new` printing the new mnemonic is the one intended exception. |
 | Sender of untrusted input | Choose messages, signatures, public keys, and multisig encodings | Reject bad input without a crash, a false accept, or an oversized allocation |
 | Thief of a keyring copy | Read every file in the keyring and guess passphrases offline | Make each guess cost one Argon2id run; a weak passphrase is still guessable |
-| Writer to the keyring directory | Change, swap, delete, or add files | Detect changes to an entry. Deletion, rollback, and swapped entries are not prevented (O1). |
+| Writer to the keyring directory | Change, swap, delete, or add files | Detect changes to an entry and refuse one stored under another name. Deletion and rollback to an older file of the same name are not prevented. |
 | Other local user | Use the same machine without the owner's permissions | Be stopped by file modes `0700` and `0600` |
 | Local timing observer | Time derivation and signing | Show no large content-dependent timing difference |
 
@@ -133,29 +133,37 @@ could fail.
 | **C5** | No secret reaches a log, error, `String()`, `%v`, or serialization | All priority 1 packages | `TestErrorsNoSecretLeak`, `TestValueFormatDoesNotLeakXi`, `TestValueFormatDoesNotLeakKey`, `TestAuditLogNeverContainsSecret` | Wrapped errors, reflection, copied structs, panics, and CLI usage errors that echo arguments |
 | **C6** | Verification accepts only a valid signature for the given scheme, key, message, and context | `signature.Verify` | `TestACVPSigVer`, `TestCrossSchemeDoesNotVerify`, `TestTamperRejected`, liboqs differential tests | Wrong lengths, scheme mix-ups, and context handling |
 | **C7** | Signing is always hedged; the public API offers no deterministic signing | `signature.Key.Sign` | `TestACVPSigGen` and `TestWycheproofSignSeed` check the backend's deterministic method, not the hedged path | Confirming no exported path reaches `SignDeterministic` |
-| **C8** | A keyring entry cannot be opened after its metadata or ciphertext changes | `keyring/crypto.go`, `canonicalMetadata` | `TestLoadRejectsTamperedMetadata`, `TestLoadWrongKEK` | Finding two files with equal authenticated data but different meaning; see O1 |
+| **C8** | A keyring entry cannot be opened after its metadata or ciphertext changes | `keyring/crypto.go`, `canonicalMetadata` | `TestLoadRejectsTamperedMetadata`, `TestLoadWrongKEK`, `TestReadsRejectCopiedEntry`, `TestLoadRejectsFingerprintMismatch` | Finding two files with equal authenticated data but different meaning |
 | **C9** | A tampered entry cannot force Argon2id beyond the memory budget | `validateBlob`, `loadInner` | `TestLoadRejectsEntryOverBudget`, `TestValidateBlob`, `FuzzLoadEntry` | Extreme parameters, huge files, and parallel loads |
 | **C10** | Storing an entry never replaces another and survives a crash | `writeEntry`, `publish` | `TestStoreConcurrentSameName`, `TestWriteTempFileFailures`, `TestWriteEntrySyncDirFails` | Races, symlinks, and unusual filesystems |
-| **C11** | The keyring refuses a directory open to other users | `checkDir` | `TestOpenRefusesPermissiveDir` | Symlinks, ACLs, directory ownership, and changes after the check |
+| **C11** | The keyring refuses a directory open to, or owned by, other users | `checkDir` | `TestOpenRefusesPermissiveDir`, `TestOpenRejectsForeignOwner` | Symlinks, ACLs, and changes after the check |
 | **C12** | Multisig needs at least k distinct members, each with a valid signature | `multisig.Verify` | `TestThresholdMatrix`, `TestVerifyRejectsOutOfRangeSigner` | Duplicate keys, index tricks, and mixed schemes |
-| **C13** | Multisig parsers are strict and bound their allocations | `ParsePubKey`, `ParseSignature` | `FuzzParsePubKey`, `FuzzParseSignature`, `TestParsePubKeyRejectsHugeMemberCount` | Finding two encodings for one value; see O7 for 32-bit builds |
+| **C13** | Multisig parsers are strict and bound their allocations | `ParsePubKey`, `ParseSignature` | `FuzzParsePubKey`, `FuzzParseSignature`, `TestParsePubKeyRejectsHugeMemberCount`, `TestParsersRejectHugeCountsOn32Bit` | Finding two encodings for one value, on 32-bit builds too |
 | **C14** | `Destroy` wipes the seed chainpq holds and stops further signing | `wallet.Destroy` | `TestDestroy` | Finding copies that survive, and use during a concurrent `Destroy` |
 
 ## 6. Open observations
 
-Found while writing this brief on 2026-12-16. None is fixed. O1 to O3 were
-reproduced with a throwaway test; O4 to O7 come from reading the code and were
-not reproduced. Please assess their severity rather than rediscover them.
+Found while writing this brief on 2026-12-16. Please assess severity rather than
+rediscover it.
 
 | ID | Observation | Consequence |
 |----|-------------|-------------|
-| **O1** | `keyring.Load(name)` does not check that the entry's authenticated name equals `name`. Copying `a.json` over `b.json` makes `Load("b")` succeed and return wallet `a`. | Someone who can write to the directory can make the user sign with a different wallet of theirs, if both entries use the same passphrase. The returned metadata does show the name `a`. |
-| **O2** | `Load` does not compare the restored wallet's fingerprint with the stored one. | If derivation changes, for example after a PQHD re-pin, an old entry opens without an error as a different key. Entries also carry no format version. |
-| **O3** | The `keyring` library accepts an empty KEK. Only the CLI rejects it. | A library caller with an unset variable stores an entry that anyone who can read the file can open. |
-| **O4** | `mnemonic` validation does not wipe the word indices or the buffer holding the decoded entropy (`verifyChecksum`). Generation wipes its byte buffers but not its indices. | An extra copy of the mnemonic's entropy stays in memory until it is reused. |
-| **O5** | Mnemonic validation looks words up in a map and branches on their index bits. [SECURITY.md](SECURITY.md#side-channel-posture) lists only the generation side of this. | The documented list of secret-dependent paths is incomplete. The timing test includes this step and found no difference between the mnemonics it compared. |
-| **O6** | The keyring reads entry files with no size limit, and checks the directory's mode but not its owner. | A writer to the directory can make a read use excessive memory. A directory owned by someone else is accepted if its mode is `0700` and it is readable, as when running as root. |
-| **O7** | The multisig parsers convert a `uint32` count to `int` before the bounds check. On 32-bit targets a large count becomes negative and passes it. | A crafted input could cause a panic on 32-bit builds. The code comments assume 64-bit targets, but nothing enforces that. |
+| **O2** (remainder) | Keyring entries carry no format or derivation version. | After a derivation change, `Load` refuses an old entry because its fingerprint differs, but cannot say which version wrote it. There is no migration path. |
+
+### Fixed since this brief was written
+
+The project fixed these itself. The fixes have had no independent review, so
+please check them too.
+
+| ID | Was | Now |
+|----|-----|-----|
+| **O1** | `keyring.Load("b")` returned wallet `a` after `a.json` was copied over `b.json`. | `Load`, `Get`, and `List` return `ErrNameMismatch`. `Get` and `List` take no KEK, so the metadata they return is still unauthenticated. |
+| **O2** | `Load` did not compare the restored wallet's fingerprint with the stored one. | It destroys the wallet and returns `ErrFingerprintMismatch`. The missing version is still open, above. |
+| **O3** | The `keyring` library accepted an empty KEK. | `Store` returns `ErrEmptyKEK`. `Load` still opens entries sealed that way earlier. |
+| **O4** | `mnemonic` left the word indices and the decoded entropy in memory. | Both are wiped, best effort. |
+| **O5** | [SECURITY.md](SECURITY.md#side-channel-posture) omitted the secret-dependent steps of mnemonic validation. | They are listed. The code still behaves that way. |
+| **O6** | The keyring read entry files of any size and did not check who owned the directory. | Files are capped at 1 MiB, and the directory must belong to the effective user. |
+| **O7** | The multisig parsers converted a `uint32` count to `int` before the bounds check. The package did not compile on 32-bit targets, which hid a panic there. | It compiles, the comparisons are exact, and CI runs its tests with `GOARCH=386`. |
 
 Known limits that are documented and accepted:
 
@@ -225,8 +233,8 @@ Questions on which a second opinion matters most:
   protecting a wallet mnemonic?
 - Is wiping worth its complexity, given that the mnemonic and the backend key
   cannot be wiped?
-- Should the keyring bind an entry to its file name and to the derivation
-  version, and how should existing entries migrate?
+- Should the keyring bind an entry to the derivation version, and how should
+  existing entries migrate?
 
 **Reporting.** Send findings through the private channel in
 [SECURITY.md](SECURITY.md#reporting-a-vulnerability-responsible-disclosure), not

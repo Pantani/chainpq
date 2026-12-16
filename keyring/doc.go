@@ -23,6 +23,8 @@
 // tampering with any public field on disk (name, scheme, coin type,
 // account, index, fingerprint, created_at) fails the tag check rather
 // than decrypting the sealed mnemonic under a swapped derivation path.
+// Reads also refuse a file stored under a different name, and Load refuses
+// a wallet whose fingerprint is not the stored one.
 //
 // # Cryptographic recipe
 //

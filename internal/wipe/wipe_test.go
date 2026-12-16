@@ -20,3 +20,16 @@ func TestBytesEmpty(t *testing.T) {
 	Bytes(nil)
 	Bytes([]byte{})
 }
+
+// TestInts confirms the integer wipe zeroes every element and accepts nil.
+func TestInts(t *testing.T) {
+	t.Parallel()
+	Ints(nil)
+	v := []int{1, 2, 2047}
+	Ints(v)
+	for i, n := range v {
+		if n != 0 {
+			t.Fatalf("v[%d] = %d, want 0", i, n)
+		}
+	}
+}

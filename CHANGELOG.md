@@ -13,6 +13,48 @@ All notable changes to chainpq are recorded here. The format follows
   the scope, threat model, claims to test, open observations, and commands to
   reproduce each check. No independent audit has taken place.
 
+- **32-bit test run (CI).** CI now also runs the `multisig` tests with
+  `GOARCH=386`.
+
+### Changed
+
+- **`keyring.Store` refuses an empty KEK** with the new `ErrEmptyKEK`; before,
+  only the CLI did. Entries already sealed under an empty KEK still load through
+  the library.
+
+- **The keyring directory must belong to the user running the command.** `Open`
+  returns `ErrInsecureDir` when another user owns it, even at mode `0700`. This
+  also refuses root on another user's keyring, for example under `sudo` or in a
+  container with a mounted volume. The text of `ErrInsecureDir` changed to cover
+  both cases.
+
+- **Keyring entry files are capped at 1 MiB.** A larger file is refused as
+  `ErrCorrupt`, and `Store` refuses to write one. Only an entry with a BIP-39
+  passphrase of hundreds of kilobytes is affected; such an entry no longer loads.
+
+### Fixed
+
+- **A copied entry file no longer opens as another wallet (`keyring`).** Copying
+  `a.json` over `b.json` made `Load("b")` return wallet `a`. `Load`, `Get`, and
+  `List` now return the new `ErrNameMismatch`. An entry file renamed by hand is
+  refused too; rename it back to open it.
+
+- **`keyring.Load` checks the wallet it derives.** If its fingerprint differs
+  from the stored one, for example after a derivation change, `Load` destroys the
+  wallet and returns the new `ErrFingerprintMismatch` instead of a different key.
+
+- **Mnemonic validation wipes the decoded entropy (`mnemonic`).** The entropy
+  buffer and the word indices are now cleared best-effort, and generation clears
+  its indices too.
+
+- **`multisig` builds and parses safely on 32-bit targets.** The package did not
+  compile where `int` has 32 bits, and its parsers would have panicked there on a
+  huge member count, signer count, or length. No 64-bit behavior changes.
+
+- **Docs.** `docs/SECURITY.md` now lists mnemonic validation among the
+  secret-dependent code paths. `docs/KEYRING.md` now covers the
+  `memory_budget_exceeded` audit class and the redaction of invalid names.
+
 ## [0.2.0] - 2026-12-16
 
 **The `adapters/<chain>` modules are source-only in this release.** The tag

@@ -32,7 +32,11 @@ directory that **already exists** must not grant any group or other
 access: the keyring refuses it with an error naming its mode and
 leaves it untouched, because a command (even a read) must not change
 permissions on a path it did not create. Fix it with `chmod 700 DIR`
-and retry. An `audit.log`
+and retry. The directory must also be **owned by the user running the
+command** (the effective uid), because its owner could widen the mode or
+replace entries at any time. This applies to root too: `sudo chainpq
+keyring ...` on another user's keyring is refused, as is a container
+running as root on a volume owned by someone else. An `audit.log`
 sits alongside the entry files; see [Audit log](#audit-log) below.
 
 ## Threat model
@@ -53,6 +57,10 @@ sits alongside the entry files; see [Audit log](#audit-log) below.
 - The KEK is **never** accepted as a command-line argument: the CLI
   rejects a missing or empty `--kek-env` variable so a shell with the
   variable unset cannot silently fall back to an empty-password KEK.
+  The library enforces the same rule: `Store` returns `ErrEmptyKEK` for
+  a nil or zero-length KEK. `Load` does not, so an entry that an earlier
+  build sealed under an empty KEK can still be opened through the
+  library and stored again under a real one.
 - The two KEK sources are **not byte-equivalent**. A KEK read from
   stdin is trimmed of surrounding whitespace (so a trailing newline
   from `echo` does not become part of it); a KEK read from
@@ -68,6 +76,21 @@ sits alongside the entry files; see [Audit log](#audit-log) below.
   time, so tampering with any of those fields on disk fails the tag
   check at Load rather than decrypting the sealed mnemonic under a
   swapped derivation path.
+- An entry answers only to the name it was stored under. `Load`, `Get`,
+  and `List` compare the name in the file with the file name and return
+  `ErrNameMismatch` when they differ, so copying `a.json` over `b.json`
+  cannot make a request for `b` return wallet `a`. This does not stop
+  someone who can write to the directory from deleting an entry or
+  restoring an older file of the same name.
+- `Load` returns a wallet only if its fingerprint equals the stored one.
+  If a later build derives a different key from the same inputs (a new
+  PQHD draft, for example), it destroys the wallet and returns
+  `ErrFingerprintMismatch`. Open the entry with the build that wrote it.
+- `Get` and `List` take no KEK, so the metadata they return is **not
+  authenticated**. Only a successful `Load` proves it.
+- Entry files are capped at 1 MiB. A larger file is refused as
+  `ErrCorrupt` without being read in full, and `Store` refuses to write
+  one (only a huge BIP-39 passphrase could reach the cap).
 - `chainpq` is **not** a hardware wallet: a keylogger, a swap file, or
   a core dump on a host compromised at this very moment can read the
   secrets the keyring touches. Treat the keyring as "a convenience
@@ -144,9 +167,10 @@ k, err := keyring.OpenWithOptions(dir, keyring.Options{
   data.
 - The visible metadata is bound into the AEAD tag as additional data.
   Any change to the stored metadata (name, scheme, coin type,
-  account, index, fingerprint, created_at) makes `Load` fail with
-  `ErrBadPassphrase` rather than decrypt under swapped derivation
-  parameters.
+  account, index, fingerprint, created_at) makes `Load` fail rather
+  than decrypt under swapped derivation parameters: with
+  `ErrNameMismatch` when the name no longer matches the file name, and
+  with `ErrBadPassphrase` otherwise.
 - Writes are atomic and fsynced: the tempfile is written, synced,
   hard-linked to its final name, and the containing directory is
   synced before the call returns. A power loss after `Store` returns
@@ -163,7 +187,9 @@ k, err := keyring.OpenWithOptions(dir, keyring.Options{
 - A wrong KEK, a tampered ciphertext, and tampered metadata are
   indistinguishable at the API boundary (all return
   `ErrBadPassphrase`): the AEAD's tag check cannot tell them apart,
-  and surfacing any of them would leak a signal to an attacker.
+  and surfacing any of them would leak a signal to an attacker. The
+  name check runs before decryption and compares public values only, so
+  it says nothing about the KEK.
 
 ## Entry name rules
 
@@ -190,9 +216,13 @@ Every operation (Store, Load, Delete) appends one JSON line to
   audit file, so lines never interleave.
 - The `err` field is the sentinel error **class** — one of
   `bad_passphrase`, `not_found`, `exists`, `corrupt`, `name_invalid`,
-  `published_not_durable`, `other` — never the decoded message. No
-  KEK, mnemonic, passphrase, salt, nonce, ciphertext, or derived key
-  appears anywhere in the log.
+  `name_mismatch`, `fingerprint_mismatch`, `empty_kek`,
+  `memory_budget_exceeded`, `published_not_durable`, `other` — never the
+  decoded message. No KEK, mnemonic, passphrase, salt, nonce,
+  ciphertext, or derived key appears anywhere in the log.
+- A name that fails validation is never logged. The `name` field then
+  reads `<redacted:invalid>`, because a caller may have passed a
+  mnemonic or another secret in place of the name.
 - An audit write failure never fails the main operation. If the disk
   is full or the file is unexpectedly gone, the next Store/Load
   proceeds and the audit entry is silently dropped. External rotation
@@ -295,8 +325,11 @@ if err != nil { ... }
 
 `Store`, `Load`, `Get`, `List`, and `Delete` are the whole public
 API. Errors are wrapped sentinels — compare with `errors.Is` against
-`ErrNotFound`, `ErrExists`, `ErrBadPassphrase`, `ErrCorrupt`, and
-`ErrNameInvalid`. No error carries secret material.
+`ErrNotFound`, `ErrExists`, `ErrBadPassphrase`, `ErrCorrupt`,
+`ErrNameInvalid`, `ErrNameMismatch`, `ErrFingerprintMismatch`,
+`ErrEmptyKEK`, `ErrMemoryBudgetExceeded`, `ErrInsecureDir`,
+`ErrUnsupportedPlatform`, and `ErrPublishedNotDurable`. No error carries
+secret material.
 
 ## Limits and what the keyring is **not**
 
@@ -316,4 +349,6 @@ API. Errors are wrapped sentinels — compare with `errors.Is` against
   (macOS Keychain, Linux Secret Service, Windows DPAPI). A future
   phase may surface that as an opt-in backend.
 - **Not export/import.** The entry file is the serialized format; a
-  move is `cp` + `rm`. A future phase may add a signed archive form.
+  move to another directory is `cp` + `rm`, keeping the file name. To
+  rename an entry, store it again under the new name. A future phase may
+  add a signed archive form.

@@ -25,3 +25,14 @@ func Bytes(b []byte) {
 	}
 	runtime.KeepAlive(b)
 }
+
+// Ints zeroes v in place, best-effort, with the same limits as Bytes. It
+// clears secrets held as integers, such as BIP-39 word indices.
+//
+//go:noinline
+func Ints(v []int) {
+	for i := range v {
+		v[i] = 0
+	}
+	runtime.KeepAlive(v)
+}

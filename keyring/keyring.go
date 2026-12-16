@@ -23,10 +23,17 @@ var (
 	osLink           = os.Link
 	checkPlatform    = platformSupported
 	osSyncDir        = syncDir
+	currentEUID      = os.Geteuid
+	restoreWallet    = wallet.Restore
 	osCreateTempFile = func(dir, pattern string) (tempFile, error) {
 		return os.CreateTemp(dir, pattern)
 	}
 )
+
+// maxEntryBytes caps the size of an entry file, on write and on read. A
+// normal entry is under 2 KiB; the cap leaves ample room for a very long
+// BIP-39 passphrase while keeping a planted file from exhausting memory.
+const maxEntryBytes = 1 << 20
 
 // tempFile is the subset of *os.File writeTempFile needs. The
 // osCreateTempFile seam lets tests inject a fake whose Write, Sync, or
@@ -102,8 +109,8 @@ func Open(dir string) (*File, error) {
 // OpenWithOptions prepares a File rooted at dir, creating the
 // directory at mode 0700 if it does not already exist. OpenWithOptions
 // always finishes by Stat-ing dir and refusing it, with a wrapped
-// ErrInsecureDir, if its mode grants any group/other bit, so the
-// on-disk invariant the docs promise — a 0700 directory containing 0600
+// ErrInsecureDir, if its mode grants any group/other bit or another user
+// owns it, so the on-disk invariant the docs promise — a 0700 directory containing 0600
 // entry files — holds whether the directory was pre-existing or
 // materialised through a TOCTOU race between OpenWithOptions's own Stat
 // and its own MkdirAll. It never changes the mode of a directory it did
@@ -175,8 +182,10 @@ func ensureDir(dir string) error {
 }
 
 // checkDir re-stats dir after ensureDir and refuses it when any
-// group/other bit is set. The re-stat is deliberate: another process
-// could have created dir with a permissive mode between ensureDir's
+// group/other bit is set or when the process's effective user does not
+// own it: an owner can widen the mode or replace entries at any time, so
+// 0700 only protects the caller when the caller is the owner. The
+// re-stat is deliberate: another process could have created dir with a permissive mode between ensureDir's
 // Stat and its MkdirAll, and os.MkdirAll accepts an already-present
 // directory without changing its mode. A directory ensureDir created
 // itself is 0700 (the umask can only clear bits), so a permissive mode
@@ -194,6 +203,9 @@ func checkDir(dir string) (*File, error) {
 		return nil, fmt.Errorf("%w: %s has mode %#o; remove group/other access (chmod 700)",
 			ErrInsecureDir, dir, perm)
 	}
+	if !ownedBy(info, currentEUID()) {
+		return nil, fmt.Errorf("%w: %s is owned by another user", ErrInsecureDir, dir)
+	}
 	return &File{Dir: dir}, nil
 }
 
@@ -201,9 +213,9 @@ func checkDir(dir string) (*File, error) {
 // wallet to compute its public fingerprint, and writes a new entry file
 // for name.
 //
-// It returns ErrNameInvalid when name is unsafe, ErrExists when name is
-// already taken, and a wrapped derivation/wallet error when the inputs
-// do not produce a valid wallet (bad mnemonic, scheme unsupported by
+// It returns ErrNameInvalid when name is unsafe, ErrEmptyKEK when kek is
+// empty, ErrExists when name is already taken, and a wrapped
+// derivation/wallet error when the inputs do not produce a valid wallet (bad mnemonic, scheme unsupported by
 // this build). On success it returns the Metadata written.
 //
 // Failure modes. Before the entry is published under its final name,
@@ -228,7 +240,7 @@ func (k *File) Store(name string, params derivation.Params, mnemonic, bip39Pass 
 // the caller saw (success or the exact error class) and keeps Store's
 // cyclomatic complexity within the project budget.
 func (k *File) storeInner(name string, params derivation.Params, mnemonic, bip39Pass string, kek []byte) (Metadata, error) {
-	if err := validateName(name); err != nil {
+	if err := validateStoreInput(name, kek); err != nil {
 		return Metadata{}, err
 	}
 	md, err := k.deriveMetadata(name, params, mnemonic, bip39Pass)
@@ -247,6 +259,19 @@ func (k *File) storeInner(name string, params derivation.Params, mnemonic, bip39
 		return Metadata{}, err
 	}
 	return md, nil
+}
+
+// validateStoreInput rejects an unsafe name and an empty KEK before Store
+// touches any secret. Load has no matching KEK check, so an entry that an
+// earlier build sealed under an empty KEK can still be opened and moved.
+func validateStoreInput(name string, kek []byte) error {
+	if err := validateName(name); err != nil {
+		return err
+	}
+	if len(kek) == 0 {
+		return ErrEmptyKEK
+	}
+	return nil
 }
 
 // canonicalMetadata produces the deterministic AAD seal and open bind
@@ -401,6 +426,10 @@ func syncDir(dir string) error {
 // reconstructed wallet plus the public Metadata. The reconstructed
 // wallet is owned by the caller; call Destroy on it when done. The
 // decrypted mnemonic and passphrase never leave this function.
+//
+// Load returns ErrNameMismatch when the file holds an entry stored under
+// another name, and ErrFingerprintMismatch when the entry decrypts but
+// this build derives a different wallet from it.
 func (k *File) Load(name string, kek []byte) (*wallet.Wallet, Metadata, error) {
 	w, md, err := k.loadInner(name, kek)
 	k.appendAudit(auditOpLoad, name, err)
@@ -451,16 +480,30 @@ func unsealAndRestore(e entryFile, kek []byte) (*wallet.Wallet, error) {
 		// decrypted plaintext and may quote a fragment of it.
 		return nil, fmt.Errorf("%w: payload", ErrCorrupt)
 	}
-	w, err := wallet.Restore(payload.Mnemonic, payload.Passphrase, e.Metadata.Params())
+	w, err := restoreWallet(payload.Mnemonic, payload.Passphrase, e.Metadata.Params())
 	if err != nil {
 		return nil, fmt.Errorf("keyring: restore %q: %w", e.Metadata.Name, err)
+	}
+	return matchFingerprint(w, e.Metadata)
+}
+
+// matchFingerprint returns w when it is the wallet md describes. Otherwise
+// it destroys w and returns ErrFingerprintMismatch. Both fingerprints are
+// public, so the comparison need not be constant-time.
+func matchFingerprint(w *wallet.Wallet, md Metadata) (*wallet.Wallet, error) {
+	if got := w.Fingerprint(); got != md.Fingerprint {
+		w.Destroy()
+		return nil, fmt.Errorf("%w: entry %q has %q, this build derives %q",
+			ErrFingerprintMismatch, md.Name, md.Fingerprint, got)
 	}
 	return w, nil
 }
 
 // Get returns the public Metadata of the named entry without decrypting
-// the sealed payload. It returns ErrNotFound when no such entry exists
-// and ErrCorrupt when the file cannot be parsed.
+// the sealed payload. It returns ErrNotFound when no such entry exists,
+// ErrCorrupt when the file cannot be parsed or is too large, and
+// ErrNameMismatch when it holds an entry stored under another name. Get
+// has no KEK, so it cannot authenticate the metadata it returns.
 func (k *File) Get(name string) (Metadata, error) {
 	if err := validateName(name); err != nil {
 		return Metadata{}, err
@@ -472,23 +515,52 @@ func (k *File) Get(name string) (Metadata, error) {
 	return e.Metadata, nil
 }
 
-// readEntry reads and parses one entry file by name.
+// readEntry reads and parses one entry file by name, and refuses a file
+// whose own metadata names a different entry. The error names only the
+// requested entry: the stored name is unauthenticated file content.
 func (k *File) readEntry(name string) (entryFile, error) {
-	data, err := os.ReadFile(k.pathOf(name))
+	data, err := readCapped(k.pathOf(name))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return entryFile{}, fmt.Errorf("%w: %q", ErrNotFound, name)
 		}
 		return entryFile{}, fmt.Errorf("keyring: read %q: %w", name, err)
 	}
-	return unmarshalEntry(data)
+	e, err := unmarshalEntry(data)
+	if err != nil {
+		return entryFile{}, err
+	}
+	if e.Metadata.Name != name {
+		return entryFile{}, fmt.Errorf("%w: %q", ErrNameMismatch, name)
+	}
+	return e, nil
+}
+
+// readCapped reads the file at path, refusing more than maxEntryBytes with
+// ErrCorrupt. It limits the read itself rather than trusting a Stat, so a
+// file that grows meanwhile is still bounded.
+func readCapped(path string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // path is built from a validated entry name.
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close() //nolint:errcheck // read-only handle.
+	data, err := io.ReadAll(io.LimitReader(f, maxEntryBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxEntryBytes {
+		return nil, fmt.Errorf("%w: larger than %d bytes", ErrCorrupt, maxEntryBytes)
+	}
+	return data, nil
 }
 
 // List returns every entry's Metadata in deterministic alphabetical
 // order by name. Non-entry files in the directory (temp files,
-// dotfiles, non-.json files) are ignored. A corrupt entry file returns
-// ErrCorrupt wrapping the file name, so one bad file is reported
-// instead of silently hiding the rest.
+// dotfiles, non-.json files) are ignored. One bad file fails the whole
+// call, so it is reported rather than silently left out: ErrCorrupt when
+// it cannot be parsed, ErrNameMismatch when it holds an entry stored
+// under another name.
 func (k *File) List() ([]Metadata, error) {
 	entries, err := os.ReadDir(k.Dir)
 	if err != nil {
