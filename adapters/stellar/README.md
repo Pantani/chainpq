@@ -46,8 +46,10 @@ module and `github.com/Pantani/chainpq`, pointing at a checkout.
 
 ## What this adapter does NOT do
 
-- No transaction building, XDR encoding, or contract code.
-- No execution in a Soroban sandbox or network.
+- No transaction building, XDR encoding, or deployable contract.
+- No execution on a network. A contract in the **local** Soroban VM does verify
+  its signatures, in an opt-in test: see
+  [`../../interop/soroban`](../../interop/soroban/README.md).
 - No CPU-budget metering.
 - No Stellar key derivation or address.
 
