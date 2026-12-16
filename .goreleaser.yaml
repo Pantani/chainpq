@@ -1,8 +1,9 @@
 # GoReleaser config for the chainpq CLI (cmd/chainpq).
 #
-# Builds the `chainpq` binary for the major platforms and attaches the archives,
-# checksums, and generated notes to a GitHub Release whenever a `v*` tag is
-# pushed (see .github/workflows/release.yml).
+# Builds the `chainpq` binary for the major platforms and attaches the archives
+# and checksums to a GitHub Release whenever a `v*` tag is pushed. The release
+# notes are the tag's CHANGELOG.md section, passed with --release-notes by
+# .github/workflows/release.yml (see scripts/release-notes.sh).
 #
 # EXPERIMENTAL: chainpq is alpha software — unaudited, not FIPS-certified, and
 # must never protect real funds. The release footer repeats this.
@@ -72,35 +73,6 @@ checksum:
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
-
-changelog:
-  # Build release notes from the commit history between tags. The project uses
-  # Conventional Commits, so group by type and drop the noise.
-  sort: asc
-  use: github
-  filters:
-    exclude:
-      - "^docs:"
-      - "^test:"
-      - "^chore:"
-      - "^ci:"
-      - "^style:"
-      - "^refactor:"
-      - "merge conflict"
-      - "^Merge branch"
-      - "^Merge pull request"
-  groups:
-    - title: Features
-      regexp: '^.*?feat(\(.+\))??!?:.+$'
-      order: 0
-    - title: Bug fixes
-      regexp: '^.*?fix(\(.+\))??!?:.+$'
-      order: 1
-    - title: Performance
-      regexp: '^.*?perf(\(.+\))??!?:.+$'
-      order: 2
-    - title: Others
-      order: 999
 
 release:
   github:

@@ -7,17 +7,7 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
-### Added
-
-- **NEAR `ml_dsa_verify` host-function model (`adapters/near`, N8).**
-  `SignMessage` and `MLDSAVerify` model, in Go, the function NEAR contracts can
-  call to verify ML-DSA-65 since protocol 87: full message, empty context.
-  `MLDSAVerify` separates an invalid signature (`false`, nil error) from a host
-  abort on a wrong length (`ErrHostAbort`). Checked against the test vector and
-  outcomes in nearcore 2.15.1's own host tests. No contract was executed and gas
-  is not modeled.
-
-## [0.2.0] - 2026-12-15
+## [0.2.0] - 2026-12-16
 
 **The `adapters/<chain>` modules are source-only in this release.** The tag
 publishes the root library and the `chainpq` CLI. Each adapter still resolves the
@@ -33,6 +23,14 @@ see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
   `ErrInvalidInput`. Tested against the 45 NIST ACVP cases the Soroban host
   itself runs, pinned from the `rs-soroban-env` revision in `stellar-core
   v30.0.0`. No contract was executed on a network.
+
+- **NEAR `ml_dsa_verify` host-function model (`adapters/near`, N8).**
+  `SignMessage` and `MLDSAVerify` model, in Go, the function NEAR contracts can
+  call to verify ML-DSA-65 since protocol 87: full message, empty context.
+  `MLDSAVerify` separates an invalid signature (`false`, nil error) from a host
+  abort on a wrong length (`ErrHostAbort`). Checked against the test vector and
+  outcomes in nearcore 2.15.1's own host tests. No contract was executed and gas
+  is not modeled.
 
 - **NIST ACVP ML-DSA sigGen known-answer vectors (`signature`; tests only,
   N7).** The 90 deterministic, seed-format cases of NIST's
@@ -177,6 +175,10 @@ see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
   `CLAUDE.md` still called the project "v0.1.0-alpha (not yet tagged)" after
   `v0.1.0` was published; the README still said the Sui adapter emits no native
   envelope and that Sui derivation was not implemented.
+- **A release no longer publishes untested commits (CI only).** A `v*` tag now
+  runs the full CI workflow before GoReleaser, whose version is pinned. The
+  release body is this file's section for the tag, instead of a commit list that
+  dropped some changes and listed dependency noise; a tag with no section fails.
 - **Releases are always GitHub pre-releases.** `.goreleaser.yaml` used
   `prerelease: auto`, which publishes a plain `v0.x` tag as a stable release; it
   is now `true`, and the release footer names the actual tag.
