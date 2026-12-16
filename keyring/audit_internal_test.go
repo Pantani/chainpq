@@ -23,7 +23,11 @@ func TestErrClassMap(t *testing.T) {
 		{ErrExists, auditErrExists},
 		{ErrNameInvalid, auditErrNameInvalid},
 		{ErrPublishedNotDurable, auditErrPublishedNotDurable},
+		{ErrMemoryBudgetExceeded, auditErrMemoryBudget},
 		{ErrCorrupt, auditErrCorrupt},
+		{ErrNameMismatch, auditErrNameMismatch},
+		{ErrFingerprintMismatch, auditErrFingerprintMismatch},
+		{ErrEmptyKEK, auditErrEmptyKEK},
 		{errors.New("some other error"), auditErrOther},
 	}
 	for _, tc := range cases {

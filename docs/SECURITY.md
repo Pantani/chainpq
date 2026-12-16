@@ -168,6 +168,12 @@ known secret-dependent paths are:
 - **BIP-39 mnemonic encoding** (`mnemonic`): `readIndex` branches on entropy
   bits and `indicesToWords` indexes the word list with secret-derived indices.
   This is inherent to turning entropy into words.
+- **BIP-39 mnemonic validation** (`mnemonic`): the reverse direction.
+  `wordsToIndices` looks each word up in a Go map, whose hashing and probing
+  depend on the word, and stops at the first unknown one; `writeIndex` branches
+  on the bits of each index; and the checksum comparison returns early on a
+  mismatch. It runs on every `Validate` and every wallet restore, so it handles
+  valid, secret mnemonics.
 - **Hardened BIP-32 derivation** (`experimental/pqhdv010/bip32.go`): `newMaster`
   and `combine` take an early error return (`errUnusableSeed` / `errInvalidChild`)
   when a derived scalar overflows the group order `n` or is zero. These are the
@@ -258,7 +264,8 @@ handles sharing one secret, so `Destroy` on one does not retire the other.
 
 chainpq zeroes intermediate secret buffers where it can. All packages (wallet,
 derivation, BIP-32, and the BIP-39 `mnemonic` encoder) clear secrets through one
-centralized helper, `internal/wipe.Bytes`, which sits behind a `//go:noinline`
+centralized package, `internal/wipe` (`Bytes` for buffers, `Ints` for BIP-39
+word indices), whose functions sit behind a `//go:noinline`
 boundary with a trailing `runtime.KeepAlive`, discouraging the compiler from
 eliminating the zeroing stores as dead; neither directive is a language-level
 guarantee that the stores are retained — so **this is still best-effort only.**

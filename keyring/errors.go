@@ -17,12 +17,14 @@ var (
 	// ErrBadPassphrase reports that the supplied KEK did not decrypt the
 	// entry. It never distinguishes between a wrong KEK, a tampered
 	// ciphertext, and tampered metadata (the Metadata is bound into the
-	// AEAD as additional data), because the AEAD's tag check cannot tell
+	// AEAD as additional data; a changed name is caught earlier, as
+	// ErrNameMismatch), because the AEAD's tag check cannot tell
 	// them apart and surfacing either would leak a signal to an attacker.
 	ErrBadPassphrase = errors.New("keyring: wrong passphrase or ciphertext integrity failure")
 
 	// ErrCorrupt reports that an entry file is unreadable: malformed JSON,
-	// a field outside its declared range, or a version this build does not
+	// a field outside its declared range, a file over the size
+	// limit, or a version this build does not
 	// recognize. The error wraps the underlying parse error; it never
 	// carries ciphertext or key material.
 	ErrCorrupt = errors.New("keyring: entry file is corrupt or has an unsupported version")
@@ -33,6 +35,25 @@ var (
 	// <name>.json file, so the name must be safe on every supported
 	// filesystem and must not enable path traversal.
 	ErrNameInvalid = errors.New("keyring: invalid entry name")
+
+	// ErrNameMismatch reports that an entry file holds an entry stored
+	// under a different name: the file was copied or renamed inside the
+	// keyring directory, or its metadata was edited. Load, Get, and List
+	// refuse it so a request for one wallet never returns another. The
+	// error names the requested entry only.
+	ErrNameMismatch = errors.New("keyring: entry file was stored under a different name")
+
+	// ErrFingerprintMismatch reports that an entry decrypted correctly
+	// but the wallet derived from it is not the one that was stored: this
+	// build derives a different key from the same inputs (a changed PQHD
+	// draft, for example). Load destroys that wallet and returns this
+	// error. The entry itself is intact and the build that wrote it can
+	// still open it.
+	ErrFingerprintMismatch = errors.New("keyring: derived wallet does not match the stored fingerprint")
+
+	// ErrEmptyKEK reports that Store was called with a nil or zero-length
+	// KEK, which would leave the entry open to anyone who can read it.
+	ErrEmptyKEK = errors.New("keyring: empty key-encryption key")
 
 	// ErrMemoryBudgetExceeded reports that an entry's stored
 	// Argon2id memory parameter exceeds the caller's configured
@@ -45,11 +66,11 @@ var (
 	ErrMemoryBudgetExceeded = errors.New("keyring: entry's argon2id memory exceeds caller budget")
 
 	// ErrInsecureDir reports that the keyring directory already exists
-	// with a mode that grants group or other access. Open refuses it
-	// rather than changing the mode of a directory it did not create;
-	// the owner narrows it (chmod 700) and retries. The error names the
-	// directory and its mode, neither of which is secret.
-	ErrInsecureDir = errors.New("keyring: directory is accessible to group or other")
+	// with a mode that grants group or other access, or that another user
+	// owns it. Open refuses it rather than changing a directory it did
+	// not create; the owner narrows it (chmod 700) and retries. The error
+	// names the directory and the reason, neither of which is secret.
+	ErrInsecureDir = errors.New("keyring: directory is not private to the current user")
 
 	// ErrUnsupportedPlatform reports that the keyring refuses to run on
 	// this operating system. Its guarantees (0700 directory, 0600 entry

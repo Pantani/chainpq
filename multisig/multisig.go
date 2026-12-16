@@ -16,18 +16,15 @@ import (
 // misinterpreting an old blob; Parse rejects any other version.
 const encodingVersion = 0x01
 
-// minMemberRecord and minSignerRecord are the smallest byte lengths a single
-// member or signer record can occupy in a canonical encoding: a 4-byte scheme
-// (or signer index) plus a 4-byte length prefix, with a zero-length key or
-// signature. readMembers and readSigners use them to reject a count that cannot
-// possibly fit in the remaining bytes before allocating, so a crafted blob with
-// a huge count cannot drive an unbounded pre-allocation (memory-amplification
-// DoS): without the check a ~9-byte blob declaring count 0xFFFFFFFF would
-// request tens of gigabytes before the first short read is detected.
-const (
-	minMemberRecord = 8
-	minSignerRecord = 8
-)
+// minRecord is the smallest byte length a member or signer record can occupy in
+// a canonical encoding: a 4-byte scheme (or signer index) plus a 4-byte length
+// prefix, with a zero-length key or signature. countFits uses it to reject a
+// count that cannot possibly fit in the remaining bytes before allocating, so a
+// crafted blob with a huge count cannot drive an unbounded pre-allocation
+// (memory-amplification DoS): without the check a ~9-byte blob declaring count
+// 0xFFFFFFFF would request tens of gigabytes before the first short read is
+// detected.
+const minRecord = 8
 
 var (
 	// ErrNoMembers indicates an empty member set passed to New.
@@ -210,11 +207,7 @@ func ParsePubKey(b []byte) (*PubKey, error) {
 // readMembers decodes count member records (scheme + length-prefixed public
 // key) from r. It returns a wrapped ErrMalformed on a short or ill-formed blob.
 func readMembers(r *reader, count uint32) ([]Member, error) {
-	// int(count) is exact on the 64-bit targets chainpq supports (a uint32
-	// always fits), matching the int(n) idiom lenPrefixed already uses; comparing
-	// against remaining()/minMemberRecord (a non-negative int) avoids an
-	// int->uint64 conversion while bounding the pre-allocation to the input size.
-	if int(count) > r.remaining()/minMemberRecord {
+	if !countFits(count, r.remaining()) {
 		return nil, fmt.Errorf("%w: member count %d exceeds remaining bytes", ErrMalformed, count)
 	}
 	members := make([]Member, 0, count)
@@ -230,6 +223,13 @@ func readMembers(r *reader, count uint32) ([]Member, error) {
 		members = append(members, Member{Scheme: derivation.Scheme(scheme), PublicKey: pub})
 	}
 	return members, nil
+}
+
+// countFits reports whether count member or signer records can fit in remaining
+// bytes, which bounds a pre-allocation to the input size. Both sides
+// widen to int64, so the comparison is exact where int has 32 bits too.
+func countFits(count uint32, remaining int) bool {
+	return int64(count) <= int64(remaining/minRecord)
 }
 
 // reader is a bounds-checked cursor over a canonical encoding. Every read
@@ -275,7 +275,7 @@ func (r *reader) lenPrefixed() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.pos+int(n) > len(r.buf) || int(n) < 0 {
+	if int64(n) > int64(r.remaining()) {
 		return nil, fmt.Errorf("%w: length %d overruns buffer", ErrMalformed, n)
 	}
 	out := make([]byte, n)
@@ -297,7 +297,7 @@ func (r *reader) remaining() int { return len(r.buf) - r.pos }
 // because every length written here is a small, validated count or a fixed
 // ML-DSA key/signature size (all far below MaxUint32), never attacker-controlled.
 func appendLen(b []byte, n int) []byte {
-	if n < 0 || n > math.MaxUint32 {
+	if n < 0 || int64(n) > math.MaxUint32 {
 		panic("chainpq/multisig: length does not fit in uint32")
 	}
 	return binary.BigEndian.AppendUint32(b, uint32(n))
