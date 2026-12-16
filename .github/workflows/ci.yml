@@ -166,7 +166,13 @@ jobs:
           check-latest: true
 
       - name: Install build deps
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libssl-dev
+        # Every package here comes from Ubuntu. Drop the runner image's Microsoft
+        # source first, so an outage there cannot fail `apt-get update`.
+        run: |
+          set -euo pipefail
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libssl-dev
 
       - name: Build liboqs (pinned, minimal ML-DSA static)
         run: |
