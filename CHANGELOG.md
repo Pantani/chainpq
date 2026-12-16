@@ -7,6 +7,14 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Plain `v0.x` tags are normal GitHub releases (CI only).** `v0.1.0` and
+  `v0.2.0` were published as pre-releases and are now normal releases.
+  `.goreleaser.yaml` uses `prerelease: auto`, so only a tag with a suffix, such
+  as `-rc.1`, becomes a pre-release. chainpq is still EXPERIMENTAL and must not
+  protect real funds.
+
 ### Added
 
 - **External audit brief (docs).** `docs/AUDIT.md` gives an independent auditor
@@ -251,9 +259,7 @@ see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
   runs the full CI workflow before GoReleaser, whose version is pinned. The
   release body is this file's section for the tag, instead of a commit list that
   dropped some changes and listed dependency noise; a tag with no section fails.
-- **Releases are always GitHub pre-releases.** `.goreleaser.yaml` used
-  `prerelease: auto`, which publishes a plain `v0.x` tag as a stable release; it
-  is now `true`, and the release footer names the actual tag.
+- **The release footer names the actual tag (CI only).**
 
 ## [0.1.0] - 2026-12-09
 
