@@ -44,6 +44,14 @@
 //
 //   - No NEAR consensus, runtime, or protocol compatibility is implied.
 //
+// # The ml_dsa_verify host function
+//
+// Separately from the digest prototype, SignMessage and MLDSAVerify model the
+// ml_dsa_verify host function that NEAR contracts can call since protocol
+// version 87 (nearcore 2.14.0). It is checked against nearcore's own test
+// vector. There is no prototype encoding there: the message is passed whole,
+// with the empty context. It is still a Go model; no contract is executed.
+//
 // # Why account ids are hashed
 //
 // NEAR account ids (e.g. "alice.near", "app.testnet") and network ids
@@ -199,11 +207,8 @@ func Digest(op Operation) []byte {
 // sizes and VerifyOperation assume ML-DSA-65. The digest is returned so a caller
 // can log or compare it without recomputation; it is not secret.
 func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err error) {
-	if key == nil {
-		return nil, nil, ErrNilKey
-	}
-	if key.Scheme() != derivation.MLDSA65 {
-		return nil, nil, fmt.Errorf("%w: adapter requires ML-DSA-65, got %s", chainpq.ErrUnsupportedScheme, key.Scheme())
+	if err := checkKey(key); err != nil {
+		return nil, nil, err
 	}
 	digest = Digest(op)
 	sig, err = key.Sign(digest, nil)
@@ -211,6 +216,17 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 		return nil, nil, fmt.Errorf("chainpq/adapters/near: sign operation: %w", err)
 	}
 	return sig, digest, nil
+}
+
+// checkKey rejects a nil key and a key that is not ML-DSA-65.
+func checkKey(key *signature.Key) error {
+	if key == nil {
+		return ErrNilKey
+	}
+	if key.Scheme() != derivation.MLDSA65 {
+		return fmt.Errorf("%w: adapter requires ML-DSA-65, got %s", chainpq.ErrUnsupportedScheme, key.Scheme())
+	}
+	return nil
 }
 
 // VerifyOperation simulates the check a WASM verifier contract would perform: it

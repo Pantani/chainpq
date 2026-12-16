@@ -1,6 +1,6 @@
 # chainpq — NEAR adapter
 
-**Status: verifier-contract prototype (verify-in-Go).**
+**Status: verifier-contract prototype and host-function model (verify-in-Go).**
 
 Signs and verifies ML-DSA-65 (FIPS 204) signatures over a SHA-256,
 domain-separated digest modeled on what a NEAR WASM verifier contract
@@ -31,7 +31,17 @@ protocol's native verifier, which this adapter does not provide.
 
 ## What it provides
 
-**Single-key.**
+**NEAR's `ml_dsa_verify` host function** (`hostfn.go`). Contracts can call it
+since protocol 87 (nearcore 2.14.0); it is enabled on mainnet.
+- `SignMessage(key, msg)` — sign the full message with the empty context, as
+  the host expects. Do not pre-hash.
+- `MLDSAVerify(sig, msg, pub)` — `true` where the host returns 1, `false`
+  with a nil error where it returns 0, and an error wrapping `ErrHostAbort`
+  where it aborts on a wrong length. **Check the bool, not only the error.**
+- The host binds only the message. Put the network, the contract's account id,
+  and a nonce in it to prevent replay.
+
+**Single-key, over the prototype digest.**
 - `Digest(op)` — compute the signing digest for an `Operation`
 - `SignOperation(key, op)` — sign; returns `(sig, digest, err)`
 - `VerifyOperation(pub, op, sig)` — verify an operation against a public key
@@ -53,7 +63,8 @@ protocol's native verifier, which this adapter does not provide.
 
 ## What this adapter does NOT do
 
-- No native-verification path. It verifies in Go, not on NEAR.
+- No native-verification path. It verifies in Go, not on NEAR: no contract
+  is deployed or executed, and gas is not modeled.
 - No real Borsh-serialized NEAR `Transaction`. The digest encoding is a
   prototype, modeled on what a WASM contract would commit to.
 - No real NEAR access-key or account id derivation.
@@ -62,7 +73,7 @@ protocol's native verifier, which this adapter does not provide.
 
 ## See also
 
-- [`near.go`](near.go), [`multisig.go`](multisig.go) — authoritative
+- [`near.go`](near.go), [`hostfn.go`](hostfn.go), [`multisig.go`](multisig.go) — authoritative
   package godoc.
 - [`../../docs/COMPATIBILITY.md#near-prototype`](../../docs/COMPATIBILITY.md#near-prototype)
   — tested facts, size budget, vulnerabilities.
