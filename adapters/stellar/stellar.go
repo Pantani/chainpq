@@ -19,7 +19,9 @@
 //     function, for example a custom (smart) account's __check_auth.
 //
 //   - It is NOT on-chain evidence. Verification runs entirely in Go; nothing is
-//     submitted to a Stellar network and no contract or XDR encoder is provided.
+//     submitted to a Stellar network and no XDR encoder is provided. An opt-in
+//     test (interop/soroban) runs its signatures through a contract in the local
+//     Soroban VM.
 //
 //   - It does NOT meter. The host also charges a CPU budget and fails when it is
 //     exhausted; VerifySig models input validity only.

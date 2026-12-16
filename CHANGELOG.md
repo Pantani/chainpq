@@ -15,6 +15,13 @@ All notable changes to chainpq are recorded here. The format follows
   the single-key envelope and the weighted multisig, and rejected tampered,
   mismatched, and below-threshold ones. Nothing was submitted to a network.
 
+- **A Soroban contract accepts chainpq signatures (`interop/soroban`; tests only,
+  N5).** An opt-in test (`-tags soroban`, needs Rust) runs signatures from
+  `adapters/stellar` through a minimal contract in the local Soroban VM. The
+  contract accepted the valid ones for ML-DSA-44, 65, and 87 and rejected the
+  invalid ones with the host's `Crypto/InvalidInput`. Nothing was submitted to a
+  network.
+
 ## [0.2.0] - 2026-12-16
 
 **The `adapters/<chain>` modules are source-only in this release.** The tag

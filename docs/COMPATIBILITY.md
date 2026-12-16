@@ -1500,6 +1500,18 @@ pure `ML-DSA.Verify`:
 - **Every CAP-0087 error condition** (wrong lengths, long context, malformed
   hint, failed verification) maps to `ErrInvalidInput`, which models the host's
   single `Crypto/InvalidInput` trap.
+- **A contract accepts chainpq signatures (run 2026-12-16).** A minimal contract
+  in the local Soroban VM (`soroban-sdk` 30.0.0, `soroban-env-host` 30.0.1,
+  protocol 30) gave the expected verdict on 36 calls, 12 per parameter set. It
+  accepted fresh chainpq signatures with empty, short, and 255-byte contexts and
+  with an empty message. It rejected tampered signatures, mismatched messages,
+  contexts, and keys, wrong lengths, and a 256-byte context, all with
+  `Crypto/InvalidInput`. `VerifySig` agreed on all 36. Nothing was submitted to a
+  network. The check is opt-in and needs Rust; see
+  [`interop/soroban`](../interop/soroban/README.md).
+- **Cost in that run:** about 1.7, 2.6, and 4.2 million CPU instructions per call
+  for ML-DSA-44, 65, and 87, against the 400 million mainnet limit recorded in
+  that SDK. This estimate leaves out transaction-size costs.
 
 Sources, revisions, and hashes are in
 [`PROVENANCE.json`](../adapters/stellar/testdata/soroban-env-p30/PROVENANCE.json).
@@ -1510,7 +1522,7 @@ Sources, revisions, and hashes are in
   ML-DSA authentication needs a contract, such as a custom account.
 - **No replay protection.** The host binds neither network, contract, nor nonce;
   the signed message must.
-- **No metering.** The host's CPU budget is not modeled.
+- **No metering.** `VerifySig` does not model the host's CPU budget.
 - **No mnemonic-level parity** with any Stellar wallet is implied.
 - **Live status is an observation, not a test.** Mainnet reported protocol 30 on
   2026-12-15 through Horizon and a Soroban RPC endpoint.
