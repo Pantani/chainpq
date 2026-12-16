@@ -59,7 +59,10 @@ identifier — **not** Sui's real formats; use the native API instead.
 
 ## What this adapter does NOT do
 
-- No native-verification path. It verifies in Go, not on Sui.
+- No native-verification path. It verifies in Go, not on Sui. (Sui's own
+  verifier, in the CLI 1.86.0, accepted chainpq signatures offline; see
+  [`cli_acceptance_test.go`](cli_acceptance_test.go). Nothing was submitted to
+  a network.)
 - No BCS `TransactionData` encoder — the caller supplies those bytes.
 - No Sui mnemonic derivation (that is `experimental/suiv1853`), so the
   same mnemonic yields different keys in chainpq and in a Sui wallet.
