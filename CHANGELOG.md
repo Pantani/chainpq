@@ -7,6 +7,13 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
+**The `adapters/<chain>` modules are source-only in this release.** The tag
+publishes the root library and the `chainpq` CLI. Each adapter still resolves the
+core through a local `replace`, so none can be fetched with `go get` on its own;
+see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
 ### Added
 
 - **Sui's own verifier accepts chainpq signatures (`adapters/sui`; tests only,
@@ -32,15 +39,6 @@ All notable changes to chainpq are recorded here. The format follows
 - **Scheduled contract checks (CI).** A new `Contract checks` workflow runs the
   Stellar and NEAR contract tests every week, on demand, and on pull requests
   that touch them.
-
-## [0.2.0] - 2026-12-16
-
-**The `adapters/<chain>` modules are source-only in this release.** The tag
-publishes the root library and the `chainpq` CLI. Each adapter still resolves the
-core through a local `replace`, so none can be fetched with `go get` on its own;
-see "Consuming the adapter" in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
-
-### Added
 
 - **Stellar adapter (`adapters/stellar`, new module).** A verify-in-Go model of
   the CAP-0087 Soroban host functions `verify_sig_ml_dsa_{44,65,87}`, which are
