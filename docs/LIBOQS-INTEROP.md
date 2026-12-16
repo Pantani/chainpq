@@ -36,8 +36,8 @@ stable API exposes no deterministic toggle (the Go stdlib does, via
 would fail *by design*, not from a bug. Verification is deterministic, so every
 differential test is built on the verify direction. (A deterministic sigGen
 comparison is possible by overriding liboqs' `OQS_randombytes` to emit 32 zero
-bytes and comparing against `SignDeterministic`, but it is not needed for interop
-and does not unblock chainpq's expanded-sk-only ACVP sigGen obstacle.)
+bytes and comparing against `SignDeterministic`, but it is not needed for interop:
+chainpq's deterministic signing is already checked against NIST ACVP sigGen.)
 
 ## Differential checks (37/37)
 

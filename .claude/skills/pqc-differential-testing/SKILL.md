@@ -58,6 +58,6 @@ messages are fixed non-secret constants; never emit secret material.
 If you ever need to compare *generated* signatures (not just verify), override
 liboqs' `OQS_randombytes` to emit 32 zero bytes and compare against Go's
 `crypto/mldsa.SignDeterministic`. This is an advanced path; verify-direction
-testing is the recommended default and needs none of it. Note: it does not
-unblock chainpq's ACVP sigGen obstacle (that is an expanded-sk vector-format
-issue, not an oracle issue).
+testing is the recommended default and needs none of it. Note:
+`SignDeterministic` is already checked against NIST ACVP sigGen vectors in
+`signature/acvp_siggen_internal_test.go`.
