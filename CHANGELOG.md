@@ -7,14 +7,6 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- **Plain `v0.x` tags are normal GitHub releases (CI only).** `v0.1.0` and
-  `v0.2.0` were published as pre-releases and are now normal releases.
-  `.goreleaser.yaml` uses `prerelease: auto`, so only a tag with a suffix, such
-  as `-rc.1`, becomes a pre-release. chainpq is still EXPERIMENTAL and must not
-  protect real funds.
-
 ### Added
 
 - **External audit brief (docs).** `docs/AUDIT.md` gives an independent auditor
@@ -25,6 +17,12 @@ All notable changes to chainpq are recorded here. The format follows
   `GOARCH=386`.
 
 ### Changed
+
+- **Plain `v0.x` tags are normal GitHub releases (CI only).** `v0.1.0` and
+  `v0.2.0` were published as pre-releases and are now normal releases.
+  `.goreleaser.yaml` uses `prerelease: auto`, so only a tag with a suffix, such
+  as `-rc.1`, becomes a pre-release. chainpq is still EXPERIMENTAL and must not
+  protect real funds.
 
 - **`keyring.Store` refuses an empty KEK** with the new `ErrEmptyKEK`; before,
   only the CLI did. Entries already sealed under an empty KEK still load through
