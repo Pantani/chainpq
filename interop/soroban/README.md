@@ -2,8 +2,8 @@
 
 Runs chainpq ML-DSA signatures through a contract in the local Soroban VM, so
 Stellar's own host functions (CAP-0087) give the verdict. It is a Rust crate, not
-a Go module: nothing in chainpq imports it, and it is outside `make gates-all`
-and CI.
+a Go module: nothing in chainpq imports it, and it is outside `make gates-all`.
+The `Contract checks` workflow runs it weekly and on pull requests that touch it.
 
 With Go and Rust 1.91 or later installed, from `adapters/stellar`:
 

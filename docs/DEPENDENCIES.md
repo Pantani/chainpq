@@ -31,7 +31,8 @@ below.
 `interop/soroban` and `interop/nearvm` are also test-only and excluded. They are
 Rust crates, not Go modules, and their dependencies (`soroban-sdk`,
 `near-vm-runner`, and what those need, pinned in each `Cargo.lock`) are fetched
-only when someone runs those checks. `govulncheck` does not cover them.
+only when those checks run, by hand or in the weekly `Contract checks` workflow.
+`govulncheck` does not cover them.
 
 ## Core library (root module)
 

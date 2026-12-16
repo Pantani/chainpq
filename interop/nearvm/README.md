@@ -3,7 +3,8 @@
 Runs chainpq ML-DSA-65 signatures through a contract in NEAR's own VM, so
 nearcore's `ml_dsa_verify` host function gives the verdict. It is a Rust crate,
 not a Go module: nothing in chainpq imports it, and it is outside
-`make gates-all` and CI.
+`make gates-all`. The `Contract checks` workflow runs it weekly and on pull
+requests that touch it.
 
 With Go and Rust 1.95 or later installed, from `adapters/near`:
 
