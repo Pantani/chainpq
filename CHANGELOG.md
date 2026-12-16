@@ -7,6 +7,14 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Sui's own verifier accepts chainpq signatures (`adapters/sui`; tests only,
+  N3).** An opt-in test (`-tags suicli`) signs the pinned transactions with
+  chainpq and has the official Sui CLI verify them offline. CLI 1.86.0 accepted
+  the single-key envelope and the weighted multisig, and rejected tampered,
+  mismatched, and below-threshold ones. Nothing was submitted to a network.
+
 ## [0.2.0] - 2026-12-16
 
 **The `adapters/<chain>` modules are source-only in this release.** The tag

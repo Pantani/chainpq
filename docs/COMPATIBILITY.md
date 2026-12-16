@@ -759,11 +759,23 @@ in [`adapters/sui/testdata/sui-mainnet-v1.85.3/PROVENANCE.json`](../adapters/sui
 
 Verification runs **entirely in Go**. The digest, envelope, multisig address and
 `0x03` blob match bytes emitted by the official Sui CLI 1.85.3
-(`TestSuiCLISingleKeyVector`, `TestSuiCLIMultisigVector`). No Sui verifier has
-accepted these signatures: nothing was submitted to a network, and the 1.85.3
-CLI's offline verifier reports ML-DSA-65 as unsupported (upstream changed this in
-`testnet-v1.86.0`, not run here). See the PROVENANCE
-`cli_capture` and `not_verified` notes.
+(`TestSuiCLISingleKeyVector`, `TestSuiCLIMultisigVector`).
+
+**Sui's own verifier accepts chainpq signatures (run 2026-12-16).** The official
+Sui CLI 1.86.0 (`testnet-v1.86.0`), with network access blocked, verified a
+single-key envelope and two weighted multisigs signed and assembled by chainpq
+over the pinned transactions. It rejected tampered signatures, signatures over
+another transaction, a signer that is not the sender, a non-empty context, and a
+multisig below its threshold. Earlier CLIs, 1.85.3 included, report ML-DSA-65 as
+unsupported. The check is opt-in, not part of the gates:
+
+```bash
+SUI_CLI=/path/to/sui go test -tags suicli -run TestSuiCLIAccepts ./...
+```
+
+Run it from `adapters/sui`. It shows that Sui's verifier code accepts the bytes.
+**Nothing was submitted to a network**, and no validator executed a transaction.
+See the PROVENANCE `cli_acceptance` and `not_verified` notes.
 
 ### Illustrative prototype — what it does
 

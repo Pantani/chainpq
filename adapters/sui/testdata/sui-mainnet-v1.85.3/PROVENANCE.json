@@ -68,7 +68,7 @@
     }
   },
   "not_verified": [
-    "No Sui validator, RPC or wallet has accepted these signatures; nothing was submitted to a network, and the CLI's offline verifier refused ML-DSA-65 as unsupported (see cli_capture.cli_verification).",
+    "No Sui validator, RPC or wallet has accepted these signatures; nothing was submitted to a network. Sui's verifier code accepted chainpq signatures offline (see cli_acceptance); the 1.85.3 CLI could not check them (see cli_capture.cli_verification).",
     "The hand-computed TransactionDigest and multisig goldens in native_test.go / native_multisig_test.go still use opaque bytes and synthetic keys to isolate the byte layout; the cli_* vectors are the independent check."
   ],
   "captured": "2026-12-09",
@@ -86,5 +86,27 @@
     ],
     "transaction_decoding": "decode-or-verify-tx decoded both tx_bytes as TransactionData V1 (SplitCoins + TransferObjects) with the expected sender.",
     "cli_verification": "decode-or-verify-tx did NOT accept the signatures offline: it returned 'ML-DSA-65 signatures not supported' (single key) and 'ML-DSA-65 member not supported inside multisig' (multisig). These vectors therefore prove what Sui's tooling emits, not that a Sui verifier accepted it."
+  },
+  "cli_acceptance": {
+    "tool": "sui 1.86.0-dea419e6261a (official MystenLabs/sui testnet-v1.86.0 release archive, macos-arm64)",
+    "commit": "dea419e6261ad8acfa94b580d45069d88f2fba07",
+    "archive_sha256": "86a0d16d43865f85ba85e8cde64b84c957ccee76da72ff72fff9c1d5da47470a",
+    "run": "2026-12-16",
+    "environment": "isolated HOME and keystore, client.yaml with no networks, network access denied by the OS sandbox",
+    "command": "sui keytool decode-or-verify-tx --json --tx-bytes <pinned tx_bytes> --sig <signature made by chainpq>",
+    "accepted": [
+      "single-key 0x07 envelope",
+      "0x03 multisig, weight 4 of threshold 4",
+      "0x03 multisig, all three members"
+    ],
+    "rejected": [
+      "tampered signature (single key and multisig)",
+      "signature over another transaction (single key and multisig)",
+      "signer is not the sender (IncorrectSigner)",
+      "non-empty FIPS 204 context",
+      "multisig below threshold (Insufficient weight=3 threshold=4)"
+    ],
+    "reproduce": "SUI_CLI=/path/to/sui go test -tags suicli -run TestSuiCLIAccepts ./... (cli_acceptance_test.go)",
+    "limits": "Shows that Sui's verifier code accepts the bytes, not that a validator executed a transaction. The byte formats stay pinned to mainnet-v1.85.3."
   }
 }
