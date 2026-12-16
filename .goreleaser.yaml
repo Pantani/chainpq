@@ -78,9 +78,10 @@ release:
   github:
     owner: Pantani
     name: chainpq
-  # Every release is a GitHub pre-release until the hard gate in docs/ROADMAP.md
-  # is met. `auto` would publish a plain v0.x tag as a stable release.
-  prerelease: true
+  # A plain tag (v0.3.0) is a normal GitHub release; only a tag with a suffix
+  # (v0.3.0-rc.1) is a pre-release. This says nothing about maturity: the hard
+  # gate in docs/ROADMAP.md still applies, and the footer repeats the warning.
+  prerelease: auto
   draft: false
   name_template: "{{ .ProjectName }} {{ .Tag }}"
   footer: |

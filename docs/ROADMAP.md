@@ -1,8 +1,7 @@
 # chainpq Roadmap
 
-**Status: alpha (`v0.x`, pre-release) — EXPERIMENTAL.** The first tag, `v0.1.0`,
-was published on 2026-12-09 as a pre-release; see
-[CHANGELOG.md](../CHANGELOG.md) for what has shipped since. chainpq is a
+**Status: alpha (`v0.x`) — EXPERIMENTAL.** The latest release is `v0.2.0`
+(2026-12-16); see [CHANGELOG.md](../CHANGELOG.md) for what has shipped. chainpq is a
 post-quantum wallet interoperability laboratory built on the **PQHD v0.1.0
 draft** derivation. It has **not** been independently audited and must **not**
 protect real funds. Its ML-DSA primitive runs inside the CMVP-validated Go
