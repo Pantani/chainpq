@@ -1,0 +1,45 @@
+{
+  "scheme": "NEAR ml_dsa_verify host function (ML-DSA-65), verified ENTIRELY IN GO",
+  "status": "chainpq EXPERIMENTAL - not audited, not for real funds. This adapter does not submit to or depend on a live NEAR network.",
+  "primary_sources": [
+    {
+      "repo": "near/nearcore",
+      "tag": "2.15.1",
+      "commit": "0ab5f38eaba841d355dcba4d4878ed5492eb894f",
+      "license": "MIT OR Apache-2.0",
+      "retrieved": "2026-12-15",
+      "paths": {
+        "runtime/near-vm-runner/src/logic/host.rs": {
+          "sha256": "419b19734cb564fec31bffc9cd571273209a4e637e0512cd7928516241167d2c",
+          "fixes": "argument order, length checks (signature, then public key), full message with empty context, 1/0 result, MlDsaVerifyInvalidInput abort on a wrong length"
+        },
+        "runtime/near-vm-runner/src/logic/tests/ml_dsa_verify.rs": {
+          "sha256": "7e4cf170c107823c6ec00ec10e90dea1bd19ef9762c68b3e7ac082ec97f7dc2b",
+          "fixes": "known-answer vector and the expected outcome of each test variation"
+        },
+        "core/parameters/res/runtime_configs/87.yaml": {
+          "sha256": "0a77429ef28189f121adcec59490e1b959e20f253ad7b85f8dcd1ca3424d9d34",
+          "fixes": "host function enabled from protocol version 87"
+        }
+      }
+    }
+  ],
+  "network_observation": {
+    "date": "2026-12-15",
+    "fact": "NEAR mainnet reported protocol version 89 with ml_dsa_verify_host_fn = true",
+    "sources": [
+      "https://rpc.mainnet.near.org EXPERIMENTAL_protocol_config"
+    ]
+  },
+  "files": {
+    "ml-dsa-verify.json": {
+      "sha256": "14a2143cce82aed397e8f7ae5b1d01612acd077e52ab513056496c814baaab2d",
+      "origin": "SIG_HEX, MSG_HEX and PUBKEY_HEX from the nearcore host test above"
+    }
+  },
+  "not_verified": [
+    "No signature was verified by a deployed contract or a live NEAR node.",
+    "Gas metering, register inputs and memory bounds are not modeled."
+  ],
+  "captured": "2026-12-15"
+}

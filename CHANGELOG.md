@@ -7,6 +7,16 @@ All notable changes to chainpq are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **NEAR `ml_dsa_verify` host-function model (`adapters/near`, N8).**
+  `SignMessage` and `MLDSAVerify` model, in Go, the function NEAR contracts can
+  call to verify ML-DSA-65 since protocol 87: full message, empty context.
+  `MLDSAVerify` separates an invalid signature (`false`, nil error) from a host
+  abort on a wrong length (`ErrHostAbort`). Checked against the test vector and
+  outcomes in nearcore 2.15.1's own host tests. No contract was executed and gas
+  is not modeled.
+
 ## [0.2.0] - 2026-12-15
 
 **The `adapters/<chain>` modules are source-only in this release.** The tag

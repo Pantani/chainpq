@@ -187,7 +187,7 @@ natively accept its ML-DSA-65 keys.
 | Substrate / Polkadot | signed-extrinsic **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SCALE-ordered signed payload | `MultiSignature` has only sr25519/ed25519/ecdsa — **no** ML-DSA variant, so it cannot be injected without a runtime/type change; no native on-chain ML-DSA verification (would need a pallet/runtime upgrade or a contract); payload is a prototype (fixed `CallHash`, not a real extrinsic); Signer is an opaque id (no derivation / SS58 parity). See below |
 | Sui | verifier module (Go-only) with **native-format mode** | ⚠️ Go-only verify, but Sui's **real** byte formats | Sui accepts **native ML-DSA-65** account authentication (flag `0x07`) — the scheme chainpq emits — **live on mainnet since 2026-12-09** (protocol 145, standalone and in the upgraded multisig format). The adapter now emits Sui's **real** native formats (N3, pinned to `mainnet-v1.85.3`): the `0x07` single-key envelope (5262 B), the intent-prefixed digest over the caller's BCS `TransactionData`, the native address `Blake2b-256(0x07 ‖ pk)`, and the upgraded weighted multisig (flag `0x03`). It still verifies **off-chain in Go** and makes no on-chain claim; it implements no BCS `TransactionData` encoder (caller supplies those bytes) and no Sui mnemonic derivation (that is `experimental/suiv1853`). The 5261-byte pubkey+sig **fits** Sui's 128 KiB tx-size limit (like Aptos, unlike Solana) but is ~82× ed25519's 64 B. The older `Operation` prototype remains for illustration. See below |
 | Aptos | Move-verifier-module **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA3-256 digest | Accounts use ed25519/multi-ed25519/secp256k1 — ML-DSA is **not** a native key type; ML-DSA verification would only be possible **inside a Move module**, never in native tx authentication; no native on-chain ML-DSA verification exists; the 5261-byte pubkey+sig **fits** Aptos's 64 KiB tx-size limit (unlike Solana) but is ~82× ed25519's 64 B; digest is a prototype encoding (chainpq domain + outer hash), **not** Aptos's real `APTOS::RawTransaction` signing message; Sender is an opaque id (no auth-key derivation parity). See below |
-| NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | NEAR shipped **native ML-DSA-65 access keys** on **mainnet** (v2.13 / NEP-645, mid-2026) — the scheme chainpq emits — so ML-DSA *is* a native key type there now, and contracts can verify ML-DSA-65 through the `ml_dsa_verify` host function (nearcore 2.14.0+, enabled on mainnet as of 2026-12-15; not modeled here, see ROADMAP N8); but this adapter still verifies **off-chain in Go** and its digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction` (NEAR hashes pubkeys with SHA3-256, not SHA-256); account/network ids are carried as hashes (opaque, no address/derivation parity). See below |
+| NEAR | verifier-contract **prototype** (Go-only) | ⚠️ Go-only sign/verify over a SHA-256 digest | NEAR shipped **native ML-DSA-65 access keys** on **mainnet** (v2.13 / NEP-645, mid-2026) — the scheme chainpq emits — so ML-DSA *is* a native key type there now, and contracts can verify ML-DSA-65 through the `ml_dsa_verify` host function (nearcore 2.14.0+, enabled on mainnet as of 2026-12-15), which `MLDSAVerify` models; but this adapter still verifies **off-chain in Go** and its `Operation` digest is a prototype encoding, **not** the SHA-256 of a real Borsh-serialized NEAR `Transaction` (NEAR hashes pubkeys with SHA3-256, not SHA-256); account/network ids are carried as hashes (opaque, no address/derivation parity). See below |
 | Stellar | CAP-0087 host-function **model** (Go-only) | ⚠️ Go-only verify, but the host's **real** inputs and verdicts | Soroban exports `verify_sig_ml_dsa_{44,65,87}` on **mainnet** (protocol 30, observed 2026-12-15), so a **contract** can verify chainpq signatures; native accounts stay ed25519. Full message, no digest. Agrees with the host on its own 45 ACVP cases; no contract was executed. See below |
 
 Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
@@ -1194,6 +1194,32 @@ only to demonstrate domain separation.
 - **Size illustration:** `EstimateActionBytes(1952, 3309) = 5261` bytes vs
   NEAR's 64-byte native ed25519 signature (`Ed25519SignatureSize`) — roughly
   82× larger.
+
+### The `ml_dsa_verify` host function
+
+Since protocol version 87 (nearcore 2.14.0) a NEAR **contract** can verify
+ML-DSA-65 by calling `ml_dsa_verify`; mainnet reported protocol 89 with the
+function enabled on 2026-12-15. `SignMessage` and `MLDSAVerify` model it in Go,
+separately from the digest prototype above:
+
+| Host outcome | `MLDSAVerify(sig, msg, publicKey)` |
+|--------------|------------------------------------|
+| returns `1` | `true, nil` |
+| returns `0` (well-sized input that does not verify) | `false, nil` |
+| aborts with `MlDsaVerifyInvalidInput` (signature not 3309 B, or key not 1952 B) | `false`, error wrapping `ErrHostAbort` |
+
+The host takes the **full message** with the **empty context**; the caller must
+not pre-hash. `TestHostVector` runs the known-answer vector from nearcore 2.15.1's
+own host tests through eight of their nine variations and gets the same outcome
+each time. The ninth passes inputs from registers, which are not modeled. Sources
+and hashes are in
+[`PROVENANCE.json`](../adapters/near/testdata/nearcore-2.15.1/PROVENANCE.json).
+
+- **No contract was executed**, on a network or in a local VM.
+- **Gas is not modeled.** nearcore 2.15.1 lists 540 Ggas plus 11 Mgas per message
+  byte, on top of the cost of reading the inputs.
+- **No replay protection.** The host binds only the message, so a contract must
+  put the network, its account id, and a nonce in it.
 
 ### Hard limits — what is NOT true
 
