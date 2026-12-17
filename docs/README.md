@@ -35,3 +35,5 @@ chains through isolated adapters).
 | [DEPENDENCIES.md](DEPENDENCIES.md) | Every direct dependency of the root module and the ten adapters, its license and purpose, and `govulncheck` status (the test-only `interop/liboqs` module is excluded). |
 | [AUDIT.md](AUDIT.md) | The brief for an external auditor: scope, threat model, claims to test, open observations, and how to reproduce each check. No independent audit has taken place. |
 | [ASSURANCE.md](ASSURANCE.md) | The pre-audit internal reviews: the whole-repo clean-code audit and the focused BIP-32 review. Not an independent audit. |
+| [AUDIT-REVIEW-2026-12-16.md](AUDIT-REVIEW-2026-12-16.md) | An internal, AI-assisted security review against the audit brief: a verdict on each claim, new findings (N1–N9, A1–A10), and the four questions. Not the independent audit. |
+| [AUDIT-REMEDIATION-2026-12-16.md](AUDIT-REMEDIATION-2026-12-16.md) | The work order that turns each finding of the 2026-12-16 review into a concrete change, grouped into six pull requests with files, tests, docs, and acceptance criteria. |
