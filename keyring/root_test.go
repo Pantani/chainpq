@@ -3,6 +3,7 @@
 package keyring_test
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -138,6 +139,22 @@ func TestAuditLockBusyDropsRecord(t *testing.T) {
 	// Not parallel: it holds a file lock the keyring contends for.
 	k := newKeyring(t)
 	logPath := filepath.Join(k.Dir, keyring.AuditFileName)
+
+	// An uncontended Store first. It pays the Argon2id + I/O cost — the
+	// dominant, variable part of Store on a loaded runner — and leaves one
+	// audit line. We measure it so the busy-lock assertion below is about the
+	// bounded retry window alone, not about how fast this machine runs
+	// Argon2id (an absolute ceiling here is the classic source of CI flakes).
+	baseStart := time.Now()
+	if _, err := k.Store("baseline", defaultParams(), testMnemonic, "", []byte("pw")); err != nil {
+		t.Fatalf("baseline Store: %v", err)
+	}
+	baseline := time.Since(baseStart)
+	before, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read audit.log after baseline: %v", err)
+	}
+
 	holder, err := os.OpenFile(logPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		t.Fatalf("open audit.log: %v", err)
@@ -154,17 +171,23 @@ func TestAuditLockBusyDropsRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Store should succeed even when the audit lock is busy: %v", err)
 	}
-	if elapsed > 3*time.Second {
-		t.Fatalf("Store blocked %s on the audit lock; expected a ~1s bounded retry", elapsed)
+	// The busy-lock Store pays the same Argon2id cost as the baseline plus, at
+	// most, the bounded retry window (auditLockAttempts*auditLockDelay ≈ 1s). A
+	// 3s margin over the baseline is far above that 1s yet still catches a
+	// regression to an unbounded, blocking lock.
+	if elapsed > baseline+3*time.Second {
+		t.Fatalf("Store took %s with a busy audit lock vs %s uncontended; the ~1s bounded retry was exceeded", elapsed, baseline)
 	}
 	_ = syscall.Flock(int(holder.Fd()), syscall.LOCK_UN)
 
-	data, err := os.ReadFile(logPath)
+	after, err := os.ReadFile(logPath)
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	if len(data) != 0 {
-		t.Fatalf("an audit line was written despite the busy lock: %q", data)
+	// The busy-lock Store must have dropped its line: audit.log is unchanged
+	// from the baseline.
+	if !bytes.Equal(after, before) {
+		t.Fatalf("an audit line was written despite the busy lock: before=%q after=%q", before, after)
 	}
 }
 
