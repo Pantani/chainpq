@@ -89,6 +89,14 @@ var (
 	// so operators can retry at their discretion.
 	ErrPublishedNotDurable = errors.New("keyring: entry published but durability not confirmed")
 
+	// ErrDerivationMismatch reports that an entry was written under a
+	// key-derivation revision this build does not implement (its stored
+	// derivation identifier is neither empty nor DerivationPQHDv010).
+	// Because keys change across PQHD draft revisions, Load refuses it
+	// before spending Argon2id rather than deriving a different key. Open
+	// it with the build that wrote it and re-store it under this one.
+	ErrDerivationMismatch = errors.New("keyring: entry derivation differs from this build")
+
 	// ErrNotOpen reports that a File was used without being prepared
 	// through Open or OpenWithOptions: it has no directory handle, so no
 	// operation can run. It guards a zero-value File a direct caller built

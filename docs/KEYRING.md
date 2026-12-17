@@ -133,9 +133,19 @@ entry := {metadata: {...}, sealed: {kdf: {algorithm, salt, time, memory_kib, thr
                                     aead: {algorithm, nonce, ciphertext}}}
 ```
 
-chainpq is pre-release; the entry file carries **no** format version
-field. A future format change will introduce one alongside a
-migration path.
+Each entry records its on-disk **format version** and the
+**derivation** revision that produced it, both inside `metadata` and so
+inside the AAD. A build opens an entry only when its format version is no
+newer than the build's (currently `1`) and its derivation is one the
+build implements (`pqhd-v0.1.0`); an unknown derivation is refused with
+`ErrDerivationMismatch` **before** Argon2id runs, since a draft-revision
+change would otherwise derive the wrong key under a valid passphrase.
+Entries written before versioning existed carry neither field: they are
+treated as legacy format `0` and still open, because both fields are
+`omitempty`, so a zero-valued metadata marshals to the exact bytes earlier
+builds produced and the AAD is unchanged. The loader also rejects an
+unknown JSON field or any trailing value, so a planted file cannot smuggle
+a key this build would silently ignore.
 
 - **Argon2id** is memory-hard: increasing its memory parameter forces
   an attacker's GPU or ASIC to allocate RAM per guess, which is the
@@ -245,7 +255,8 @@ Every operation (Store, Load, Delete) appends one JSON line to
 - The `err` field is the sentinel error **class** — one of
   `bad_passphrase`, `not_found`, `exists`, `corrupt`, `name_invalid`,
   `name_mismatch`, `fingerprint_mismatch`, `empty_kek`,
-  `memory_budget_exceeded`, `published_not_durable`, `other` — never the
+  `derivation_mismatch`, `memory_budget_exceeded`,
+  `published_not_durable`, `other` — never the
   decoded message. No KEK, mnemonic, passphrase, salt, nonce,
   ciphertext, or derived key appears anywhere in the log.
 - A name that fails validation is never logged. The `name` field then

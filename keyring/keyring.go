@@ -353,13 +353,15 @@ func (k *File) deriveMetadata(name string, params derivation.Params, mnemonic, b
 	}
 	defer w.Destroy()
 	return Metadata{
-		Name:        name,
-		Scheme:      params.Scheme,
-		CoinType:    params.CoinType,
-		Account:     params.Account,
-		Index:       params.Index,
-		Fingerprint: w.Fingerprint(),
-		CreatedAt:   time.Now().UTC().Truncate(time.Second),
+		Name:          name,
+		Scheme:        params.Scheme,
+		CoinType:      params.CoinType,
+		Account:       params.Account,
+		Index:         params.Index,
+		Fingerprint:   w.Fingerprint(),
+		CreatedAt:     time.Now().UTC().Truncate(time.Second),
+		FormatVersion: FormatVersion,
+		Derivation:    DerivationPQHDv010,
 	}, nil
 }
 
@@ -531,6 +533,9 @@ func (k *File) loadInner(name string, kek []byte) (*wallet.Wallet, Metadata, err
 	if err != nil {
 		return nil, Metadata{}, err
 	}
+	if err := checkEntryCompat(e.Metadata); err != nil {
+		return nil, Metadata{}, err
+	}
 	if e.Sealed.KDF.Memory > k.maxArgon2MemKiB {
 		return nil, Metadata{}, fmt.Errorf("%w: entry asks for %d KiB, budget is %d KiB",
 			ErrMemoryBudgetExceeded, e.Sealed.KDF.Memory, k.maxArgon2MemKiB)
@@ -540,6 +545,24 @@ func (k *File) loadInner(name string, kek []byte) (*wallet.Wallet, Metadata, err
 		return nil, Metadata{}, err
 	}
 	return w, e.Metadata, nil
+}
+
+// checkEntryCompat refuses an entry this build cannot safely open: one
+// written in a newer on-disk format, or under a derivation revision this
+// build does not implement. Both fields are public and AAD-bound, so the
+// check runs before Argon2id and spares the caller that cost on a
+// derivation mismatch. FormatVersion 0 is a legacy v0 entry (keys
+// unchanged) and is accepted; an empty Derivation is likewise legacy.
+func checkEntryCompat(md Metadata) error {
+	if md.FormatVersion > FormatVersion {
+		return fmt.Errorf("%w: format version %d is newer than this build (%d)",
+			ErrCorrupt, md.FormatVersion, FormatVersion)
+	}
+	if md.Derivation != "" && md.Derivation != DerivationPQHDv010 {
+		return fmt.Errorf("%w: entry %q was written by %s, this build derives %s",
+			ErrDerivationMismatch, md.Name, md.Derivation, DerivationPQHDv010)
+	}
+	return nil
 }
 
 // unsealAndRestore decrypts the sealed payload and rebuilds the wallet.
@@ -576,12 +599,17 @@ func unsealAndRestore(e entryFile, kek []byte) (*wallet.Wallet, error) {
 // it destroys w and returns ErrFingerprintMismatch. Both fingerprints are
 // public, so the comparison need not be constant-time.
 func matchFingerprint(w *wallet.Wallet, md Metadata) (*wallet.Wallet, error) {
-	if got := w.Fingerprint(); got != md.Fingerprint {
-		w.Destroy()
-		return nil, fmt.Errorf("%w: entry %q has %q, this build derives %q",
-			ErrFingerprintMismatch, md.Name, md.Fingerprint, got)
+	got := w.Fingerprint()
+	if got == md.Fingerprint {
+		return w, nil
 	}
-	return w, nil
+	w.Destroy()
+	if md.Derivation != "" {
+		return nil, fmt.Errorf("%w: entry %q written by %s has %q, this build (%s) derives %q",
+			ErrFingerprintMismatch, md.Name, md.Derivation, md.Fingerprint, DerivationPQHDv010, got)
+	}
+	return nil, fmt.Errorf("%w: entry %q has %q, this build derives %q",
+		ErrFingerprintMismatch, md.Name, md.Fingerprint, got)
 }
 
 // Get returns the public Metadata of the named entry without decrypting

@@ -224,6 +224,9 @@ and the full subcommand reference:
 chainpq keyring add NAME        # seal an existing mnemonic
 chainpq keyring list            # metadata-only
 chainpq keyring show NAME       # metadata-only; no decryption
+                                #   (adds derivation + format_version;
+                                #    a pre-versioning entry shows
+                                #    "(legacy v0)" and format_version 0)
 chainpq keyring sign NAME       # unlock + sign
 chainpq keyring delete NAME     # requires --yes
 ```

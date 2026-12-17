@@ -22,7 +22,23 @@ All notable changes to chainpq are recorded here. The format follows
 - **32-bit test run (CI).** CI now also runs the `multisig` tests with
   `GOARCH=386`.
 
+- **Keyring entries record a format and derivation version (`keyring`, O2/N8).**
+  Each entry's metadata now carries `format_version` (currently `1`) and a
+  `derivation` identifier (`pqhd-v0.1.0`), both bound into the AEAD. `Load`
+  refuses an entry written in a newer format, and refuses one whose derivation
+  this build does not implement with the new `ErrDerivationMismatch` — before
+  Argon2id, since a draft-revision change would otherwise derive the wrong key
+  under a valid passphrase. `keyring show` displays both fields. Entries written
+  before versioning open unchanged: the fields are `omitempty`, so a legacy
+  entry's metadata — and its AAD — are byte-identical to before.
+
 ### Security
+
+- **Keyring entry files reject unknown and trailing content (`keyring`, N8).**
+  Entry and metadata decoding now use `DisallowUnknownFields` and reject any
+  trailing JSON value, so a planted file cannot smuggle a key this build would
+  silently ignore. Malformed entries wrap `ErrCorrupt` as before.
+
 
 - **Keyring file operations go through a directory handle (`keyring`, N3).**
   After validating the directory, the keyring opens it once as an `os.Root`

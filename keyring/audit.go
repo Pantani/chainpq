@@ -37,6 +37,7 @@ const (
 	auditErrNameMismatch        = "name_mismatch"
 	auditErrFingerprintMismatch = "fingerprint_mismatch"
 	auditErrEmptyKEK            = "empty_kek"
+	auditErrDerivationMismatch  = "derivation_mismatch"
 	auditErrOther               = "other"
 )
 
@@ -77,6 +78,7 @@ var auditClassTable = []struct {
 	{ErrNameMismatch, auditErrNameMismatch},
 	{ErrFingerprintMismatch, auditErrFingerprintMismatch},
 	{ErrEmptyKEK, auditErrEmptyKEK},
+	{ErrDerivationMismatch, auditErrDerivationMismatch},
 }
 
 // errClass maps an operation error to the coarse class recorded in the

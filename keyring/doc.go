@@ -21,10 +21,19 @@
 // reuse the same buffer (benchmarks, test loops) rely on the library not
 // touching it. The AEAD binds the visible Metadata as additional data, so
 // tampering with any public field on disk (name, scheme, coin type,
-// account, index, fingerprint, created_at) fails the tag check rather
-// than decrypting the sealed mnemonic under a swapped derivation path.
-// Reads also refuse a file stored under a different name, and Load refuses
-// a wallet whose fingerprint is not the stored one.
+// account, index, fingerprint, created_at, format_version, derivation)
+// fails the tag check rather than decrypting the sealed mnemonic under a
+// swapped derivation path. Reads also refuse a file stored under a
+// different name, and Load refuses a wallet whose fingerprint is not the
+// stored one.
+//
+// Each entry records its on-disk format version (FormatVersion) and the
+// derivation revision that produced it (DerivationPQHDv010). Load refuses
+// an entry written in a newer format, and refuses one whose derivation
+// this build does not implement with ErrDerivationMismatch, before
+// Argon2id runs. Entries written before versioning carry neither field
+// and open as legacy format 0; because both are omitempty their AAD is
+// unchanged. The loader also rejects an unknown or trailing JSON field.
 //
 // After the directory is validated (it must be a real, owner-only
 // directory, not a symlink), every read, write, link, and remove runs
