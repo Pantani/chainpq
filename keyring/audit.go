@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -114,7 +113,7 @@ var (
 // at entry so a slow write records the event's real time, not the
 // write's.
 func (k *File) appendAudit(op, name string, err error) {
-	if k == nil || !k.audit {
+	if k == nil || !k.audit || k.root == nil {
 		return
 	}
 	class := errClass(err)
@@ -127,7 +126,7 @@ func (k *File) appendAudit(op, name string, err error) {
 		Name: name,
 		Err:  class,
 	}
-	_ = writeAuditRecord(k.Dir, rec)
+	_ = writeAuditRecord(k.root, rec)
 }
 
 // writeAuditRecord marshals rec and appends the resulting line to
@@ -135,13 +134,13 @@ func (k *File) appendAudit(op, name string, err error) {
 // the write + fsync so concurrent audits from this process (or another
 // chainpq process sharing the keyring dir) never interleave. It
 // returns the first error it encounters; appendAudit discards it.
-func writeAuditRecord(dir string, rec auditRecord) error {
+func writeAuditRecord(r *os.Root, rec auditRecord) error {
 	line, err := json.Marshal(rec)
 	if err != nil {
 		return fmt.Errorf("keyring: marshal audit record: %w", err)
 	}
 	line = append(line, '\n')
-	return writeAuditLine(dir, line)
+	return writeAuditLine(r, line)
 }
 
 // writeAuditLine opens the audit file at mode 0600, acquires an
@@ -152,10 +151,11 @@ func writeAuditRecord(dir string, rec auditRecord) error {
 // this). The directory sync is cheap (dir metadata is tiny) and
 // matters only on the write that creates the file; running it every
 // time avoids the TOCTOU of a "did we just create it?" check without
-// hurting steady-state audit throughput.
-func writeAuditLine(dir string, line []byte) error {
-	path := filepath.Join(dir, AuditFileName)
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // path is the keyring's own audit.log, validated at Open.
+// hurting steady-state audit throughput. The file is opened through the
+// keyring's directory handle with O_NOFOLLOW, so a symlink planted at
+// audit.log is refused rather than followed to another file.
+func writeAuditLine(r *os.Root, line []byte) error {
+	f, err := r.OpenFile(AuditFileName, os.O_APPEND|os.O_CREATE|os.O_WRONLY|openNoFollow, 0o600)
 	if err != nil {
 		return fmt.Errorf("keyring: open audit: %w", err)
 	}
@@ -170,7 +170,7 @@ func writeAuditLine(dir string, line []byte) error {
 	if err := f.Sync(); err != nil {
 		return fmt.Errorf("keyring: sync audit: %w", err)
 	}
-	if err := osSyncDir(dir); err != nil {
+	if err := osSyncDir(r); err != nil {
 		return fmt.Errorf("keyring: sync audit dir: %w", err)
 	}
 	return nil

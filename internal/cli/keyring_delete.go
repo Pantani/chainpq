@@ -57,5 +57,6 @@ func deleteEntry(dirFlag, name string, noAudit bool) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = k.Close() }()
 	return k.Delete(name)
 }

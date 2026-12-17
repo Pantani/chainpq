@@ -36,14 +36,38 @@ and retry. The directory must also be **owned by the user running the
 command** (the effective uid), because its owner could widen the mode or
 replace entries at any time. This applies to root too: `sudo chainpq
 keyring ...` on another user's keyring is refused, as is a container
-running as root on a volume owned by someone else. An `audit.log`
-sits alongside the entry files; see [Audit log](#audit-log) below.
+running as root on a volume owned by someone else. The keyring directory
+itself must be a real directory, **not a symbolic link**: `Open` refuses a
+symlinked directory with `ErrInsecureDir` rather than following it.
+(Symlinks in the *parent* path are still resolved normally, so the usual
+`/var` → `/private/var` on macOS is fine.) An `audit.log` sits alongside
+the entry files; see [Audit log](#audit-log) below.
+
+After the directory is validated, the keyring opens it once as an
+`os.Root` directory handle and performs **every** later read, write,
+link, and remove through that handle with `O_NOFOLLOW`. A symlink
+planted under an entry name (or at `audit.log`) is therefore refused, not
+followed outside the directory: it cannot redirect a read to another
+file, block a load on a FIFO, or steer an audit append into a file of the
+owner's elsewhere. The protection stops at the keyring directory itself —
+its **parent directories must be owner-controlled**, since the keyring
+cannot defend a directory someone else can rename or replace. A `File`
+holds that handle open; close it with `Close()` when done (the CLI does so
+with `defer`). `Close` is idempotent, and an operation on an unopened or
+closed `File` fails with `ErrNotOpen` rather than falling back to a
+path-based syscall.
 
 ## Threat model
 
 - The KEK is the whole story. Anyone who knows it and can read the
   keyring directory recovers every wallet inside. Filesystem ACLs are
   the only barrier between other local users and the ciphertext.
+- Every file operation runs through an `os.Root` handle on the keyring
+  directory with `O_NOFOLLOW`, so a symlink planted inside the directory
+  cannot redirect a read, write, link, or remove outside it. This guards
+  the directory's own contents; it does **not** protect against someone
+  who can rename or replace a **parent** directory, which must therefore
+  be owner-controlled.
 - The KEK **never reaches disk** via the keyring. The CLI reads it
   from stdin or from a named environment variable and wipes its own
   working buffer after use. Full wiping is best-effort: a
@@ -209,11 +233,15 @@ Every operation (Store, Load, Delete) appends one JSON line to
 ```
 
 - The file is `0600` inside the keyring's `0700` directory,
-  append-only (`O_APPEND|O_CREATE|O_WRONLY`), and fsynced after each
-  line.
+  append-only (`O_APPEND|O_CREATE|O_WRONLY|O_NOFOLLOW`), opened through
+  the keyring's directory handle, and fsynced after each line. A symlink
+  planted at `audit.log` is refused, not followed.
 - Concurrent audits from this process or another chainpq process on
   the same directory serialize through an exclusive `flock` on the
-  audit file, so lines never interleave.
+  audit file, so lines never interleave. The lock is taken
+  non-blocking with a bounded retry (about one second total); a write
+  that still cannot take it is dropped rather than blocking a store or
+  load that has already succeeded.
 - The `err` field is the sentinel error **class** — one of
   `bad_passphrase`, `not_found`, `exists`, `corrupt`, `name_invalid`,
   `name_mismatch`, `fingerprint_mismatch`, `empty_kek`,

@@ -43,6 +43,7 @@ func runKeyringList(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring list: %v\n", err)
 		return ExitFail
 	}
+	defer func() { _ = k.Close() }()
 	mds, err := k.List()
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring list: %v\n", err)

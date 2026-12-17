@@ -84,6 +84,7 @@ func storeAndEmit(a *addArgs, name string, params derivation.Params, phrase, pas
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring add: %v\n", err)
 		return ExitFail
 	}
+	defer func() { _ = k.Close() }()
 	md, err := k.Store(name, params, phrase, pass, kek)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring add: %v\n", err)

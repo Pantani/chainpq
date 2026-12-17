@@ -37,6 +37,7 @@ func FuzzLoadEntry(f *testing.F) {
 		if err != nil {
 			t.Fatalf("Open: %v", err)
 		}
+		defer k.Close() //nolint:errcheck // release the directory handle each iteration.
 		if err := os.WriteFile(filepath.Join(dir, "x.json"), data, 0o600); err != nil {
 			t.Fatalf("WriteFile: %v", err)
 		}
@@ -63,6 +64,7 @@ func FuzzName(f *testing.F) {
 		if err != nil {
 			t.Fatalf("Open: %v", err)
 		}
+		defer k.Close() //nolint:errcheck // release the directory handle each iteration.
 		_, _ = k.Get(name)
 		_ = k.Delete(name)
 	})

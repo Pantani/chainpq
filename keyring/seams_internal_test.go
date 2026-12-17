@@ -17,7 +17,7 @@ import (
 func TestWriteEntryLinkFails(t *testing.T) {
 	orig := osLink
 	t.Cleanup(func() { osLink = orig })
-	osLink = func(string, string) error { return errors.New("link: forced failure") }
+	osLink = func(*os.Root, string, string) error { return errors.New("link: forced failure") }
 	k := newInternalKeyring(t)
 	_, err := k.Store("rn", derivation.Params{CoinType: 1, Scheme: derivation.MLDSA65},
 		testMnemonicValid, "", []byte("pw"))
@@ -38,7 +38,7 @@ func TestWriteEntryLinkFails(t *testing.T) {
 func TestWriteEntryLinkExists(t *testing.T) {
 	orig := osLink
 	t.Cleanup(func() { osLink = orig })
-	osLink = func(oldname, newname string) error {
+	osLink = func(_ *os.Root, oldname, newname string) error {
 		return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: syscall.EEXIST}
 	}
 	k := newInternalKeyring(t)
@@ -93,7 +93,7 @@ func assertDirHasOnlyAudit(t *testing.T, dir string) {
 func TestWriteEntrySyncDirFails(t *testing.T) {
 	orig := osSyncDir
 	t.Cleanup(func() { osSyncDir = orig })
-	osSyncDir = func(string) error { return errors.New("syncdir: forced failure") }
+	osSyncDir = func(*os.Root) error { return errors.New("syncdir: forced failure") }
 	k := newInternalKeyring(t)
 	_, err := k.Store("sd", derivation.Params{CoinType: 1, Scheme: derivation.MLDSA65},
 		testMnemonicValid, "", []byte("pw"))
@@ -112,15 +112,21 @@ func TestWriteEntrySyncDirFails(t *testing.T) {
 }
 
 // TestSyncDirReal exercises the real syncDir helper against a fresh
-// directory so the production path (open + Sync + close) has a direct
-// test in addition to the rebindable seam.
+// directory handle so the production path (open "." + Sync + close) has a
+// direct test in addition to the rebindable seam. A closed root drives
+// the open-"." failure branch.
 func TestSyncDirReal(t *testing.T) {
 	t.Parallel()
-	if err := syncDir(privateDir(t)); err != nil {
+	root, err := os.OpenRoot(privateDir(t))
+	if err != nil {
+		t.Fatalf("OpenRoot: %v", err)
+	}
+	if err := syncDir(root); err != nil {
 		t.Fatalf("syncDir: %v", err)
 	}
-	if err := syncDir("/path/that/does/not/exist"); err == nil {
-		t.Fatal("syncDir on missing dir: want error, got nil")
+	_ = root.Close()
+	if err := syncDir(root); err == nil {
+		t.Fatal("syncDir on closed root: want error, got nil")
 	}
 }
 
@@ -129,7 +135,6 @@ func TestSyncDirReal(t *testing.T) {
 // exercising writeTempFile's three cleanup branches without a
 // filesystem disaster.
 type fakeTempFile struct {
-	path      string
 	failStage string // "write", "sync", or "close"
 }
 
@@ -151,37 +156,33 @@ func (f *fakeTempFile) Close() error {
 	}
 	return nil
 }
-func (f *fakeTempFile) Name() string { return f.path }
 
 // TestWriteTempFileFailures exercises every cleanup branch in
 // writeTempFile: the create-temp failure (rebound factory returns
 // error), the write failure, the sync failure, and the close failure.
-// The underlying file never exists on disk so the deferred os.Remove
-// is a no-op — the test only cares that writeTempFile reports the
-// correct wrapped error.
+// The fake never creates a real file, so the deferred root.Remove is a
+// no-op — the test only cares that writeTempFile reports the correct
+// wrapped error.
 func TestWriteTempFileFailures(t *testing.T) {
 	orig := osCreateTempFile
 	t.Cleanup(func() { osCreateTempFile = orig })
+	k := newInternalKeyring(t)
 
 	// create-temp failure.
-	osCreateTempFile = func(string, string) (tempFile, error) {
+	osCreateTempFile = func(*os.Root, string) (tempFile, error) {
 		return nil, errors.New("forced create-temp failure")
 	}
-	if _, err := writeTempFile(privateDir(t), "n", []byte("x")); err == nil {
+	if _, err := k.writeTempFile("n", []byte("x")); err == nil {
 		t.Fatal("writeTempFile create-temp: want error, got nil")
 	}
 
 	for _, stage := range []string{"write", "sync", "close"} {
 		stage := stage
 		t.Run(stage, func(t *testing.T) {
-			dir := privateDir(t)
-			osCreateTempFile = func(d, _ string) (tempFile, error) {
-				return &fakeTempFile{
-					path:      filepath.Join(d, "fake"),
-					failStage: stage,
-				}, nil
+			osCreateTempFile = func(*os.Root, string) (tempFile, error) {
+				return &fakeTempFile{failStage: stage}, nil
 			}
-			if _, err := writeTempFile(dir, "n", []byte("x")); err == nil {
+			if _, err := k.writeTempFile("n", []byte("x")); err == nil {
 				t.Fatalf("writeTempFile %s: want error, got nil", stage)
 			}
 		})

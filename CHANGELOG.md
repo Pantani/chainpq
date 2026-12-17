@@ -22,7 +22,25 @@ All notable changes to chainpq are recorded here. The format follows
 - **32-bit test run (CI).** CI now also runs the `multisig` tests with
   `GOARCH=386`.
 
+### Security
+
+- **Keyring file operations go through a directory handle (`keyring`, N3).**
+  After validating the directory, the keyring opens it once as an `os.Root`
+  and performs every read, write, link, and remove through that handle with
+  `O_NOFOLLOW`. A symlink planted under an entry name or at `audit.log` is now
+  refused instead of followed outside the directory, and `Open` refuses a
+  keyring directory that is itself a symlink (`ErrInsecureDir`). Parent
+  directories must still be owner-controlled. `File` gains `Close()` (the CLI
+  closes with `defer`); an operation on an unopened or closed `File` fails with
+  the new `ErrNotOpen`.
+
 ### Changed
+
+- **The audit-log lock no longer blocks a completed operation (`keyring`, N6).**
+  The exclusive `flock` on `audit.log` is taken non-blocking with a bounded
+  retry (about one second total); a write that still cannot take the lock is
+  dropped, as the best-effort audit policy already allows, instead of hanging a
+  `store` or `load` that already succeeded.
 
 - **Plain `v0.x` tags are normal GitHub releases (CI only).** `v0.1.0` and
   `v0.2.0` were published as pre-releases and are now normal releases.

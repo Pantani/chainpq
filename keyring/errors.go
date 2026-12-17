@@ -88,4 +88,16 @@ var (
 	// errors.Is; the plain Store error already names the directory
 	// so operators can retry at their discretion.
 	ErrPublishedNotDurable = errors.New("keyring: entry published but durability not confirmed")
+
+	// ErrNotOpen reports that a File was used without being prepared
+	// through Open or OpenWithOptions: it has no directory handle, so no
+	// operation can run. It guards a zero-value File a direct caller built
+	// by hand; the fix is to call Open.
+	ErrNotOpen = errors.New("keyring: file is not open (use Open)")
 )
+
+// errAuditLockBusy reports that the audit log's advisory lock could not be
+// taken within the bounded retry budget. It is internal: the audit write
+// runs after the operation already succeeded, so appendAudit drops the
+// record instead of surfacing this to the caller.
+var errAuditLockBusy = errors.New("keyring: audit log is locked by another holder")

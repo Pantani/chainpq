@@ -1,0 +1,186 @@
+//go:build darwin || dragonfly || freebsd || linux || netbsd || openbsd
+
+package keyring_test
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/Pantani/chainpq/keyring"
+)
+
+// TestReadRefusesSymlinkedEntry proves that an entry name backed by a
+// symlink is refused, not followed. The symlinked file is a byte-perfect,
+// correctly-named entry, so only the symlink refusal (O_NOFOLLOW / the
+// os.Root escape guard) stands between Load and returning its wallet.
+func TestReadRefusesSymlinkedEntry(t *testing.T) {
+	t.Parallel()
+	kek := []byte("pw")
+
+	// A real, valid "victim" entry, written in a separate keyring and
+	// copied to a file OUTSIDE the target keyring directory.
+	src := newKeyring(t)
+	if _, err := src.Store("victim", defaultParams(), testMnemonic, "", kek); err != nil {
+		t.Fatalf("seed Store: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(src.Dir, "victim.json"))
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	outside := filepath.Join(t.TempDir(), "victim.json")
+	if err := os.WriteFile(outside, raw, 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	k := newKeyring(t)
+	if err := os.Symlink(outside, filepath.Join(k.Dir, "victim.json")); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	if _, err := k.Get("victim"); err == nil {
+		t.Fatal("Get on symlinked entry: want error, got nil")
+	}
+	if _, _, err := k.Load("victim", kek); err == nil {
+		t.Fatal("Load on symlinked entry: want error, got nil")
+	}
+}
+
+// TestAuditRefusesSymlinkedLog proves a symlinked audit.log is not
+// followed: the store still succeeds (audit is best-effort) and the file
+// the symlink points at outside the keyring is left untouched.
+func TestAuditRefusesSymlinkedLog(t *testing.T) {
+	t.Parallel()
+	k := newKeyring(t) // audit enabled by default
+	outside := filepath.Join(t.TempDir(), "evil.log")
+	const original = "original contents\n"
+	if err := os.WriteFile(outside, []byte(original), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(k.Dir, keyring.AuditFileName)); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	if _, err := k.Store("e", defaultParams(), testMnemonic, "", []byte("pw")); err != nil {
+		t.Fatalf("Store should succeed even when the audit write is dropped: %v", err)
+	}
+	after, err := os.ReadFile(outside)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if string(after) != original {
+		t.Fatalf("audit write followed the symlink and changed the outside file: %q", after)
+	}
+}
+
+// TestStoreRefusesSymlinkTarget proves Store never publishes over a name
+// already occupied by a symlink: it returns ErrExists and leaves the
+// symlink exactly as it found it.
+func TestStoreRefusesSymlinkTarget(t *testing.T) {
+	t.Parallel()
+	k := newKeyring(t)
+	link := filepath.Join(k.Dir, "name.json")
+	dangling := filepath.Join(t.TempDir(), "nonexistent-target")
+	if err := os.Symlink(dangling, link); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	_, err := k.Store("name", defaultParams(), testMnemonic, "", []byte("pw"))
+	if !errors.Is(err, keyring.ErrExists) {
+		t.Fatalf("Store over a symlinked name: err = %v, want ErrExists", err)
+	}
+	fi, err := os.Lstat(link)
+	if err != nil {
+		t.Fatalf("Lstat: %v", err)
+	}
+	if fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("Store replaced the symlink with a regular file")
+	}
+	if target, _ := os.Readlink(link); target != dangling {
+		t.Fatalf("symlink target changed to %q", target)
+	}
+}
+
+// TestOpenRefusesSymlinkedDir proves Open refuses a keyring directory
+// that is itself a symlink, rather than following it.
+func TestOpenRefusesSymlinkedDir(t *testing.T) {
+	t.Parallel()
+	realDir := privateDir(t)
+	link := filepath.Join(t.TempDir(), "kr-link")
+	if err := os.Symlink(realDir, link); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	if _, err := keyring.Open(link); !errors.Is(err, keyring.ErrInsecureDir) {
+		t.Fatalf("Open on symlinked dir: err = %v, want ErrInsecureDir", err)
+	}
+}
+
+// TestFileCloseIsIdempotent proves Close may be called more than once and
+// that a closed File fails closed (ErrNotOpen) instead of panicking.
+func TestFileCloseIsIdempotent(t *testing.T) {
+	t.Parallel()
+	k := newKeyring(t)
+	if err := k.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if err := k.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if _, err := k.Get("anything"); !errors.Is(err, keyring.ErrNotOpen) {
+		t.Fatalf("Get after Close: err = %v, want ErrNotOpen", err)
+	}
+}
+
+// TestAuditLockBusyDropsRecord proves a stuck audit-log holder cannot hang
+// a completed Store: the write succeeds within the bounded retry window
+// and the record is dropped (audit.log gains no line).
+func TestAuditLockBusyDropsRecord(t *testing.T) {
+	// Not parallel: it holds a file lock the keyring contends for.
+	k := newKeyring(t)
+	logPath := filepath.Join(k.Dir, keyring.AuditFileName)
+	holder, err := os.OpenFile(logPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatalf("open audit.log: %v", err)
+	}
+	t.Cleanup(func() { _ = holder.Close() })
+	if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatalf("flock: %v", err)
+	}
+	skipIfFlockIneffective(t, logPath)
+
+	start := time.Now()
+	_, err = k.Store("e", defaultParams(), testMnemonic, "", []byte("pw"))
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("Store should succeed even when the audit lock is busy: %v", err)
+	}
+	if elapsed > 3*time.Second {
+		t.Fatalf("Store blocked %s on the audit lock; expected a ~1s bounded retry", elapsed)
+	}
+	_ = syscall.Flock(int(holder.Fd()), syscall.LOCK_UN)
+
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if len(data) != 0 {
+		t.Fatalf("an audit line was written despite the busy lock: %q", data)
+	}
+}
+
+// skipIfFlockIneffective skips when a second open file description can
+// still take LOCK_EX|LOCK_NB while the caller holds the lock — some
+// filesystems do not honor flock, and there the keyring could not be
+// blocked either, so the busy-lock behavior is untestable.
+func skipIfFlockIneffective(t *testing.T, path string) {
+	t.Helper()
+	probe, err := os.OpenFile(path, os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatalf("probe open: %v", err)
+	}
+	defer probe.Close() //nolint:errcheck // probe handle.
+	if err := syscall.Flock(int(probe.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+		_ = syscall.Flock(int(probe.Fd()), syscall.LOCK_UN)
+		t.Skip("flock is ineffective on this filesystem; cannot test the busy-lock path")
+	}
+}
