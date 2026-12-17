@@ -73,6 +73,8 @@ func PubFromSeed(xi []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("chainpq/adapters/cosmos-next: derive from seed: %w", err)
 	}
+	// Best-effort wipe of the SDK private key's backing bytes (A5).
+	defer clear(priv.Key)
 	return pubBytesOf(priv), nil
 }
 
@@ -83,6 +85,8 @@ func SignFromSeed(xi, msg []byte) (sig, pub []byte, err error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/cosmos-next: derive from seed: %w", err)
 	}
+	// Best-effort wipe of the SDK private key's backing bytes (A5).
+	defer clear(priv.Key)
 	sig, err = priv.Sign(msg)
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/cosmos-next: sign: %w", err)
@@ -99,6 +103,10 @@ func SignFromSeed(xi, msg []byte) (sig, pub []byte, err error) {
 func Verify(pub, msg, sig []byte) error {
 	if len(pub) != PubKeySize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidPubKey, PubKeySize, len(pub))
+	}
+	// Reject a wrong-length signature before handing it to the SDK (A6).
+	if len(sig) != SignatureSize {
+		return fmt.Errorf("%w: signature is %d bytes, want %d", ErrVerification, len(sig), SignatureSize)
 	}
 	if !(&sdkmldsa.PubKey{Key: pub}).VerifySignature(msg, sig) {
 		return ErrVerification

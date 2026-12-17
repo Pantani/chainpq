@@ -34,6 +34,24 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Security
 
+- **Adapter length checks, sender binding, nil guards, and key wiping
+  (`adapters`, A5–A9).**
+  - Cosmos and cosmos-next now reject a signature whose length is not
+    `SignatureSize` (3309) before handing it to the SDK verifier (A6); the
+    multisig path already validated per-part lengths in `AssembleMultisig`.
+  - Sui gains `VerifyTransactionFrom(sender, txDataBCS, envelope)`, which binds
+    the envelope's signer to an expected sender (`Address(pub) == sender`) before
+    verifying; plain `VerifyTransaction` checks self-consistency only, and its
+    doc now says so (A7).
+  - Sui's native multisig methods (`VerifyTransaction`, `Address`, `AddressHex`,
+    `AssembleSignature`) guard a nil receiver with `ErrNilMultisig` instead of
+    panicking (A8).
+  - Sui `ParseSignature` and the native-multisig signature reader now return
+    copies, so a caller mutating the envelope afterward cannot change a parsed
+    signature or public key (A9).
+  - Cosmos and cosmos-next best-effort wipe the SDK `PrivKey.Key` bytes after
+    signing or public-key derivation (A5).
+
 - **Prototype operation signatures are domain-separated (`adapters`, A1–A4).**
   Every prototype `SignOperation` / `VerifyOperation` (Ethereum, Solana, Bitcoin,
   Substrate, Aptos, NEAR, and the Sui `Operation` prototype, plus their multisig

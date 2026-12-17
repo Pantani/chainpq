@@ -209,6 +209,16 @@ native Sui `TransactionDigest` (A1); its golden digest was regenerated
 accordingly. The digest **encodings** themselves are otherwise unchanged, so the
 per-adapter encoding sections below still hold.
 
+**Adapter hardening (A5–A9).** Cosmos and cosmos-next reject a signature whose
+length is not 3309 bytes before calling the SDK verifier (A6), and best-effort
+wipe the SDK `PrivKey.Key` bytes after signing or public-key derivation — the
+SDK exposes `PrivKey.Key []byte`, so the wipe is in-place and reaches the backing
+array (A5). Sui adds `VerifyTransactionFrom`, which binds the envelope's signer
+to an expected sender before verifying (plain `VerifyTransaction` is
+self-consistency only) (A7); its native-multisig methods guard a nil receiver
+(A8); and `ParseSignature` / the native-multisig signature reader return copies
+so a caller mutating the envelope cannot change a parsed value (A9).
+
 ## Cosmos SDK v0.55
 
 The adapter lives in the **separate** Go module `adapters/cosmos`

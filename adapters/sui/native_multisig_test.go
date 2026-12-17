@@ -417,3 +417,22 @@ func TestMultisigVerifyMismatchedDescriptor(t *testing.T) {
 		t.Fatalf("err = %v, want ErrMalformed", err)
 	}
 }
+
+// TestMultisigNilReceiver proves the exported multisig methods guard a nil
+// receiver with ErrNilMultisig instead of panicking (A8).
+func TestMultisigNilReceiver(t *testing.T) {
+	t.Parallel()
+	var m *sui.MultisigPublicKey
+	if err := m.VerifyTransaction([]byte("tx"), []byte("sig")); !errors.Is(err, sui.ErrNilMultisig) {
+		t.Fatalf("VerifyTransaction: err = %v, want ErrNilMultisig", err)
+	}
+	if _, err := m.Address(); !errors.Is(err, sui.ErrNilMultisig) {
+		t.Fatalf("Address: err = %v, want ErrNilMultisig", err)
+	}
+	if _, err := m.AddressHex(); !errors.Is(err, sui.ErrNilMultisig) {
+		t.Fatalf("AddressHex: err = %v, want ErrNilMultisig", err)
+	}
+	if _, err := m.AssembleSignature(nil); !errors.Is(err, sui.ErrNilMultisig) {
+		t.Fatalf("AssembleSignature: err = %v, want ErrNilMultisig", err)
+	}
+}
