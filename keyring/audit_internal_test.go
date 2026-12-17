@@ -60,14 +60,18 @@ func TestAppendAuditDisabled(t *testing.T) {
 }
 
 // TestWriteAuditRecordUnknownDir proves writeAuditRecord surfaces the
-// OpenFile error when the target directory does not exist. appendAudit
-// swallows this error in production; here we drive writeAuditRecord
-// directly to observe it.
+// OpenFile error when the directory handle can no longer open the audit
+// file. appendAudit swallows this error in production; here we drive
+// writeAuditRecord directly, against a closed root, to observe it.
 func TestWriteAuditRecordUnknownDir(t *testing.T) {
 	t.Parallel()
-	err := writeAuditRecord("/path/that/does/not/exist", auditRecord{Op: "store", Name: "x"})
-	if err == nil {
-		t.Fatal("writeAuditRecord on missing dir: want error, got nil")
+	root, err := os.OpenRoot(privateDir(t))
+	if err != nil {
+		t.Fatalf("OpenRoot: %v", err)
+	}
+	_ = root.Close()
+	if err := writeAuditRecord(root, auditRecord{Op: "store", Name: "x"}); err == nil {
+		t.Fatal("writeAuditRecord on closed root: want error, got nil")
 	}
 }
 
@@ -77,8 +81,12 @@ func TestWriteAuditLineFlockFailure(t *testing.T) {
 	orig := auditFlockEx
 	t.Cleanup(func() { auditFlockEx = orig })
 	auditFlockEx = func(int) error { return errors.New("forced flock-ex failure") }
-	err := writeAuditLine(privateDir(t), []byte("{}\n"))
-	if err == nil {
+	root, err := os.OpenRoot(privateDir(t))
+	if err != nil {
+		t.Fatalf("OpenRoot: %v", err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	if err := writeAuditLine(root, []byte("{}\n")); err == nil {
 		t.Fatal("writeAuditLine with forced flock-ex failure: want error, got nil")
 	}
 }

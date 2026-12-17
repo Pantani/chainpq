@@ -290,3 +290,24 @@ func TestBadSeedRejected(t *testing.T) {
 		t.Fatal("SignFromSeed accepted a short seed")
 	}
 }
+
+// TestVerifyRejectsWrongLengthSignature proves a signature whose length is not
+// SignatureSize is rejected as ErrVerification, without panicking, before it
+// reaches the SDK verifier (A6).
+func TestVerifyRejectsWrongLengthSignature(t *testing.T) {
+	t.Parallel()
+	tc := loadXiCases(t)[0]
+	msg := []byte("length-check")
+	sig, pub, err := SignFromSeed(tc.xi, msg)
+	if err != nil {
+		t.Fatalf("SignFromSeed: %v", err)
+	}
+	if err := Verify(pub, msg, sig); err != nil {
+		t.Fatalf("valid signature unexpectedly rejected: %v", err)
+	}
+	for _, n := range []int{0, SignatureSize - 1, SignatureSize + 1} {
+		if err := Verify(pub, msg, make([]byte, n)); !errors.Is(err, ErrVerification) {
+			t.Fatalf("len %d: err = %v, want ErrVerification", n, err)
+		}
+	}
+}

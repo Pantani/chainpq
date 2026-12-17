@@ -15,8 +15,11 @@
 // weighted multisig (flag 0x03). Prefer those. See their file docs.
 //
 // The Operation / Digest / SignOperation API below is the ORIGINAL illustrative
-// prototype: it hashes a fixed 91-byte stand-in payload, NOT Sui's real BCS
-// TransactionData, and emits a bare ML-DSA signature with no envelope or address.
+// prototype: it hashes an OperationContext tag followed by a fixed 91-byte
+// stand-in payload, NOT Sui's real BCS TransactionData, and emits a bare ML-DSA
+// signature with no envelope or address. The leading tag, together with the
+// FIPS 204 OperationContext the prototype signs under, keeps a prototype digest
+// and signature from ever coinciding with a native Sui one.
 // It is kept for its domain-separation demonstration and its size illustration;
 // new code should use the native-format API.
 //
@@ -47,7 +50,8 @@
 //     TransactionData: it carries a fixed-size PayloadHash standing in for the
 //     full programmable-transaction kind, and a minimal gas/epoch subset. Sui
 //     signs blake2b_256(intent || BCS(TransactionData)); this prototype hashes
-//     intent || serialize(Operation) with the same BLAKE2b-256, but no wallet,
+//     OperationContext || intent || serialize(Operation) with the same
+//     BLAKE2b-256 — the leading tag guaranteeing the two never collide — but no wallet,
 //     SDK, or Move module produces or accepts this particular payload. It exists
 //     only to demonstrate the intent-prefixed, domain-separated construction.
 //
@@ -96,6 +100,16 @@ const (
 
 	// SignatureSize is the ML-DSA-65 signature length in bytes.
 	SignatureSize = 3309
+
+	// OperationContext domain-separates this adapter's PROTOTYPE operation
+	// path. It is used twice: as a tag prefixed to the BLAKE2b preimage (so
+	// the prototype digest can never coincide with the native Sui
+	// TransactionDigest, which hashes TransactionIntent || BCS(TransactionData)
+	// with no such tag), and as the FIPS 204 signing context passed by
+	// SignOperation / VerifyOperation (so a prototype signature never verifies
+	// under the empty context the native path uses, nor as another adapter's
+	// operation). It is well under the 255-byte FIPS 204 limit.
+	OperationContext = "chainpq/sui/op/v1"
 
 	// addressSize is the byte length of a Sui address (and of the 32-byte
 	// payload hash). Sui addresses are 32-byte values.
@@ -176,18 +190,20 @@ type Operation struct {
 }
 
 // Digest returns the 32-byte prototype digest for op. It is computed as
-// BLAKE2b-256(Intent || serialize(op)), mirroring Sui's
-// blake2b_256(intent || BCS(TransactionData)). The payload encoding is a
-// PROTOTYPE (see the package doc): it is not Sui's real BCS TransactionData.
-// Distinct Intent, Sender, GasBudget, GasPrice, Epoch, or PayloadHash yield
-// distinct digests, which is what gives domain separation.
+// BLAKE2b-256(OperationContext || Intent || serialize(op)), loosely mirroring
+// Sui's blake2b_256(intent || BCS(TransactionData)) but with a leading
+// OperationContext tag so the prototype digest can never equal a native
+// TransactionDigest. The payload encoding is a PROTOTYPE (see the package doc):
+// it is not Sui's real BCS TransactionData. Distinct Intent, Sender, GasBudget,
+// GasPrice, Epoch, or PayloadHash yield distinct digests, which is what gives
+// domain separation.
 func Digest(op Operation) []byte {
 	sum := blake2b.Sum256(signingMessage(op))
 	return sum[:]
 }
 
-// SignOperation computes the digest for op and signs it with key using the empty
-// FIPS 204 context. It returns the signature, the digest that was signed, and an
+// SignOperation computes the digest for op and signs it with key under
+// OperationContext. It returns the signature, the digest that was signed, and an
 // error. It returns ErrNilKey if key is nil and a wrapped
 // chainpq.ErrUnsupportedScheme if key is not an ML-DSA-65 key: signature.Key is
 // scheme-tagged, so a key built for
@@ -202,7 +218,7 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 		return nil, nil, fmt.Errorf("%w: adapter requires ML-DSA-65, got %s", chainpq.ErrUnsupportedScheme, key.Scheme())
 	}
 	digest = Digest(op)
-	sig, err = key.Sign(digest, nil)
+	sig, err = key.Sign(digest, &signature.Options{Context: OperationContext})
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/sui: sign operation: %w", err)
 	}
@@ -210,11 +226,13 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 }
 
 // VerifyOperation simulates the check a Move verifier module would perform: it
-// recomputes the digest for op and verifies sig against it under pubKey, using
-// the empty FIPS 204 context. It returns nil on success, a wrapped
+// recomputes the digest for op and verifies sig against it under pubKey and
+// OperationContext. It returns nil on success, a wrapped
 // ErrInvalidPubKey or ErrInvalidSignature for malformed inputs, and
-// chainpq.ErrVerification when the signature does not verify. Verification
-// happens ENTIRELY IN GO; it proves nothing about any live Sui network.
+// chainpq.ErrVerification when the signature does not verify (including a
+// native Sui signature over the same inputs, which the tag and context both
+// reject). Verification happens ENTIRELY IN GO; it proves nothing about any
+// live Sui network.
 func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(pubKey) != PubKeySize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidPubKey, PubKeySize, len(pubKey))
@@ -222,7 +240,7 @@ func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(sig) != SignatureSize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidSignature, SignatureSize, len(sig))
 	}
-	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, nil)
+	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, &signature.Options{Context: OperationContext})
 }
 
 // EstimateTxnBytes returns the raw byte count of carrying a pubKeyLen-byte public
@@ -255,12 +273,16 @@ func clampNonNegative(n int) int {
 	return n
 }
 
-// signingMessage builds the BLAKE2b-256 input: the 3-byte Intent prefix followed
-// by the little-endian (BCS-style) field encoding in TransactionData-like order
-// (sender, gas_budget, gas_price, epoch, payload). The result is a fixed 91
-// bytes (3 + 32 + 8 + 8 + 8 + 32).
+// signingMessage builds the BLAKE2b-256 input: the OperationContext tag, then
+// the 3-byte Intent prefix, then the little-endian (BCS-style) field encoding
+// in TransactionData-like order (sender, gas_budget, gas_price, epoch,
+// payload). The tag makes the preimage structurally distinct from Sui's native
+// TransactionDigest preimage (TransactionIntent || BCS(TransactionData)), so
+// the two digests cannot coincide even for equal (Intent, payload) inputs. The
+// result is a fixed len(OperationContext) + 91 bytes.
 func signingMessage(op Operation) []byte {
-	buf := make([]byte, 0, intentSize+addressSize+8+8+8+addressSize)
+	buf := make([]byte, 0, len(OperationContext)+intentSize+addressSize+8+8+8+addressSize)
+	buf = append(buf, OperationContext...)
 	buf = append(buf, op.Intent[:]...)
 	buf = append(buf, op.Sender[:]...)
 	buf = appendLEUint64(buf, op.GasBudget)

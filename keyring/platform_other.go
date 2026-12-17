@@ -4,6 +4,10 @@ package keyring
 
 import "io/fs"
 
+// openNoFollow is 0 here: this platform is unsupported (Open refuses
+// first), and the constant exists only so the shared code compiles.
+const openNoFollow = 0
+
 // platformSupported reports whether the keyring can keep its on-disk
 // promises on this operating system. Here it cannot: the 0700 directory
 // and 0600 entry-file guarantees rest on Unix permission bits, and the

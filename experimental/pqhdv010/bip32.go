@@ -71,6 +71,11 @@ func newMaster(seed []byte) (*extKey, error) {
 // deriveHardened returns the hardened child for logical index (BIP-32 child
 // number hardenedKeyStart+index). index must be below 2^31; otherwise, and on
 // the negligible-probability unusable-key cases, it returns errInvalidChild.
+//
+// It wipes its own HMAC output, data buffer, and the serialized parent key
+// before returning. The child scalar from combine is copied by value into the
+// new extKey (see combine's residue note, N5); the transient stack copies are
+// not scrubbed, only the stored extKey.key, which extKey.zero wipes.
 func (k *extKey) deriveHardened(index uint32) (*extKey, error) {
 	if index >= hardenedKeyStart {
 		return nil, errInvalidChild
@@ -97,6 +102,13 @@ func (k *extKey) deriveHardened(index uint32) (*extKey, error) {
 // combine computes the BIP-32 private child scalar (parse256(il) + kpar) mod n.
 // It returns errInvalidChild when il is not below the group order n or the
 // resulting scalar is zero — the two cases BIP-32 marks unusable.
+//
+// Residue note (N5): the child scalar is returned BY VALUE, so a copy lives in
+// this frame and in every caller frame up to the extKey that stores it. Only
+// ilNum is zeroed here; the returned value's stack copies are not, and Go may
+// leave the bytes in those frames until they are overwritten. The authoritative
+// live copy is the one in extKey.key, which extKey.zero wipes. Best-effort
+// wiping (see docs/SECURITY.md) does not claim to scrub transient stack copies.
 func combine(il []byte, kpar *secp256k1.ModNScalar) (secp256k1.ModNScalar, error) {
 	var ilNum, child secp256k1.ModNScalar
 	// ilNum holds the IL half (and, after Add, the child scalar): wipe it on

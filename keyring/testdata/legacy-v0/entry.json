@@ -1,0 +1,25 @@
+{
+  "metadata": {
+    "name": "legacy",
+    "scheme": "ML-DSA-65",
+    "coin_type": 1,
+    "account": 0,
+    "index": 0,
+    "fingerprint": "79bd455eba8a02f6d7609c0fc4dfa30f",
+    "created_at": "2026-12-17T01:33:05Z"
+  },
+  "sealed": {
+    "kdf": {
+      "algorithm": "argon2id",
+      "salt": "AeCpEaUuPoTXFO/OAvK0nA==",
+      "time": 3,
+      "memory_kib": 65536,
+      "threads": 4
+    },
+    "aead": {
+      "algorithm": "xchacha20-poly1305",
+      "nonce": "eH49hKi20FDKMre2opEhIbzm5aDgaEx+",
+      "ciphertext": "QFsViGMbRWmnD4koCUpFe4Eiv1LOWab3+61INVvROpothY7o8b2ve3dn6SCSnxVaVp4CbMCtjjh/V/GmxQLuXYHDpB6FgNaR4ZMqjClG4q9RFvnTN0ZrY8/gYYHGbFNcIWQ0/HfPyQXi7DNYSK7X2UVkzFY3CGJlLjezHlXxQTpU0IYHXmM2fQlTgaTLyxCZTRwuBeXGiatj5Si5NUwU3E9E+fyBMNrJXKsYva/06Kjb4cey1CBTudH5P5y/gEY0ZajRhdx4YYa9EQQmOAowey5JVMtCsFCtx7SR5YfvPBITIas2QdK9f3sM"
+    }
+  }
+}

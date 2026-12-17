@@ -22,7 +22,10 @@
 //
 //   - The digest encoding below is a PROTOTYPE encoding modeled on EIP-712. It is
 //     NOT a ratified ERC and no wallet or contract implements it. It exists only
-//     to demonstrate domain separation for this prototype.
+//     to demonstrate domain separation for this prototype. Operation signatures
+//     are additionally bound to the FIPS 204 context OperationContext
+//     ("chainpq/ethereum/op/v1"), so they never collide with a bare digest
+//     signature or with another adapter's operation signatures.
 //
 //   - ERC-8499 is a SEPARATE scheme. It defines BIP-39-based derivation for
 //     SLH-DSA (hash-based) keys using HKDF-SHA512, not ML-DSA and not PQHD. This
@@ -67,6 +70,15 @@ const (
 
 	// SignatureSize is the ML-DSA-65 signature length in bytes.
 	SignatureSize = 3309
+
+	// OperationContext is the FIPS 204 signing context that domain-separates
+	// this adapter's prototype operation signatures. SignOperation and
+	// VerifyOperation pass it so a signature made here never verifies under
+	// the empty context, and a bare signature over the same digest (or an
+	// operation signature from another adapter, which uses a different
+	// context string) never verifies as an ethereum operation. It is well
+	// under the 255-byte FIPS 204 limit.
+	OperationContext = "chainpq/ethereum/op/v1"
 
 	// addressSize is the byte length of an Ethereum address.
 	addressSize = 20
@@ -135,8 +147,8 @@ func Digest(op Operation) []byte {
 	)
 }
 
-// SignOperation computes the digest for op and signs it with key using the empty
-// FIPS 204 context. It returns the signature, the digest that was signed, and an
+// SignOperation computes the digest for op and signs it with key under the
+// OperationContext domain-separation context. It returns the signature, the digest that was signed, and an
 // error. It returns ErrNilKey if key is nil and a wrapped
 // chainpq.ErrUnsupportedScheme if key is not an ML-DSA-65 key: signature.Key is
 // scheme-tagged, so a key built for
@@ -151,7 +163,7 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 		return nil, nil, fmt.Errorf("%w: adapter requires ML-DSA-65, got %s", chainpq.ErrUnsupportedScheme, key.Scheme())
 	}
 	digest = Digest(op)
-	sig, err = key.Sign(digest, nil)
+	sig, err = key.Sign(digest, &signature.Options{Context: OperationContext})
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/ethereum: sign operation: %w", err)
 	}
@@ -160,10 +172,12 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 
 // VerifyOperation simulates the check a smart-account contract verifier would
 // perform: it recomputes the digest for op and verifies sig against it under
-// pubKey, using the empty FIPS 204 context. It returns nil on success, a wrapped
+// pubKey. It returns nil on success, a wrapped
 // ErrInvalidPubKey or ErrInvalidSignature for malformed inputs, and
 // chainpq.ErrVerification when the signature does not verify. Verification
-// happens ENTIRELY IN GO; it proves nothing about any live EVM.
+// happens ENTIRELY IN GO; it proves nothing about any live EVM. It verifies
+// under OperationContext, so a bare signature over the same digest — or an
+// operation signature from another adapter — is rejected.
 func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(pubKey) != PubKeySize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidPubKey, PubKeySize, len(pubKey))
@@ -171,7 +185,7 @@ func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(sig) != SignatureSize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidSignature, SignatureSize, len(sig))
 	}
-	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, nil)
+	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, &signature.Options{Context: OperationContext})
 }
 
 // EstimateCalldataGas returns a CALLDATA-ONLY upper-bound gas estimate for

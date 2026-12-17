@@ -13,10 +13,88 @@ All notable changes to chainpq are recorded here. The format follows
   the scope, threat model, claims to test, open observations, and commands to
   reproduce each check. No independent audit has taken place.
 
+- **Internal security review and remediation plan (docs).**
+  `docs/AUDIT-REVIEW-2026-12-16.md` records an internal, AI-assisted review
+  against the audit brief (a verdict on each claim plus new findings N1–N9 and
+  A1–A10), and `docs/AUDIT-REMEDIATION-2026-12-16.md` is the work order that
+  resolves them. Neither is the independent audit and neither lifts EXPERIMENTAL.
+
 - **32-bit test run (CI).** CI now also runs the `multisig` tests with
   `GOARCH=386`.
 
+- **Keyring entries record a format and derivation version (`keyring`, O2/N8).**
+  Each entry's metadata now carries `format_version` (currently `1`) and a
+  `derivation` identifier (`pqhd-v0.1.0`), both bound into the AEAD. `Load`
+  refuses an entry written in a newer format, and refuses one whose derivation
+  this build does not implement with the new `ErrDerivationMismatch` — before
+  Argon2id, since a draft-revision change would otherwise derive the wrong key
+  under a valid passphrase. `keyring show` displays both fields. Entries written
+  before versioning open unchanged: the fields are `omitempty`, so a legacy
+  entry's metadata — and its AAD — are byte-identical to before.
+
+### Security
+
+- **Adapter length checks, sender binding, nil guards, and key wiping
+  (`adapters`, A5–A9).**
+  - Cosmos and cosmos-next now reject a signature whose length is not
+    `SignatureSize` (3309) before handing it to the SDK verifier (A6); the
+    multisig path already validated per-part lengths in `AssembleMultisig`.
+  - Sui gains `VerifyTransactionFrom(sender, txDataBCS, envelope)`, which binds
+    the envelope's signer to an expected sender (`Address(pub) == sender`) before
+    verifying; plain `VerifyTransaction` checks self-consistency only, and its
+    doc now says so (A7).
+  - Sui's native multisig methods (`VerifyTransaction`, `Address`, `AddressHex`,
+    `AssembleSignature`) guard a nil receiver with `ErrNilMultisig` instead of
+    panicking (A8).
+  - Sui `ParseSignature` and the native-multisig signature reader now return
+    copies, so a caller mutating the envelope afterward cannot change a parsed
+    signature or public key (A9).
+  - Cosmos and cosmos-next best-effort wipe the SDK `PrivKey.Key` bytes after
+    signing or public-key derivation (A5).
+
+- **Prototype operation signatures are domain-separated (`adapters`, A1–A4).**
+  Every prototype `SignOperation` / `VerifyOperation` (Ethereum, Solana, Bitcoin,
+  Substrate, Aptos, NEAR, and the Sui `Operation` prototype, plus their multisig
+  wrappers) now binds a per-adapter FIPS 204 signing context
+  `OperationContext = "chainpq/<chain>/op/v1"`. An operation signature no longer
+  verifies under the empty context, as a bare digest signature, or as another
+  adapter's operation. The Sui prototype additionally prefixes its BLAKE2b
+  preimage with the same tag, so its digest can never coincide with a native Sui
+  `TransactionDigest` (A1), and its pinned golden digest was regenerated. NEAR's
+  `SignMessage` host-function path keeps the empty context the real
+  `ml_dsa_verify` requires, and its doc now states that a host-function signature
+  and an operation signature never cross (A2). The chain-faithful paths (Sui
+  native, NEAR host function, Cosmos SDK bridge, Stellar's own context) are
+  unchanged. Keys are not stable across adapters that reuse the same derived key;
+  the empty-context chain-faithful signers remain raw-message signers.
+
+- **Keyring entry files reject unknown and trailing content (`keyring`, N8).**
+  Entry and metadata decoding now use `DisallowUnknownFields` and reject any
+  trailing JSON value, so a planted file cannot smuggle a key this build would
+  silently ignore. Malformed entries wrap `ErrCorrupt` as before.
+
+
+- **Keyring file operations go through a directory handle (`keyring`, N3).**
+  After validating the directory, the keyring opens it once as an `os.Root`
+  and performs every read, write, link, and remove through that handle with
+  `O_NOFOLLOW`. A symlink planted under an entry name or at `audit.log` is now
+  refused instead of followed, whether it points outside the directory (blocked
+  by `os.Root`) or at another file inside it: `os.Root` follows an in-root
+  symlink even under `O_NOFOLLOW`, so the entry-read and audit-write paths
+  `Lstat` the leaf through the root handle and refuse a symlink (`ErrInsecureDir`)
+  before opening. `Open` refuses a keyring directory that is itself a symlink
+  (`ErrInsecureDir`), and now normalizes a trailing slash first, so a symlinked
+  directory cannot slip past the check as `link/`. Parent directories must still
+  be owner-controlled. `File` gains `Close()` (the CLI closes with `defer`); an
+  operation on an unopened or closed `File` fails with the new `ErrNotOpen`.
+
 ### Changed
+
+- **The audit-log lock no longer blocks a completed operation (`keyring`, N6).**
+  The exclusive `flock` on `audit.log` is taken non-blocking with a bounded
+  retry (about one second total); a write that still cannot take the lock is
+  dropped, as the best-effort audit policy already allows, instead of hanging a
+  `store` or `load` that already succeeded.
 
 - **Plain `v0.x` tags are normal GitHub releases (CI only).** `v0.1.0` and
   `v0.2.0` were published as pre-releases and are now normal releases.
@@ -40,6 +118,20 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Fixed
 
+- **`--passphrase-env` rejects an unset variable (CLI, N1).** `keys show`,
+  `keys sign`, and `keyring add` now fail with a usage error when the named
+  BIP-39 passphrase variable is unset, instead of silently deriving or sealing a
+  wallet under the empty passphrase. A variable set to the empty string is still
+  honored as an explicit empty passphrase. Neither the value nor the variable
+  name appears in the error — a user who passes the passphrase itself where a
+  variable name is expected must not have it echoed back.
+
+- **Usage errors no longer echo stray positional arguments (CLI, N2).**
+  `keyring add`, `show`, `list`, and `delete` report the count of unexpected
+  positionals instead of printing the tokens, so a mnemonic pasted as positional
+  words is not written to stderr. `delete` no longer echoes the unvalidated name
+  in its `--yes` refusal.
+
 - **A copied entry file no longer opens as another wallet (`keyring`).** Copying
   `a.json` over `b.json` made `Load("b")` return wallet `a`. `Load`, `Get`, and
   `List` now return the new `ErrNameMismatch`. An entry file renamed by hand is
@@ -60,6 +152,23 @@ All notable changes to chainpq are recorded here. The format follows
 - **Docs.** `docs/SECURITY.md` now lists mnemonic validation among the
   secret-dependent code paths. `docs/KEYRING.md` now covers the
   `memory_budget_exceeded` audit class and the redaction of invalid names.
+
+### Documentation
+
+- **Review findings closed out and remaining caveats documented (N4, N5, N7,
+  A3, A10).** `docs/SECURITY.md` now states exactly what best-effort wiping
+  covers — the heap byte-slices chainpq allocates — and names two limits it does
+  not: transient scalar stack copies (N5, also commented on `bip32.go`'s
+  `combine`/`deriveHardened`) and the BIP-39 word-index wipe, which adds no
+  protection on its own (N4). `mnemonic.ToSeed`'s doc now spells out that
+  whitespace is not canonicalized while `Validate` accepts any (N7). A
+  one-key-per-chain-and-purpose rule is stated in `docs/SECURITY.md` and
+  `adapters/README.md`, explaining why the raw-message signers (Stellar, NEAR
+  host function, Cosmos SDK) must not share a key (A3; covers the A10
+  informational note). `docs/AUDIT.md`, `docs/AUDIT-REVIEW-2026-12-16.md`,
+  `docs/ROADMAP.md`, and `docs/ASSURANCE.md` record the review and map each
+  finding to the commit that resolved it; a `keyring migrate` command is noted
+  as a roadmap candidate.
 
 ## [0.2.0] - 2026-12-16
 

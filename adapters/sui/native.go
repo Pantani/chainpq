@@ -51,6 +51,7 @@ package sui
 // material, and this file never logs.
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -131,7 +132,8 @@ func SerializeSignature(sig, pub []byte) ([]byte, error) {
 // ParseSignature splits a Sui native single-key ML-DSA-65 signature envelope into
 // its raw signature and public key. It returns a wrapped ErrInvalidEnvelope if
 // envelope is not EnvelopeSize bytes or its flag byte is not SchemeFlagMLDSA65.
-// The returned slices alias envelope.
+// The returned slices are COPIES: mutating envelope after the call does not
+// change them, and a caller may retain them safely (A9).
 func ParseSignature(envelope []byte) (sig, pub []byte, err error) {
 	if len(envelope) != EnvelopeSize {
 		return nil, nil, fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidEnvelope, EnvelopeSize, len(envelope))
@@ -139,7 +141,7 @@ func ParseSignature(envelope []byte) (sig, pub []byte, err error) {
 	if envelope[0] != SchemeFlagMLDSA65 {
 		return nil, nil, fmt.Errorf("%w: flag byte %#x, want %#x", ErrInvalidEnvelope, envelope[0], SchemeFlagMLDSA65)
 	}
-	return envelope[1 : 1+SignatureSize], envelope[1+SignatureSize:], nil
+	return bytes.Clone(envelope[1 : 1+SignatureSize]), bytes.Clone(envelope[1+SignatureSize:]), nil
 }
 
 // VerifyTransaction simulates the check a Sui verifier would perform on a native
@@ -148,6 +150,12 @@ func ParseSignature(envelope []byte) (sig, pub []byte, err error) {
 // envelope's public key using the empty FIPS 204 context. It returns a wrapped
 // ErrInvalidEnvelope for a malformed envelope and chainpq.ErrVerification when
 // the signature does not verify. Verification happens ENTIRELY IN GO.
+//
+// It checks only that the envelope is SELF-CONSISTENT (the signature verifies
+// under the key carried in the envelope); it does NOT bind the signer to any
+// expected account. On Sui the authorized signer is the one whose
+// Address(pub) equals the transaction's sender, so a caller deciding
+// authorization must use VerifyTransactionFrom, which binds that sender.
 func VerifyTransaction(txDataBCS, envelope []byte) error {
 	sig, pub, err := ParseSignature(envelope)
 	if err != nil {
@@ -155,6 +163,31 @@ func VerifyTransaction(txDataBCS, envelope []byte) error {
 	}
 	digest := TransactionDigest(txDataBCS)
 	return signature.Verify(derivation.MLDSA65, pub, digest[:], sig, nil)
+}
+
+// VerifyTransactionFrom is VerifyTransaction plus sender binding (A7): it
+// additionally requires that the envelope's public key hashes to sender
+// (Address(pub) == sender), so a valid signature from the wrong key over the
+// same transaction is rejected. Use it, not VerifyTransaction, whenever the
+// decision is "is this transaction authorized by this account?". It returns a
+// wrapped ErrInvalidEnvelope for a malformed envelope, ErrInvalidPubKey if the
+// envelope's key is the wrong length, and chainpq.ErrVerification when the
+// sender does not match or the signature does not verify. Verification happens
+// ENTIRELY IN GO.
+func VerifyTransactionFrom(sender [addressSize]byte, txDataBCS, envelope []byte) error {
+	_, pub, err := ParseSignature(envelope)
+	if err != nil {
+		return err
+	}
+	addr, err := Address(pub)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(addr[:], sender[:]) {
+		return fmt.Errorf("%w: envelope signer address %x is not the expected sender %x",
+			chainpq.ErrVerification, addr, sender)
+	}
+	return VerifyTransaction(txDataBCS, envelope)
 }
 
 // Address returns the 32-byte native Sui address for an ML-DSA-65 public key,

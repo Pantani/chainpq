@@ -25,6 +25,12 @@ var ErrHostAbort = errors.New("chainpq/adapters/near: host abort MlDsaVerifyInva
 //
 // The host function binds nothing but msg. A contract must put the network, its
 // own account id, and a nonce in the message, or a signature can be replayed.
+//
+// This path signs under the empty FIPS 204 context, as ml_dsa_verify requires.
+// The operation path (SignOperation / VerifyOperation) binds OperationContext,
+// so a signature from this function never verifies as an operation signature,
+// and an operation signature never verifies through MLDSAVerify — even over the
+// same bytes.
 func SignMessage(key *signature.Key, msg []byte) ([]byte, error) {
 	if err := checkKey(key); err != nil {
 		return nil, err

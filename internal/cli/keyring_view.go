@@ -14,11 +14,13 @@ import (
 // entry. It mirrors publicView from the keys group but adds the stored
 // entry's name and created_at so list/show/add can share one renderer.
 type metadataView struct {
-	Name        string    `json:"name"`
-	Scheme      string    `json:"scheme"`
-	Path        string    `json:"path"`
-	Fingerprint string    `json:"fingerprint"`
-	CreatedAt   time.Time `json:"created_at"`
+	Name          string    `json:"name"`
+	Scheme        string    `json:"scheme"`
+	Path          string    `json:"path"`
+	Fingerprint   string    `json:"fingerprint"`
+	CreatedAt     time.Time `json:"created_at"`
+	Derivation    string    `json:"derivation"`
+	FormatVersion uint32    `json:"format_version"`
 }
 
 // viewOfMetadata projects a keyring.Metadata into a metadataView. The
@@ -26,11 +28,13 @@ type metadataView struct {
 // print it next to the scheme without the caller doing the math.
 func viewOfMetadata(md keyring.Metadata) metadataView {
 	return metadataView{
-		Name:        md.Name,
-		Scheme:      md.Scheme.String(),
-		Path:        formatPQHDPath(pathParams(md)),
-		Fingerprint: md.Fingerprint,
-		CreatedAt:   md.CreatedAt,
+		Name:          md.Name,
+		Scheme:        md.Scheme.String(),
+		Path:          formatPQHDPath(pathParams(md)),
+		Fingerprint:   md.Fingerprint,
+		CreatedAt:     md.CreatedAt,
+		Derivation:    md.Derivation,
+		FormatVersion: md.FormatVersion,
 	}
 }
 
@@ -54,11 +58,13 @@ func writeMetadata(w io.Writer, v metadataView, asJSON bool) error {
 		return writeJSON(w, v)
 	}
 	rows := []struct{ label, value string }{
-		{"name:        ", v.Name},
-		{"scheme:      ", v.Scheme},
-		{"path:        ", v.Path},
-		{"fingerprint: ", v.Fingerprint},
-		{"created_at:  ", v.CreatedAt.Format(time.RFC3339)},
+		{"name:           ", v.Name},
+		{"scheme:         ", v.Scheme},
+		{"path:           ", v.Path},
+		{"fingerprint:    ", v.Fingerprint},
+		{"created_at:     ", v.CreatedAt.Format(time.RFC3339)},
+		{"derivation:     ", derivationLabel(v.Derivation)},
+		{"format_version: ", fmt.Sprintf("%d", v.FormatVersion)},
 	}
 	for _, r := range rows {
 		if _, err := fmt.Fprintf(w, "%s%s\n", r.label, r.value); err != nil {
@@ -66,6 +72,16 @@ func writeMetadata(w io.Writer, v metadataView, asJSON bool) error {
 		}
 	}
 	return nil
+}
+
+// derivationLabel renders the stored derivation identifier for display,
+// marking a legacy v0 entry (empty identifier) explicitly instead of
+// printing a blank field.
+func derivationLabel(d string) string {
+	if d == "" {
+		return "(legacy v0)"
+	}
+	return d
 }
 
 // emitMetadata writes one metadataView and reports an exit code.

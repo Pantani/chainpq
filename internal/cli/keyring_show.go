@@ -56,5 +56,6 @@ func loadMetadata(dirFlag, name string, noAudit bool) (keyring.Metadata, error) 
 	if err != nil {
 		return keyring.Metadata{}, err
 	}
+	defer func() { _ = k.Close() }()
 	return k.Get(name)
 }

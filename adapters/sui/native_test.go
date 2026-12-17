@@ -491,3 +491,64 @@ func TestNativeSecretHygiene(t *testing.T) {
 		t.Fatalf("key String() = %q, expected a redacted form", key.String())
 	}
 }
+
+// --- PR-5: sender binding (A7) and parsed-slice copies (A9) ----------------
+
+// TestParseSignatureReturnsCopies proves ParseSignature does not alias its
+// envelope argument: mutating the envelope afterward leaves the parsed
+// signature and public key unchanged (A9).
+func TestParseSignatureReturnsCopies(t *testing.T) {
+	t.Parallel()
+	key := keyFromXi(t, loadXis(t)[0])
+	env, err := sui.SignTransaction(key, []byte("tx-data"))
+	if err != nil {
+		t.Fatalf("SignTransaction: %v", err)
+	}
+	sig, pub, err := sui.ParseSignature(env)
+	if err != nil {
+		t.Fatalf("ParseSignature: %v", err)
+	}
+	sigCopy := bytes.Clone(sig)
+	pubCopy := bytes.Clone(pub)
+	for i := range env {
+		env[i] ^= 0xff
+	}
+	if !bytes.Equal(sig, sigCopy) {
+		t.Fatal("parsed signature aliased the envelope")
+	}
+	if !bytes.Equal(pub, pubCopy) {
+		t.Fatal("parsed public key aliased the envelope")
+	}
+}
+
+// TestVerifyTransactionFromBindsSender proves VerifyTransactionFrom rejects a
+// valid signature whose signer is not the expected sender, while plain
+// VerifyTransaction (self-consistency only) accepts it (A7).
+func TestVerifyTransactionFromBindsSender(t *testing.T) {
+	t.Parallel()
+	xis := loadXis(t)
+	keyA := keyFromXi(t, xis[0])
+	keyB := keyFromXi(t, xis[1])
+	txDataBCS := []byte("tx-data")
+	env, err := sui.SignTransaction(keyA, txDataBCS)
+	if err != nil {
+		t.Fatalf("SignTransaction: %v", err)
+	}
+	senderA, err := sui.Address(keyA.PublicKey())
+	if err != nil {
+		t.Fatalf("Address A: %v", err)
+	}
+	senderB, err := sui.Address(keyB.PublicKey())
+	if err != nil {
+		t.Fatalf("Address B: %v", err)
+	}
+	if err := sui.VerifyTransactionFrom(senderA, txDataBCS, env); err != nil {
+		t.Fatalf("VerifyTransactionFrom(senderA): %v", err)
+	}
+	if err := sui.VerifyTransactionFrom(senderB, txDataBCS, env); !errors.Is(err, chainpq.ErrVerification) {
+		t.Fatalf("VerifyTransactionFrom(senderB): err = %v, want ErrVerification", err)
+	}
+	if err := sui.VerifyTransaction(txDataBCS, env); err != nil {
+		t.Fatalf("VerifyTransaction (self-consistency): %v", err)
+	}
+}

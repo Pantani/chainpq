@@ -139,7 +139,9 @@ Common derivation flags (new, show, sign):
   --coin-type N         SLIP-44 coin type, hardened (default 1 = testnet)
   --account N           BIP-44 account index, hardened (default 0)
   --index N             BIP-44 key index, hardened (default 0)
-  --passphrase-env VAR  environment variable holding the BIP-39 passphrase
+  --passphrase-env VAR  environment variable holding the BIP-39 passphrase;
+                        the named variable must be set (an empty value means an
+                        empty passphrase); an unset variable is an error
 
 Secrets (mnemonic, passphrase) never come from command-line arguments. Mnemonics
 are read from stdin or a file; passphrases are read from an environment variable.

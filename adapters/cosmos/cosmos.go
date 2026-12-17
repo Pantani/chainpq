@@ -192,6 +192,12 @@ func VerifyWithCosmos(chainpqPub, msg, sig []byte) error {
 	if err != nil {
 		return err
 	}
+	// Reject a wrong-length signature before handing it to the SDK (A6): a
+	// well-formed ML-DSA-65 signature is exactly SignatureSize bytes, and this
+	// keeps a truncated or oversized input from reaching the SDK verifier.
+	if len(sig) != SignatureSize {
+		return fmt.Errorf("%w: signature is %d bytes, want %d", ErrVerification, len(sig), SignatureSize)
+	}
 	if !pk.VerifySignature(msg, sig) {
 		return ErrVerification
 	}
@@ -209,6 +215,10 @@ func SignFromSeed(xi, msg []byte) (sig, pub []byte, err error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/cosmos: derive cosmos key from seed: %w", err)
 	}
+	// Best-effort wipe of the SDK private key's backing bytes once signing and
+	// public-key extraction are done (A5). PrivKey.Key is the packed FIPS 204
+	// secret; it lives in a slice we can zero in place.
+	defer clear(priv.Key)
 	sig, err = priv.Sign(msg)
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/cosmos: cosmos sign: %w", err)

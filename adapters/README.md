@@ -56,6 +56,24 @@ ships.
   library (`crypto/mldsa`, `crypto/sha256`, `crypto/sha3`,
   `golang.org/x/crypto/blake2b` under its reviewed interface) or chainpq's
   own `signature` package — never from a bespoke implementation.
+- **Domain-separated operation signatures.** Every prototype `SignOperation` /
+  `VerifyOperation` binds a per-adapter FIPS 204 context string
+  `OperationContext = "chainpq/<chain>/op/v1"`, so an operation signature from
+  one adapter never verifies under the empty context, as a bare digest
+  signature, or as another adapter's operation. The chain-faithful paths that
+  must reproduce a real on-chain scheme keep the empty context the chain
+  requires: `sui` native `SignTransaction`/`VerifyTransaction`, `near`'s
+  `SignMessage`/`MLDSAVerify` host-function model, `stellar` (which carries its
+  own per-operation context), and the `cosmos` SDK bridge. The `sui` prototype
+  additionally prefixes its BLAKE2b preimage with the same tag, so its digest
+  can never coincide with a native Sui `TransactionDigest`.
+- **One derived key per chain and per purpose.** Derive a distinct key for each
+  chain via the SLIP-44 `CoinType` in `derivation.Params`. The raw-message
+  signers — `stellar`, NEAR's `ml_dsa_verify` host function, and the `cosmos`
+  SDK bridge — sign whatever bytes they are given with no adapter-imposed domain
+  separation, so a key used with one of them must not be reused with another
+  signer or chain. See [`../docs/SECURITY.md`](../docs/SECURITY.md) ("Threat
+  model notes").
 - **Verify-in-Go bridges prove nothing on-chain.** Every prototype runs the
   signature check in Go and simulates what an on-chain verifier *would*
   do; none of them submits anything to, or depends on, a live network.

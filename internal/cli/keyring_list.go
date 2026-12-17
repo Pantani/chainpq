@@ -25,7 +25,8 @@ func parseKeyringListFlags(args []string, stderr io.Writer) (*listArgs, error) {
 		return nil, err
 	}
 	if fs.NArg() != 0 {
-		return nil, fmt.Errorf("unexpected positional arguments: %v", fs.Args())
+		// Do not echo the tokens: a pasted mnemonic arrives as positionals.
+		return nil, fmt.Errorf("unexpected %d positional argument(s); list takes none", fs.NArg())
 	}
 	return a, nil
 }
@@ -42,6 +43,7 @@ func runKeyringList(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring list: %v\n", err)
 		return ExitFail
 	}
+	defer func() { _ = k.Close() }()
 	mds, err := k.List()
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring list: %v\n", err)

@@ -33,7 +33,9 @@
 //     SegwitV0 BIP-143 sighash, nor a Taproot BIP-341 sighash. No node, wallet,
 //     or standard produces or consumes it. It reuses only the BIP-340 tagged-
 //     hash CONSTRUCTION (see below) for clean domain separation; it does not
-//     reproduce any ratified sighash algorithm.
+//     reproduce any ratified sighash algorithm. Operation signatures are
+//     additionally bound to the FIPS 204 context OperationContext
+//     ("chainpq/bitcoin/op/v1").
 //
 //   - chainpq derives the 32-byte xi seed via PQHD v0.1.0; Bitcoin key
 //     derivation (BIP-32/44/84/86) is a different scheme entirely. No
@@ -110,6 +112,13 @@ const (
 
 	// SignatureSize is the ML-DSA-65 signature length in bytes.
 	SignatureSize = 3309
+
+	// OperationContext is the FIPS 204 signing context that domain-separates
+	// this adapter's prototype operation signatures; SignOperation and
+	// VerifyOperation pass it so an operation signature never verifies under
+	// the empty context or as another adapter's operation. It is well under
+	// the 255-byte FIPS 204 limit.
+	OperationContext = "chainpq/bitcoin/op/v1"
 
 	// SchnorrSignatureSize is the byte length of a BIP-340 Schnorr signature (a
 	// typical Taproot key-path spend). It is used only by EstimateWitnessBytes
@@ -199,8 +208,8 @@ func Digest(op Operation) []byte {
 	return taggedHash(op.preimage())
 }
 
-// SignOperation computes the digest for op and signs it with key using the empty
-// FIPS 204 context. It returns the signature, the digest that was signed, and an
+// SignOperation computes the digest for op and signs it with key under
+// OperationContext. It returns the signature, the digest that was signed, and an
 // error. It returns ErrNilKey if key is nil and a wrapped
 // chainpq.ErrUnsupportedScheme if key is not an ML-DSA-65 key: signature.Key is
 // scheme-tagged, so a key built for
@@ -215,7 +224,7 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 		return nil, nil, fmt.Errorf("%w: adapter requires ML-DSA-65, got %s", chainpq.ErrUnsupportedScheme, key.Scheme())
 	}
 	digest = Digest(op)
-	sig, err = key.Sign(digest, nil)
+	sig, err = key.Sign(digest, &signature.Options{Context: OperationContext})
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/bitcoin: sign operation: %w", err)
 	}
@@ -224,7 +233,7 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 
 // VerifyOperation simulates the check a hypothetical on-chain verifier would
 // perform: it recomputes the digest for op and verifies sig against it under
-// pubKey, using the empty FIPS 204 context. It returns nil on success, a wrapped
+// pubKey and OperationContext. It returns nil on success, a wrapped
 // ErrInvalidPubKey or ErrInvalidSignature for malformed inputs, and
 // chainpq.ErrVerification when the signature does not verify. Verification
 // happens ENTIRELY IN GO; it proves nothing about any live Bitcoin network.
@@ -235,7 +244,7 @@ func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(sig) != SignatureSize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidSignature, SignatureSize, len(sig))
 	}
-	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, nil)
+	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, &signature.Options{Context: OperationContext})
 }
 
 // EstimateWitnessBytes returns the byte footprint of carrying a pubKeyLen-byte

@@ -31,12 +31,16 @@ func FuzzLoadEntry(f *testing.F) {
 	f.Add([]byte(`{"version":1,"metadata":{"scheme":"ML-DSA-65"},"sealed":{"kdf":{"algorithm":"argon2id","salt":"","time":3,"memory_kib":65536,"threads":255},"aead":{"algorithm":"xchacha20-poly1305","nonce":"","ciphertext":""}}}`))
 	// Unknown KDF name — must land on validateBlob's default branch.
 	f.Add([]byte(`{"version":1,"metadata":{"scheme":"ML-DSA-65"},"sealed":{"kdf":{"algorithm":"scrypt","salt":""},"aead":{"algorithm":"xchacha20-poly1305","nonce":"","ciphertext":""}}}`))
+	// Versioned wire shape with no unknown fields: reaches the format and
+	// derivation checks rather than tripping DisallowUnknownFields early.
+	f.Add([]byte(`{"metadata":{"scheme":"ML-DSA-65","format_version":1,"derivation":"pqhd-v0.1.0"},"sealed":{"kdf":{"algorithm":"argon2id","salt":"","time":3,"memory_kib":65536,"threads":4},"aead":{"algorithm":"xchacha20-poly1305","nonce":"","ciphertext":""}}}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		dir := privateDir(t)
 		k, err := keyring.OpenWithOptions(dir, keyring.Options{NoAudit: true})
 		if err != nil {
 			t.Fatalf("Open: %v", err)
 		}
+		defer k.Close() //nolint:errcheck // release the directory handle each iteration.
 		if err := os.WriteFile(filepath.Join(dir, "x.json"), data, 0o600); err != nil {
 			t.Fatalf("WriteFile: %v", err)
 		}
@@ -63,6 +67,7 @@ func FuzzName(f *testing.F) {
 		if err != nil {
 			t.Fatalf("Open: %v", err)
 		}
+		defer k.Close() //nolint:errcheck // release the directory handle each iteration.
 		_, _ = k.Get(name)
 		_ = k.Delete(name)
 	})

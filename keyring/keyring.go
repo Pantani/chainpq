@@ -1,6 +1,8 @@
 package keyring
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,15 +20,17 @@ import (
 
 // Seams over the OS calls whose failure modes are otherwise
 // unreachable in CI. Production code binds the real functions; tests
-// rebind them to exercise the wrapped-error paths.
+// rebind them to exercise the wrapped-error paths. Every file operation
+// is expressed relative to the keyring's *os.Root so a symlink planted in
+// the directory cannot redirect a read, write, link, or remove outside it.
 var (
-	osLink           = os.Link
+	osLink           = func(r *os.Root, oldname, newname string) error { return r.Link(oldname, newname) }
 	checkPlatform    = platformSupported
 	osSyncDir        = syncDir
 	currentEUID      = os.Geteuid
 	restoreWallet    = wallet.Restore
-	osCreateTempFile = func(dir, pattern string) (tempFile, error) {
-		return os.CreateTemp(dir, pattern)
+	osCreateTempFile = func(r *os.Root, rel string) (tempFile, error) {
+		return r.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL|openNoFollow, 0o600)
 	}
 )
 
@@ -41,7 +45,6 @@ const maxEntryBytes = 1 << 20
 // direct coverage without a filesystem disaster.
 type tempFile interface {
 	io.Writer
-	Name() string
 	Sync() error
 	Close() error
 }
@@ -55,6 +58,15 @@ type tempFile interface {
 // never mutates the entry file.
 type File struct {
 	Dir string
+
+	// root is the open directory handle every file operation goes
+	// through. os.Root refuses a path that escapes the directory via a
+	// symlink or "..", so a symlink planted in the keyring cannot
+	// redirect a read, write, link, or remove. It is set by
+	// OpenWithOptions after checkDir; a File built directly by a caller
+	// (not through Open) has a nil root and fails closed in k.r(). Close
+	// releases it.
+	root *os.Root
 
 	// audit says whether Store, Load, and Delete append a line to
 	// <Dir>/audit.log. Set by Options.NoAudit in OpenWithOptions;
@@ -123,6 +135,11 @@ func OpenWithOptions(dir string, opts Options) (*File, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("keyring: empty directory path")
 	}
+	// Strip trailing separators before any check: Lstat("link/") follows a
+	// directory symlink (a trailing slash forces directory resolution), which
+	// would slip a symlinked keyring directory past inspectDir and on into
+	// OpenRoot. Clean makes inspectDir and OpenRoot see the link itself.
+	dir = filepath.Clean(dir)
 	if err := checkPlatform(); err != nil {
 		return nil, err
 	}
@@ -140,6 +157,29 @@ func OpenWithOptions(dir string, opts Options) (*File, error) {
 	f.audit = !opts.NoAudit
 	f.maxArgon2MemKiB = budget
 	return f, nil
+}
+
+// r returns the keyring's directory handle. It fails closed with
+// ErrNotOpen when the File was not prepared through Open/OpenWithOptions
+// (a zero-value File a direct caller built), so no operation silently
+// falls back to a path-based syscall that would re-resolve symlinks.
+func (k *File) r() (*os.Root, error) {
+	if k == nil || k.root == nil {
+		return nil, ErrNotOpen
+	}
+	return k.root, nil
+}
+
+// Close releases the directory handle. A File should be closed when the
+// caller is done with it; the CLI does so with defer. Close is idempotent
+// and safe on a File that was never opened.
+func (k *File) Close() error {
+	if k == nil || k.root == nil {
+		return nil
+	}
+	err := k.root.Close()
+	k.root = nil
+	return err
 }
 
 // resolveArgon2Budget turns the caller's Options.MaxArgon2MemKiB into
@@ -192,21 +232,41 @@ func ensureDir(dir string) error {
 // here always means the directory came from somewhere else, and the
 // owner — not this call — decides whether to narrow it.
 func checkDir(dir string) (*File, error) {
-	info, err := os.Stat(dir)
+	if err := inspectDir(dir); err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil, fmt.Errorf("keyring: stat %s: %w", dir, err)
+		return nil, fmt.Errorf("keyring: open root %s: %w", dir, err)
+	}
+	return &File{Dir: dir, root: root}, nil
+}
+
+// inspectDir lstats dir and refuses it unless it is a real directory
+// (not a symlink) that the current user owns with no group/other access.
+// Lstat, not Stat: a symlinked leaf must be refused outright, not
+// silently followed to wherever it points. os.OpenRoot still resolves
+// symlinks in the parent path (so the usual /var -> /private/var on macOS
+// is fine); it is only the keyring directory itself that must be real.
+func inspectDir(dir string) error {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("keyring: stat %s: %w", dir, err)
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%w: %s is a symbolic link", ErrInsecureDir, dir)
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("keyring: %s is not a directory", dir)
+		return fmt.Errorf("keyring: %s is not a directory", dir)
 	}
 	if perm := info.Mode().Perm(); perm&0o077 != 0 {
-		return nil, fmt.Errorf("%w: %s has mode %#o; remove group/other access (chmod 700)",
+		return fmt.Errorf("%w: %s has mode %#o; remove group/other access (chmod 700)",
 			ErrInsecureDir, dir, perm)
 	}
 	if !ownedBy(info, currentEUID()) {
-		return nil, fmt.Errorf("%w: %s is owned by another user", ErrInsecureDir, dir)
+		return fmt.Errorf("%w: %s is owned by another user", ErrInsecureDir, dir)
 	}
-	return &File{Dir: dir}, nil
+	return nil
 }
 
 // Store seals mnemonic and bip39Pass under kek, derives the resulting
@@ -298,13 +358,15 @@ func (k *File) deriveMetadata(name string, params derivation.Params, mnemonic, b
 	}
 	defer w.Destroy()
 	return Metadata{
-		Name:        name,
-		Scheme:      params.Scheme,
-		CoinType:    params.CoinType,
-		Account:     params.Account,
-		Index:       params.Index,
-		Fingerprint: w.Fingerprint(),
-		CreatedAt:   time.Now().UTC().Truncate(time.Second),
+		Name:          name,
+		Scheme:        params.Scheme,
+		CoinType:      params.CoinType,
+		Account:       params.Account,
+		Index:         params.Index,
+		Fingerprint:   w.Fingerprint(),
+		CreatedAt:     time.Now().UTC().Truncate(time.Second),
+		FormatVersion: FormatVersion,
+		Derivation:    DerivationPQHDv010,
 	}, nil
 }
 
@@ -321,32 +383,30 @@ func sealPayload(mnemonic, bip39Pass string, kek, aad []byte) (sealedBlob, error
 	return seal(pt, kek, aad)
 }
 
-// writeEntry writes the entry file atomically with mode 0600. The
-// sequence is tempfile + write + fsync + link + dir fsync; CreateTemp
-// already creates the file at mode 0600 on Unix, so no explicit chmod
-// is needed. The two fsyncs matter on Linux: the file contents and the
-// directory entry are durable storage only after they have both been
-// synced to disk, and a power loss between link and fsync-dir can
-// otherwise leave the backup missing or incomplete. On any failure the
-// tempfile is best-effort removed so the directory is left clean. An
-// existing entry under the same name is rejected with ErrExists; Store
-// never overwrites silently. The early Stat is only a fast path that
-// skips the tempfile for the common case; the guarantee comes from
-// publish.
+// writeEntry writes the entry file atomically with mode 0600, through
+// the keyring's directory handle so no step can escape it via a symlink.
+// The sequence is tempfile + write + fsync + link + dir fsync: the two
+// fsyncs matter on Linux: the file contents and the directory entry are
+// durable storage only after they have both been synced to disk, and a
+// power loss between link and fsync-dir can otherwise leave the backup
+// missing or incomplete. On any failure the tempfile is best-effort
+// removed so the directory is left clean. An existing name — even one
+// occupied by a symlink — is rejected with ErrExists: publish links atomically
+// and link(2) fails with EEXIST rather than ever replacing an entry.
 func (k *File) writeEntry(name string, e entryFile) error {
+	r, err := k.r()
+	if err != nil {
+		return err
+	}
 	data, err := marshalEntry(e)
 	if err != nil {
 		return err
 	}
-	path := k.pathOf(name)
-	if _, err := os.Stat(path); err == nil {
-		return fmt.Errorf("%w: %q", ErrExists, name)
-	}
-	tmpName, err := writeTempFile(k.Dir, name, data)
+	tmpRel, err := k.writeTempFile(name, data)
 	if err != nil {
 		return err
 	}
-	if err := publish(tmpName, path, name); err != nil {
+	if err := publish(r, tmpRel, name+".json", name); err != nil {
 		return err
 	}
 	// After publish, the entry is already visible under its final
@@ -355,24 +415,26 @@ func (k *File) writeEntry(name string, e entryFile) error {
 	// will find it; it may just not survive a power loss until the
 	// next successful fsync of the directory. Mark the error so a
 	// caller can tell the two states apart with errors.Is.
-	if err := osSyncDir(k.Dir); err != nil {
+	if err := osSyncDir(r); err != nil {
 		return fmt.Errorf("%w: keyring: sync dir: %w", ErrPublishedNotDurable, err)
 	}
 	return nil
 }
 
 // publish gives the fully written tempfile its final name without ever
-// replacing an existing entry, then removes the temporary name. It uses
-// a hard link rather than a rename because rename(2) silently replaces
-// its target: with a check-then-rename, two concurrent Stores of the
-// same name both pass the check and the second rename destroys the
-// first entry. link(2) fails with EEXIST instead, atomically, so the
-// loser gets ErrExists and the winner's entry is untouched. The keyring
-// directory must therefore live on a filesystem that supports hard
-// links.
-func publish(tmpName, path, name string) error {
-	err := osLink(tmpName, path)
-	_ = os.Remove(tmpName)
+// replacing an existing entry, then removes the temporary name. Both
+// names are relative to the keyring's directory handle. It uses a hard
+// link rather than a rename because rename(2) silently replaces its
+// target: with a check-then-rename, two concurrent Stores of the same
+// name both pass the check and the second rename destroys the first
+// entry. link(2) fails with EEXIST instead, atomically — including when
+// the target name is already occupied by a symlink, which it leaves
+// untouched — so the loser gets ErrExists and the winner's entry is
+// unharmed. The keyring directory must therefore live on a filesystem
+// that supports hard links.
+func publish(r *os.Root, tmpRel, nameRel, name string) error {
+	err := osLink(r, tmpRel, nameRel)
+	_ = r.Remove(tmpRel)
 	switch {
 	case err == nil:
 		return nil
@@ -383,38 +445,68 @@ func publish(tmpName, path, name string) error {
 	}
 }
 
-// writeTempFile creates a temp file in dir, writes data, fsyncs it to
-// disk, closes it, and returns its path. On any failure it best-effort
-// removes the file so the directory does not accumulate half-written
-// tempfiles. The fsync is the first half of the two-step durability
-// handshake writeEntry performs (file then directory).
-func writeTempFile(dir, name string, data []byte) (string, error) {
-	tmp, err := osCreateTempFile(dir, "."+name+".*")
+// writeTempFile creates a temp file inside the keyring directory, writes
+// data, fsyncs it to disk, closes it, and returns its relative name. On
+// any failure it best-effort removes the file so the directory does not
+// accumulate half-written tempfiles. The fsync is the first half of the
+// two-step durability handshake writeEntry performs (file then
+// directory). os.Root has no CreateTemp, so the name carries 8 random
+// bytes (hex) for uniqueness, behind a leading dot so List ignores it.
+func (k *File) writeTempFile(name string, data []byte) (string, error) {
+	r, err := k.r()
+	if err != nil {
+		return "", err
+	}
+	tmpRel, err := tempName(name)
+	if err != nil {
+		return "", err
+	}
+	tmp, err := osCreateTempFile(r, tmpRel)
 	if err != nil {
 		return "", fmt.Errorf("keyring: create temp: %w", err)
 	}
+	if err := writeTempContents(tmp, data); err != nil {
+		_ = r.Remove(tmpRel)
+		return "", err
+	}
+	return tmpRel, nil
+}
+
+// tempName returns a hidden, randomly-suffixed relative name for a temp
+// entry file. The leading dot keeps List from ever reporting it; the 8
+// random bytes make it unique within the directory, which os.Root cannot
+// do for us.
+func tempName(name string) (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("keyring: temp name: %w", err)
+	}
+	return "." + name + "." + hex.EncodeToString(b[:]), nil
+}
+
+// writeTempContents writes data to tmp, fsyncs, and closes it. On a write
+// or sync failure it closes the handle before returning the wrapped
+// error; the caller removes the temp file either way.
+func writeTempContents(tmp tempFile, data []byte) error {
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-		return "", fmt.Errorf("keyring: write temp: %w", err)
+		return fmt.Errorf("keyring: write temp: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-		return "", fmt.Errorf("keyring: sync temp: %w", err)
+		return fmt.Errorf("keyring: sync temp: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmp.Name())
-		return "", fmt.Errorf("keyring: close temp: %w", err)
+		return fmt.Errorf("keyring: close temp: %w", err)
 	}
-	return tmp.Name(), nil
+	return nil
 }
 
-// syncDir fsyncs dir so a successful rename into it becomes durable.
-// Opening a directory for reading is legal on every supported Unix.
-// Errors are surfaced; the caller wraps them.
-func syncDir(dir string) error {
-	d, err := os.Open(dir) //nolint:gosec // dir is the keyring's own root, validated at Open.
+// syncDir fsyncs the keyring directory so a successful link into it
+// becomes durable, through the directory handle itself. Errors are
+// surfaced; the caller wraps them.
+func syncDir(r *os.Root) error {
+	d, err := r.Open(".")
 	if err != nil {
 		return err
 	}
@@ -446,6 +538,9 @@ func (k *File) loadInner(name string, kek []byte) (*wallet.Wallet, Metadata, err
 	if err != nil {
 		return nil, Metadata{}, err
 	}
+	if err := checkEntryCompat(e.Metadata); err != nil {
+		return nil, Metadata{}, err
+	}
 	if e.Sealed.KDF.Memory > k.maxArgon2MemKiB {
 		return nil, Metadata{}, fmt.Errorf("%w: entry asks for %d KiB, budget is %d KiB",
 			ErrMemoryBudgetExceeded, e.Sealed.KDF.Memory, k.maxArgon2MemKiB)
@@ -455,6 +550,24 @@ func (k *File) loadInner(name string, kek []byte) (*wallet.Wallet, Metadata, err
 		return nil, Metadata{}, err
 	}
 	return w, e.Metadata, nil
+}
+
+// checkEntryCompat refuses an entry this build cannot safely open: one
+// written in a newer on-disk format, or under a derivation revision this
+// build does not implement. Both fields are public and AAD-bound, so the
+// check runs before Argon2id and spares the caller that cost on a
+// derivation mismatch. FormatVersion 0 is a legacy v0 entry (keys
+// unchanged) and is accepted; an empty Derivation is likewise legacy.
+func checkEntryCompat(md Metadata) error {
+	if md.FormatVersion > FormatVersion {
+		return fmt.Errorf("%w: format version %d is newer than this build (%d)",
+			ErrCorrupt, md.FormatVersion, FormatVersion)
+	}
+	if md.Derivation != "" && md.Derivation != DerivationPQHDv010 {
+		return fmt.Errorf("%w: entry %q was written by %s, this build derives %s",
+			ErrDerivationMismatch, md.Name, md.Derivation, DerivationPQHDv010)
+	}
+	return nil
 }
 
 // unsealAndRestore decrypts the sealed payload and rebuilds the wallet.
@@ -491,12 +604,17 @@ func unsealAndRestore(e entryFile, kek []byte) (*wallet.Wallet, error) {
 // it destroys w and returns ErrFingerprintMismatch. Both fingerprints are
 // public, so the comparison need not be constant-time.
 func matchFingerprint(w *wallet.Wallet, md Metadata) (*wallet.Wallet, error) {
-	if got := w.Fingerprint(); got != md.Fingerprint {
-		w.Destroy()
-		return nil, fmt.Errorf("%w: entry %q has %q, this build derives %q",
-			ErrFingerprintMismatch, md.Name, md.Fingerprint, got)
+	got := w.Fingerprint()
+	if got == md.Fingerprint {
+		return w, nil
 	}
-	return w, nil
+	w.Destroy()
+	if md.Derivation != "" {
+		return nil, fmt.Errorf("%w: entry %q written by %s has %q, this build (%s) derives %q",
+			ErrFingerprintMismatch, md.Name, md.Derivation, md.Fingerprint, DerivationPQHDv010, got)
+	}
+	return nil, fmt.Errorf("%w: entry %q has %q, this build derives %q",
+		ErrFingerprintMismatch, md.Name, md.Fingerprint, got)
 }
 
 // Get returns the public Metadata of the named entry without decrypting
@@ -519,7 +637,11 @@ func (k *File) Get(name string) (Metadata, error) {
 // whose own metadata names a different entry. The error names only the
 // requested entry: the stored name is unauthenticated file content.
 func (k *File) readEntry(name string) (entryFile, error) {
-	data, err := readCapped(k.pathOf(name))
+	r, err := k.r()
+	if err != nil {
+		return entryFile{}, err
+	}
+	data, err := readCapped(r, name+".json")
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return entryFile{}, fmt.Errorf("%w: %q", ErrNotFound, name)
@@ -536,11 +658,40 @@ func (k *File) readEntry(name string) (entryFile, error) {
 	return e, nil
 }
 
-// readCapped reads the file at path, refusing more than maxEntryBytes with
-// ErrCorrupt. It limits the read itself rather than trusting a Stat, so a
-// file that grows meanwhile is still bounded.
-func readCapped(path string) ([]byte, error) {
-	f, err := os.Open(path) //nolint:gosec // path is built from a validated entry name.
+// refuseLeafSymlink refuses rel when it exists inside r as a symbolic link.
+// os.Root follows an in-root symlink even when OpenFile is given O_NOFOLLOW:
+// the Root does its own per-component resolution and only guarantees the
+// result stays inside the root, so the explicit O_NOFOLLOW the open paths pass
+// stops an out-of-root link but not one whose target is another file in the
+// keyring directory. The leaf must therefore be checked directly. A missing
+// leaf is not an error — callers that open with O_CREATE rely on that. There
+// is a TOCTOU window between this Lstat and the open, but the keyring
+// directory is owner-only (inspectDir), so anyone who could win the race could
+// write the file directly instead.
+func refuseLeafSymlink(r *os.Root, rel string) error {
+	fi, err := r.Lstat(rel)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if fi.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%w: %s is a symbolic link", ErrInsecureDir, rel)
+	}
+	return nil
+}
+
+// readCapped reads the entry file named rel inside the keyring directory,
+// refusing more than maxEntryBytes with ErrCorrupt. It refuses a symlink at
+// the leaf (refuseLeafSymlink, since os.Root would otherwise follow an in-root
+// link) and limits the read itself rather than trusting a Stat, so a file that
+// grows meanwhile is still bounded.
+func readCapped(r *os.Root, rel string) ([]byte, error) {
+	if err := refuseLeafSymlink(r, rel); err != nil {
+		return nil, err
+	}
+	f, err := r.OpenFile(rel, os.O_RDONLY|openNoFollow, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -562,7 +713,11 @@ func readCapped(path string) ([]byte, error) {
 // it cannot be parsed, ErrNameMismatch when it holds an entry stored
 // under another name.
 func (k *File) List() ([]Metadata, error) {
-	entries, err := os.ReadDir(k.Dir)
+	r, err := k.r()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := fs.ReadDir(r.FS(), ".")
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
@@ -628,7 +783,11 @@ func (k *File) deleteInner(name string) error {
 	if err := validateName(name); err != nil {
 		return err
 	}
-	if err := os.Remove(k.pathOf(name)); err != nil {
+	r, err := k.r()
+	if err != nil {
+		return err
+	}
+	if err := r.Remove(name + ".json"); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("%w: %q", ErrNotFound, name)
 		}

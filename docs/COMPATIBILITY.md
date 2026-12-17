@@ -192,6 +192,33 @@ natively accept its ML-DSA-65 keys.
 
 Legend: ✅ tested green · ⚠️ prototype / Go-only · ❌ not tested / not supported · _pending_ = to be filled.
 
+**Operation-signature domain separation (A3/A4).** Every prototype
+`SignOperation` / `VerifyOperation` — Ethereum, Solana, Bitcoin, Substrate,
+Aptos, NEAR, and the Sui `Operation` prototype, including their multisig
+wrappers — binds a per-adapter FIPS 204 signing context
+`OperationContext = "chainpq/<chain>/op/v1"`. An operation signature therefore
+never verifies under the empty context, never verifies as a bare digest
+signature, and never verifies as another adapter's operation (each context
+string is distinct). The chain-faithful paths keep the empty context their
+target scheme requires: the Sui **native** `SignTransaction`/`VerifyTransaction`,
+NEAR's `SignMessage`/`MLDSAVerify` host-function model, and the Cosmos SDK
+bridge; Stellar carries its own per-operation context. The Sui `Operation`
+prototype additionally prefixes its BLAKE2b preimage with the same tag
+(`OperationContext ‖ Intent ‖ …`), so its digest can never coincide with a
+native Sui `TransactionDigest` (A1); its golden digest was regenerated
+accordingly. The digest **encodings** themselves are otherwise unchanged, so the
+per-adapter encoding sections below still hold.
+
+**Adapter hardening (A5–A9).** Cosmos and cosmos-next reject a signature whose
+length is not 3309 bytes before calling the SDK verifier (A6), and best-effort
+wipe the SDK `PrivKey.Key` bytes after signing or public-key derivation — the
+SDK exposes `PrivKey.Key []byte`, so the wipe is in-place and reaches the backing
+array (A5). Sui adds `VerifyTransactionFrom`, which binds the envelope's signer
+to an expected sender before verifying (plain `VerifyTransaction` is
+self-consistency only) (A7); its native-multisig methods guard a nil receiver
+(A8); and `ParseSignature` / the native-multisig signature reader return copies
+so a caller mutating the envelope cannot change a parsed value (A9).
+
 ## Cosmos SDK v0.55
 
 The adapter lives in the **separate** Go module `adapters/cosmos`
@@ -799,7 +826,9 @@ check: recompute the digest, then `signature.Verify`. Verification runs
 ### Exact digest encoding (PROTOTYPE — real intent, prototype payload)
 
 ```
-digest = blake2b_256( intent || payload )
+digest = blake2b_256( tag || intent || payload )
+
+tag     = "chainpq/sui/op/v1"         // 17 bytes, == OperationContext
 
 intent  = {0, 0, 0}                   // scope=TransactionData, version=V0, app=Sui
 
@@ -808,25 +837,30 @@ payload =  sender                     // 32 bytes
         || u64_le(gasPrice)           //  8 bytes
         || u64_le(epoch)              //  8 bytes
         || payloadHash                // 32 bytes
-                                      // intent + payload = 91 bytes total
+                                      // tag + intent + payload = 17 + 91 = 108 bytes total
 ```
 
 BLAKE2b-256 is Sui's native transaction-digest hash, and the 3-byte intent
 prefix (`{scope, version, app}`) **is** Sui's real intent format — `{0,0,0}` is
 the documented intent for signing a `TransactionData`. Integers are little-endian
-to mirror BCS. **But the payload after the intent is a chainpq prototype
-encoding, NOT Sui's real BCS `TransactionData`:** it carries a fixed-size
-`PayloadHash` standing in for the full programmable-transaction kind plus a
-minimal gas/epoch subset. Sui signs `blake2b_256(intent || BCS(TransactionData))`;
-this prototype uses the same hash and intent but a different, non-interoperable
-payload. No wallet, SDK, or Move module produces or accepts it; it exists only to
-demonstrate the intent-prefixed, domain-separated construction.
+to mirror BCS. **A leading `tag` (the `OperationContext` string) now prefixes the
+preimage (A1):** it makes this prototype digest structurally distinct from Sui's
+native `TransactionDigest` (`blake2b_256(intent || BCS(TransactionData))`, no
+tag), so the two can never coincide even for equal inputs. **The payload after
+the intent is a chainpq prototype encoding, NOT Sui's real BCS
+`TransactionData`:** it carries a fixed-size `PayloadHash` standing in for the
+full programmable-transaction kind plus a minimal gas/epoch subset. The prototype
+signs this digest under the `OperationContext` FIPS 204 context, whereas the
+native path uses the empty context; no wallet, SDK, or Move module produces or
+accepts the prototype, which exists only to demonstrate the tagged,
+domain-separated construction.
 
 ### Self-check (pinned, xi from `testdata/pqhd-v0.1.0/201.json`)
 
 - **Golden digest:** `Digest(baseOp)` is pinned to an independently computed
-  BLAKE2b-256 value (`d13b99f2…0b74a304`, via `python3 -I` /
-  `hashlib.blake2b(digest_size=32)`), so the encoding cannot drift silently. ✅
+  BLAKE2b-256 value (`efb0decb…628a56a7`, over the tagged 108-byte preimage, via
+  `python3 -I` / `hashlib.blake2b(digest_size=32)`), so the encoding cannot drift
+  silently. ✅
 - **Verify OK:** a signature from `SignOperation` verifies under
   `VerifyOperation` across all 9 pinned xi seeds. ✅
 - **Tamper fails:** mutating any of the six fields makes the same signature fail

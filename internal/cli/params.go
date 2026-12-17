@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -69,13 +70,39 @@ func (f *derivFlags) params() (derivation.Params, error) {
 }
 
 // passphrase returns the BIP-39 passphrase resolved from the configured
-// environment variable, or the empty string if no variable was named. It does
-// not log the value and does not return it in any error.
-func (f *derivFlags) passphrase() string {
+// environment variable. When no variable is named it returns the empty
+// passphrase. When a variable is named it must exist: an unset (or misspelled)
+// variable is an error, so the caller cannot silently derive or seal a wallet
+// under the empty passphrase. A variable set to the empty string is accepted
+// as an explicit empty BIP-39 passphrase, which is legitimate. Neither the
+// value nor the variable name is logged or returned in the error: a user who
+// passes the passphrase itself where a variable name is expected must not have
+// it echoed back.
+func (f *derivFlags) passphrase() (string, error) {
 	if f.passEnv == "" {
-		return ""
+		return "", nil
 	}
-	return os.Getenv(f.passEnv)
+	v, ok := os.LookupEnv(f.passEnv)
+	if !ok {
+		return "", errors.New("BIP-39 passphrase environment variable named by --passphrase-env is not set")
+	}
+	return v, nil
+}
+
+// resolveDerivation resolves both the validated derivation.Params and the
+// BIP-39 passphrase from the flags in one step, so each subcommand has a single
+// usage-error path for the two. An unset --passphrase-env variable is rejected
+// here, before any derivation runs.
+func resolveDerivation(f *derivFlags) (derivation.Params, string, error) {
+	params, err := f.params()
+	if err != nil {
+		return derivation.Params{}, "", err
+	}
+	pass, err := f.passphrase()
+	if err != nil {
+		return derivation.Params{}, "", err
+	}
+	return params, pass, nil
 }
 
 // parseScheme maps a user-facing scheme name to a derivation.Scheme. The names

@@ -92,6 +92,7 @@ func openEntry(dirFlag, name string, kek []byte, noAudit bool) (*wallet.Wallet, 
 	if err != nil {
 		return nil, keyring.Metadata{}, err
 	}
+	defer func() { _ = k.Close() }()
 	return k.Load(name, kek)
 }
 

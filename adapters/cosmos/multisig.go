@@ -241,6 +241,15 @@ func addMultisigPart(md *signing.MultiSignatureData, keys []cryptotypes.PubKey, 
 // ErrMultisigVerification otherwise (too few signers, a bad member signature, a
 // bit-array/signature-count mismatch, and so on). The error never carries
 // secret material.
+//
+// It delegates element validation to the SDK and does not itself pre-check the
+// signature count or the type/length of each element. The SDK reads only the
+// elements at set bit positions, so a sigData with extra or malformed trailing
+// elements can still verify when the bit-indexed members verify (this cannot
+// forge a result — the threshold still needs valid member signatures — but it
+// does accept malformed data). To reject malformed parts up front, verify
+// untrusted input through VerifyMultisigParts (or AssembleMultisig), which
+// checks each part's length before assembly.
 func VerifyMultisig(mpk *kmultisig.LegacyAminoPubKey, msg []byte, sigData *signing.MultiSignatureData) error {
 	if mpk == nil {
 		return ErrNilMultisigPubKey

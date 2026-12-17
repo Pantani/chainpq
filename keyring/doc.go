@@ -21,10 +21,28 @@
 // reuse the same buffer (benchmarks, test loops) rely on the library not
 // touching it. The AEAD binds the visible Metadata as additional data, so
 // tampering with any public field on disk (name, scheme, coin type,
-// account, index, fingerprint, created_at) fails the tag check rather
-// than decrypting the sealed mnemonic under a swapped derivation path.
-// Reads also refuse a file stored under a different name, and Load refuses
-// a wallet whose fingerprint is not the stored one.
+// account, index, fingerprint, created_at, format_version, derivation)
+// fails the tag check rather than decrypting the sealed mnemonic under a
+// swapped derivation path. Reads also refuse a file stored under a
+// different name, and Load refuses a wallet whose fingerprint is not the
+// stored one.
+//
+// Each entry records its on-disk format version (FormatVersion) and the
+// derivation revision that produced it (DerivationPQHDv010). Load refuses
+// an entry written in a newer format, and refuses one whose derivation
+// this build does not implement with ErrDerivationMismatch, before
+// Argon2id runs. Entries written before versioning carry neither field
+// and open as legacy format 0; because both are omitempty their AAD is
+// unchanged. The loader also rejects an unknown or trailing JSON field.
+//
+// After the directory is validated (it must be a real, owner-only
+// directory, not a symlink), every read, write, link, and remove runs
+// through an os.Root handle on it with O_NOFOLLOW, so a symlink planted
+// inside the directory cannot redirect an operation outside it. This
+// guards the directory's contents, not its parents, which must be
+// owner-controlled. A File holds that handle; call Close when done (the
+// CLI does so with defer). An operation on an unopened or closed File
+// fails with ErrNotOpen rather than a path-based syscall.
 //
 // # Cryptographic recipe
 //
@@ -44,11 +62,13 @@
 // # Audit log
 //
 // Every Store, Load, and Delete appends one JSON line to
-// <keyring-dir>/audit.log at mode 0600, append-only, fsynced per line,
-// serialized through flock. Fields are coarse — timestamp, op, name,
-// sentinel error class — and never contain the KEK, mnemonic,
-// passphrase, salt, nonce, ciphertext, or derived key. Disable
-// per-File with keyring.OpenWithOptions(dir, Options{NoAudit: true}).
+// <keyring-dir>/audit.log at mode 0600, append-only (O_NOFOLLOW),
+// fsynced per line, serialized through a non-blocking flock with a
+// bounded (~1s) retry — a write that cannot take the lock is dropped
+// rather than hanging an operation that already succeeded. Fields are
+// coarse — timestamp, op, name, sentinel error class — and never contain
+// the KEK, mnemonic, passphrase, salt, nonce, ciphertext, or derived key.
+// Disable per-File with keyring.OpenWithOptions(dir, Options{NoAudit: true}).
 //
 // # Experimental
 //

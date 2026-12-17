@@ -38,7 +38,9 @@ func runKeyringDelete(args []string, _ io.Reader, stdout, stderr io.Writer) int 
 		return ExitUsage
 	}
 	if !a.yes {
-		_, _ = fmt.Fprintf(stderr, "chainpq keyring delete: refuses to delete %q without --yes\n", name)
+		// The name is not yet validated here (it could be a pasted mnemonic
+		// word), so refuse without echoing it.
+		_, _ = fmt.Fprintln(stderr, "chainpq keyring delete: refuses to delete without --yes")
 		return ExitUsage
 	}
 	if err := deleteEntry(a.keyringDir, name, a.noAudit); err != nil {
@@ -55,5 +57,6 @@ func deleteEntry(dirFlag, name string, noAudit bool) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = k.Close() }()
 	return k.Delete(name)
 }

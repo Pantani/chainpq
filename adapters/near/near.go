@@ -102,6 +102,14 @@ const (
 	// SignatureSize is the ML-DSA-65 signature length in bytes.
 	SignatureSize = 3309
 
+	// OperationContext is the FIPS 204 signing context that domain-separates
+	// this adapter's prototype operation signatures; SignOperation and
+	// VerifyOperation pass it. The host-function path (SignMessage /
+	// MLDSAVerify) keeps the empty context the real ml_dsa_verify requires, so
+	// a SignMessage signature never verifies as an operation signature and vice
+	// versa. It is well under the 255-byte FIPS 204 limit.
+	OperationContext = "chainpq/near/op/v1"
+
 	// Ed25519SignatureSize is the length in bytes of a native NEAR ed25519
 	// signature. It is the baseline EstimateActionBytes contrasts the much
 	// larger ML-DSA-65 artifacts against.
@@ -198,8 +206,8 @@ func Digest(op Operation) []byte {
 	)
 }
 
-// SignOperation computes the digest for op and signs it with key using the empty
-// FIPS 204 context. It returns the signature, the digest that was signed, and an
+// SignOperation computes the digest for op and signs it with key under
+// OperationContext. It returns the signature, the digest that was signed, and an
 // error. It returns ErrNilKey if key is nil and a wrapped
 // chainpq.ErrUnsupportedScheme if key is not an ML-DSA-65 key:
 // signature.Key is scheme-tagged, so a
@@ -211,7 +219,7 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 		return nil, nil, err
 	}
 	digest = Digest(op)
-	sig, err = key.Sign(digest, nil)
+	sig, err = key.Sign(digest, &signature.Options{Context: OperationContext})
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/near: sign operation: %w", err)
 	}
@@ -230,10 +238,11 @@ func checkKey(key *signature.Key) error {
 }
 
 // VerifyOperation simulates the check a WASM verifier contract would perform: it
-// recomputes the digest for op and verifies sig against it under pubKey, using
-// the empty FIPS 204 context. It returns nil on success, a wrapped
+// recomputes the digest for op and verifies sig against it under pubKey and
+// OperationContext. It returns nil on success, a wrapped
 // ErrInvalidPubKey or ErrInvalidSignature for malformed inputs, and
-// chainpq.ErrVerification when the signature does not verify. Verification
+// chainpq.ErrVerification when the signature does not verify (including a
+// SignMessage host-function signature over the same digest). Verification
 // happens ENTIRELY IN GO; it proves nothing about any live NEAR network.
 func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(pubKey) != PubKeySize {
@@ -242,7 +251,7 @@ func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(sig) != SignatureSize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidSignature, SignatureSize, len(sig))
 	}
-	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, nil)
+	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, &signature.Options{Context: OperationContext})
 }
 
 // EstimateActionBytes returns the raw byte count of carrying a pubKeyLen-byte

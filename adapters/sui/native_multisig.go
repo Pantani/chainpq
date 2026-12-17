@@ -185,6 +185,9 @@ func (m *MultisigPublicKey) Bytes() []byte {
 // Blake2b-256(0x03 || threshold(u16 LE) || per member (0x07 || pubkey || weight)).
 // Note the per-member leading byte is the scheme flag 0x07, not the BCS enum tag.
 func (m *MultisigPublicKey) Address() ([addressSize]byte, error) {
+	if m == nil {
+		return [addressSize]byte{}, ErrNilMultisig
+	}
 	buf := make([]byte, 0, 1+2+len(m.members)*(1+PubKeySize+1))
 	buf = append(buf, MultisigSchemeFlag)
 	buf = binary.LittleEndian.AppendUint16(buf, m.threshold)
@@ -232,6 +235,9 @@ func SignTransactionMember(key *signature.Key, txDataBCS []byte) (multisig.Parti
 // does NOT verify the signatures (use VerifyTransaction). It returns a wrapped
 // multisig.ErrUnknownMember, ErrDuplicateMember, or ErrInvalidSignature.
 func (m *MultisigPublicKey) AssembleSignature(parts []multisig.PartialSignature) ([]byte, error) {
+	if m == nil {
+		return nil, ErrNilMultisig
+	}
 	ordered, bitmap, err := m.orderParts(parts)
 	if err != nil {
 		return nil, err
@@ -301,16 +307,12 @@ func compact(ordered [][]byte) [][]byte {
 // member signature fails, and multisig.ErrThresholdNotMet when too little weight
 // signed. Verification happens ENTIRELY IN GO.
 func (m *MultisigPublicKey) VerifyTransaction(txDataBCS, multisigSig []byte) error {
-	sigs, bitmap, err := m.parseSignature(multisigSig)
+	if m == nil {
+		return ErrNilMultisig
+	}
+	sigs, indices, err := m.parseAndIndex(multisigSig)
 	if err != nil {
 		return err
-	}
-	indices, err := bitmapIndices(bitmap, len(m.members))
-	if err != nil {
-		return err
-	}
-	if len(indices) != len(sigs) {
-		return fmt.Errorf("%w: %d signatures for %d bitmap positions", multisig.ErrMalformed, len(sigs), len(indices))
 	}
 	weight, err := m.sumVerifiedWeight(TransactionDigest(txDataBCS), indices, sigs)
 	if err != nil {
@@ -320,6 +322,24 @@ func (m *MultisigPublicKey) VerifyTransaction(txDataBCS, multisigSig []byte) err
 		return fmt.Errorf("%w: weight %d < threshold %d", multisig.ErrThresholdNotMet, weight, m.threshold)
 	}
 	return nil
+}
+
+// parseAndIndex parses the multisig envelope and resolves the bitmap to member
+// indices, checking that the signature count matches the number of set bitmap
+// positions. It returns a wrapped multisig.ErrMalformed on any mismatch.
+func (m *MultisigPublicKey) parseAndIndex(multisigSig []byte) (sigs [][]byte, indices []int, err error) {
+	sigs, bitmap, err := m.parseSignature(multisigSig)
+	if err != nil {
+		return nil, nil, err
+	}
+	indices, err = bitmapIndices(bitmap, len(m.members))
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(indices) != len(sigs) {
+		return nil, nil, fmt.Errorf("%w: %d signatures for %d bitmap positions", multisig.ErrMalformed, len(sigs), len(indices))
+	}
+	return sigs, indices, nil
 }
 
 // sumVerifiedWeight verifies each member signature over digest, in bitmap order,
@@ -458,7 +478,9 @@ func (r *reader) signatures(count int) ([][]byte, error) {
 		if r.pos+SignatureSize > len(r.buf) {
 			return nil, fmt.Errorf("%w: signature %d truncated", multisig.ErrMalformed, i)
 		}
-		out = append(out, r.buf[r.pos:r.pos+SignatureSize])
+		// Copy, so a parsed member signature does not alias the caller's
+		// envelope buffer (A9).
+		out = append(out, bytes.Clone(r.buf[r.pos:r.pos+SignatureSize]))
 		r.pos += SignatureSize
 	}
 	return out, nil

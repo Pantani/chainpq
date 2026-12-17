@@ -67,7 +67,9 @@ Audit log:
 
 Mnemonics and BIP-39 passphrases follow the same rules as the 'keys' group:
 mnemonics are read from stdin or a file (--mnemonic-file), and BIP-39
-passphrases are read from an environment variable (--passphrase-env).
+passphrases are read from an environment variable (--passphrase-env). The named
+variable must be set (an empty value means an empty passphrase); an unset
+variable is an error, not a silent empty passphrase.
 `
 
 func printKeyringHelp(w io.Writer) {

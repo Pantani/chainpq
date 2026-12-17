@@ -63,7 +63,7 @@ func NewMultisig(threshold int, memberPubKeys [][]byte) (*multisig.PubKey, error
 }
 
 // SignOperationMember produces one member's contribution to a Solana multisig:
-// it signs Digest(op) with key (empty FIPS 204 context) and returns the member's
+// it signs Digest(op) with key under OperationContext (via SignOperation) and returns the member's
 // public key paired with the signature, ready to pass to AssembleMultisig or
 // VerifyOperationMultisigParts. It returns ErrNilKey for a nil key and a wrapped
 // chainpq.ErrUnsupportedScheme if key is not ML-DSA-65.
@@ -88,8 +88,8 @@ func AssembleMultisig(mpk *multisig.PubKey, parts []multisig.PartialSignature) (
 
 // VerifyOperationMultisig simulates the check an on-chain verifier program would
 // perform for a k-of-n multisig: it recomputes Digest(op) and verifies that sig
-// meets mpk's threshold of valid member signatures over it, using the empty
-// FIPS 204 context. It returns ErrNilMultisig for a nil key,
+// meets mpk's threshold of valid member signatures over it, under
+// OperationContext. It returns ErrNilMultisig for a nil key,
 // multisig.ErrThresholdNotMet when too few members signed, and a wrapped
 // chainpq.ErrVerification when a member signature fails. Verification happens
 // ENTIRELY IN GO.
@@ -97,7 +97,7 @@ func VerifyOperationMultisig(mpk *multisig.PubKey, op Operation, sig *multisig.S
 	if mpk == nil {
 		return ErrNilMultisig
 	}
-	return multisig.Verify(mpk, Digest(op), nil, sig)
+	return multisig.Verify(mpk, Digest(op), &signature.Options{Context: OperationContext}, sig)
 }
 
 // VerifyOperationMultisigParts is the one-shot form of AssembleMultisig followed
@@ -107,7 +107,7 @@ func VerifyOperationMultisigParts(mpk *multisig.PubKey, op Operation, parts []mu
 	if mpk == nil {
 		return ErrNilMultisig
 	}
-	return multisig.VerifyParts(mpk, Digest(op), nil, parts)
+	return multisig.VerifyParts(mpk, Digest(op), &signature.Options{Context: OperationContext}, parts)
 }
 
 // MultisigAuthority derives the 32-byte PROTOTYPE authority id as

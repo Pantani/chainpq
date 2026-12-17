@@ -117,7 +117,8 @@ func peelLeadingName(args []string) (string, []string) {
 func resolveName(fs *flag.FlagSet, leading string) (string, error) {
 	if leading != "" {
 		if fs.NArg() > 0 {
-			return "", fmt.Errorf("unexpected extra arguments: %v", fs.Args())
+			// Do not echo the tokens: a pasted mnemonic arrives as positionals.
+			return "", fmt.Errorf("unexpected %d extra argument(s); NAME is the only positional", fs.NArg())
 		}
 		return leading, nil
 	}
@@ -127,5 +128,5 @@ func resolveName(fs *flag.FlagSet, leading string) (string, error) {
 	case 1:
 		return fs.Arg(0), nil
 	}
-	return "", fmt.Errorf("unexpected extra arguments: %v", fs.Args()[1:])
+	return "", fmt.Errorf("unexpected %d extra argument(s); NAME is the only positional", fs.NArg()-1)
 }

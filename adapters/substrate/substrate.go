@@ -26,7 +26,9 @@
 //     extension layout and the SCALE codec (little-endian fixed-width
 //     integers). It is NOT a real extrinsic: it carries a fixed-size CallHash
 //     instead of the full SCALE-encoded call, so it is not re-decodable by any
-//     node and no node or wallet produces it.
+//     node and no node or wallet produces it. The payload stays raw for
+//     fidelity; operation signatures get their domain separation from the FIPS
+//     204 context OperationContext ("chainpq/substrate/op/v1") alone.
 //
 //   - There is NO derivation or address parity. Signer is treated as an opaque
 //     32-byte account id; this package does NOT derive it from a key, does NOT
@@ -83,6 +85,14 @@ const (
 
 	// SignatureSize is the ML-DSA-65 signature length in bytes.
 	SignatureSize = 3309
+
+	// OperationContext is the FIPS 204 signing context that domain-separates
+	// this adapter's prototype operation signatures; SignOperation and
+	// VerifyOperation pass it so an operation signature never verifies under
+	// the empty context or as another adapter's operation. The extrinsic
+	// payload stays raw for fidelity, so the context alone gives the
+	// separation. It is well under the 255-byte FIPS 204 limit.
+	OperationContext = "chainpq/substrate/op/v1"
 
 	// Sr25519PubKeySize is the byte length of a Substrate sr25519 public key,
 	// used only by EstimateExtrinsicBytes as a size baseline for comparison.
@@ -178,8 +188,8 @@ func Digest(op Operation) []byte {
 	return applyLengthRule(op.signingPayload())
 }
 
-// SignOperation computes the digest for op and signs it with key using the
-// empty FIPS 204 context. It returns the signature, the digest that was signed,
+// SignOperation computes the digest for op and signs it with key under
+// OperationContext. It returns the signature, the digest that was signed,
 // and an error. It returns ErrNilKey if key is nil and a wrapped
 // chainpq.ErrUnsupportedScheme if key is not an ML-DSA-65 key:
 // signature.Key is scheme-tagged, so a
@@ -194,7 +204,7 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 		return nil, nil, fmt.Errorf("%w: adapter requires ML-DSA-65, got %s", chainpq.ErrUnsupportedScheme, key.Scheme())
 	}
 	digest = Digest(op)
-	sig, err = key.Sign(digest, nil)
+	sig, err = key.Sign(digest, &signature.Options{Context: OperationContext})
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/substrate: sign operation: %w", err)
 	}
@@ -202,7 +212,7 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 }
 
 // VerifyOperation recomputes the digest for op and verifies sig against it under
-// pubKey, using the empty FIPS 204 context. It returns nil on success, a wrapped
+// pubKey and OperationContext. It returns nil on success, a wrapped
 // ErrInvalidPubKey or ErrInvalidSignature for malformed inputs, and
 // chainpq.ErrVerification when the signature does not verify. Verification
 // happens ENTIRELY IN GO; it proves nothing about any live Substrate chain.
@@ -213,7 +223,7 @@ func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(sig) != SignatureSize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidSignature, SignatureSize, len(sig))
 	}
-	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, nil)
+	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, &signature.Options{Context: OperationContext})
 }
 
 // EstimateExtrinsicBytes returns the byte footprint of carrying a pubKeyLen-byte

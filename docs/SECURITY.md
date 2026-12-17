@@ -129,6 +129,18 @@ derived keys, paths, and byte layout may change between draft revisions.
   on a standard-library `crypto/slhdsa` backend and chainpq hand-rolls no
   cryptography. Every chainpq key therefore rests on one hardness family.
   Re-read this note when the underlying results are published and reviewed.
+- **One derived key per chain and per purpose (A3).** Derive a distinct key
+  for each chain. The SLIP-44 `CoinType` in `derivation.Params` is the
+  mechanism: a different coin type yields a different `xi` and therefore a
+  different key, so nothing a caller signs for one chain is signable material
+  for another. This matters most for the **raw-message signers** — Stellar's
+  CAP-0087 model, NEAR's `ml_dsa_verify` host-function path, and the Cosmos SDK
+  bridge — which sign whatever bytes they are handed with no adapter-imposed
+  domain separation (the prototype `SignOperation` paths, by contrast, bind a
+  per-adapter FIPS 204 `OperationContext`). A key used with one of those
+  raw-message signers MUST NOT be reused with another signer or chain: a message
+  crafted for one context could otherwise be a valid, meaningful signature in
+  another. Deriving per chain keeps that cross-use impossible by construction.
 
 ## FIPS 140 modes
 
@@ -275,6 +287,23 @@ passphrase) cannot be wiped at all, and the runtime does not guarantee that a
 secret is removed from all memory. Do not rely on wiping as a security
 guarantee; treat the host memory as potentially compromised for anything
 protecting real value.
+
+**What wiping actually covers (N4).** The `internal/wipe` calls scrub the
+byte-slice copies chainpq itself allocates on the heap: the BIP-39 seed, the
+BIP-32 node keys and chain codes, the intermediate `k`, the BIP-85 entropy, the
+returned `xi`, the keyring DEK, and the sealed plaintext after decryption. Two
+limits are worth naming explicitly:
+
+- **Scalar stack copies are not scrubbed.** The BIP-32 child scalar
+  (`secp256k1.ModNScalar`) is returned by value, so transient copies live in
+  stack frames that chainpq does not zero; only the stored `extKey.key` is wiped,
+  via `extKey.zero` (see `experimental/pqhdv010/bip32.go`, finding N5). The same
+  caveat applies to any value-typed secret the Go runtime may copy.
+- **BIP-39 word indices add no protection.** `wipe.Ints` clears the `[]int` of
+  word indices for consistency, but it protects nothing on its own: the same
+  information is already present in the words slice and in the immutable phrase
+  `string`, neither of which can be fully wiped. It is kept so no secret-derived
+  buffer is left deliberately un-zeroed, not because it closes a real exposure.
 
 ## Reporting a vulnerability (responsible disclosure)
 

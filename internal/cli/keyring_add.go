@@ -47,7 +47,7 @@ func runKeyringAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring add: %v\n", err)
 		return ExitUsage
 	}
-	params, err := a.deriv.params()
+	params, pass, err := resolveDerivation(a.deriv)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring add: %v\n", err)
 		return ExitUsage
@@ -58,7 +58,7 @@ func runKeyringAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 		return ExitFail
 	}
 	defer wipe.Bytes(kek)
-	return storeAndEmit(a, name, params, phrase, kek, stdout, stderr)
+	return storeAndEmit(a, name, params, phrase, pass, kek, stdout, stderr)
 }
 
 // readAddInputs reads the KEK and the mnemonic in the documented order
@@ -78,13 +78,14 @@ func readAddInputs(a *addArgs, stdin io.Reader) ([]byte, string, error) {
 
 // storeAndEmit opens the keyring, stores the sealed entry, and prints
 // the resulting metadata.
-func storeAndEmit(a *addArgs, name string, params derivation.Params, phrase string, kek []byte, stdout, stderr io.Writer) int {
+func storeAndEmit(a *addArgs, name string, params derivation.Params, phrase, pass string, kek []byte, stdout, stderr io.Writer) int {
 	k, err := openKeyring(a.keyringDir, a.noAudit)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring add: %v\n", err)
 		return ExitFail
 	}
-	md, err := k.Store(name, params, phrase, a.deriv.passphrase(), kek)
+	defer func() { _ = k.Close() }()
+	md, err := k.Store(name, params, phrase, pass, kek)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keyring add: %v\n", err)
 		return ExitFail

@@ -49,7 +49,7 @@ func runKeysSign(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return ExitUsage
 	}
-	params, err := a.deriv.params()
+	params, pass, err := resolveDerivation(a.deriv)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keys sign: %v\n", err)
 		return ExitUsage
@@ -59,7 +59,7 @@ func runKeysSign(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "chainpq keys sign: %v\n", err)
 		return ExitFail
 	}
-	w, err := wallet.Restore(phrase, a.deriv.passphrase(), params)
+	w, err := wallet.Restore(phrase, pass, params)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keys sign: %v\n", err)
 		return ExitFail
