@@ -12,6 +12,9 @@ readiness. Three reviews are recorded:
    highest-value file for the eventual independent audit.
 3. **[Derivation timing measurement](#3-derivation-timing-measurement-2026-12-09)**
    — a dudect-style statistical timing test over the PQHD derivation path.
+4. **[Pre-audit security review and remediation](#4-pre-audit-security-review-and-remediation-2026-12-16)**
+   — a whole-repo AI-assisted review across the root module and every adapter,
+   with every finding remediated on the same branch.
 
 ---
 
@@ -304,3 +307,32 @@ is delegated to decred's constant-time `ModNScalar` (see §2.3).
   against a gross data-dependent-timing bug, **not** a claim of resistance to a
   physical (power, EM, cache-timing) side-channel attacker. The hard gate and
   the independent audit it requires are unchanged.
+
+---
+
+## 4. Pre-audit security review and remediation (2026-12-16)
+
+An internal, AI-assisted security review read the whole repository — the root
+module (`mnemonic`, `derivation`, `experimental/pqhdv010`, `signature`,
+`wallet`, `keyring`, the CLI) and every `adapters/<chain>` submodule — against
+chainpq's non-negotiables (no secret leaks, no hand-rolled crypto, the quality
+gates, the PQHD pin discipline). The brief, the review, and the remediation plan
+are recorded in [AUDIT.md](AUDIT.md),
+[AUDIT-REVIEW-2026-12-16.md](AUDIT-REVIEW-2026-12-16.md), and
+[AUDIT-REMEDIATION-2026-12-16.md](AUDIT-REMEDIATION-2026-12-16.md).
+
+The review raised findings N1–N8 (core and CLI) and A1–A10 (adapters). Every
+behaviour-changing one was fixed on this branch, in six grouped commits:
+passphrase-env and argument-echo hardening in the CLI (N1, N2); keyring symlink
+and lock hardening (N3, N6); entry format/derivation versioning with strict
+JSON decoding (O2 remainder, N8); per-adapter FIPS 204 operation-context domain
+separation (A1–A4); and adapter length checks, Sui sender binding, nil-receiver
+guards, defensive copies, and SDK key wiping (A5–A9). The documentation-only
+findings (the real scope of wiping, the BIP-32 scalar stack residue, the
+`ToSeed` whitespace contract) and the informational A10 were addressed by
+comments and `docs/` updates. See the resolution table in
+[AUDIT-REVIEW-2026-12-16.md §9](AUDIT-REVIEW-2026-12-16.md#9-resolution-status-2026-12-16)
+for the per-finding commit mapping.
+
+As with §1–§3, this is an internal artifact with no independent review of its
+own. It does not satisfy and does not alter the hard gate.

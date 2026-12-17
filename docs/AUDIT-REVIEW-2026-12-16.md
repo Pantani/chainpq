@@ -287,3 +287,34 @@ Sections 1 to 7 contain no secret and no exploit beyond what the code already
 documents; this file can be shared as is. Report anything that extends A1 or
 N3 into a working attack through the private channel in
 [SECURITY.md](SECURITY.md#reporting-a-vulnerability-responsible-disclosure).
+
+## 9. Resolution status (2026-12-16)
+
+Every finding above was addressed on the `audit-remediation-review` branch, per
+the work order in
+[AUDIT-REMEDIATION-2026-12-16.md](AUDIT-REMEDIATION-2026-12-16.md). None has had
+independent review. Commits:
+
+| Finding | Resolution |
+|---------|------------|
+| **N1** `--passphrase-env` empty fallback | Fixed — unset env var rejected, empty accepted only when explicitly set (PR-1, `3a0d16d`). |
+| **N2** usage error echoes arguments | Fixed — errors report counts, not tokens (PR-1, `3a0d16d`). |
+| **N3** keyring path re-resolution | Fixed — `os.Root` + `O_NOFOLLOW`; symlinked entry/log/dir refused (PR-2, `bf6e66f`). |
+| **N4** word-index wipe is cosmetic | Documented — `docs/SECURITY.md` now states what wiping covers and that the index wipe adds no protection (PR-6). |
+| **N5** scalar stack residue | Documented — `combine`/`deriveHardened` comments and `docs/SECURITY.md` (PR-6). |
+| **N6** audit-log lock blocks | Fixed — non-blocking lock with a bounded retry; write dropped on contention (PR-2, `bf6e66f`). |
+| **N7** `Validate`/`ToSeed` whitespace | Documented — `ToSeed` whitespace contract spelled out (PR-6). |
+| **N8** loader ignores unknown fields | Fixed — `DisallowUnknownFields` + trailing-data rejection (PR-3, `910683f`). |
+| **A1** Sui prototype/native digest collision | Fixed — tagged prototype preimage; golden regenerated (PR-4, `ec82dfb`). |
+| **A2** NEAR `SignMessage` ↔ operation | Fixed — operation context vs empty host context; never cross (PR-4, `ec82dfb`). |
+| **A3** raw-message cross-use / no separation | Fixed + documented — per-adapter `OperationContext`; one-key-per-chain rule (PR-4 `ec82dfb`, PR-6). |
+| **A4** Substrate payload carries no tag | Fixed — `OperationContext` binds the Substrate operation path (PR-4, `ec82dfb`). |
+| **A5** Cosmos SDK key not wiped | Fixed — best-effort wipe of `PrivKey.Key` (PR-5, `53b1434`). |
+| **A6** cosmos verify skips length check | Fixed — reject non-3309-byte signatures (PR-5, `53b1434`). |
+| **A7** Sui verify lacks sender binding | Fixed — `VerifyTransactionFrom` (PR-5, `53b1434`). |
+| **A8** nil-receiver panic in Sui multisig | Fixed — `ErrNilMultisig` guards (PR-5, `53b1434`). |
+| **A9** `ParseSignature` aliases envelope | Fixed — returns copies (PR-5, `53b1434`). |
+| **A10** multisig partial == single-key sig | No code change — safe under the new sender binding (A7) and domain separation (A3/A4); see the note above. |
+
+The hard gate (stable PQHD v1.0 + an independent audit + dropping EXPERIMENTAL)
+is unchanged: this internal review is not that audit.

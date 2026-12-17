@@ -147,6 +147,23 @@ All notable changes to chainpq are recorded here. The format follows
   secret-dependent code paths. `docs/KEYRING.md` now covers the
   `memory_budget_exceeded` audit class and the redaction of invalid names.
 
+### Documentation
+
+- **Review findings closed out and remaining caveats documented (N4, N5, N7,
+  A3, A10).** `docs/SECURITY.md` now states exactly what best-effort wiping
+  covers — the heap byte-slices chainpq allocates — and names two limits it does
+  not: transient scalar stack copies (N5, also commented on `bip32.go`'s
+  `combine`/`deriveHardened`) and the BIP-39 word-index wipe, which adds no
+  protection on its own (N4). `mnemonic.ToSeed`'s doc now spells out that
+  whitespace is not canonicalized while `Validate` accepts any (N7). A
+  one-key-per-chain-and-purpose rule is stated in `docs/SECURITY.md` and
+  `adapters/README.md`, explaining why the raw-message signers (Stellar, NEAR
+  host function, Cosmos SDK) must not share a key (A3; covers the A10
+  informational note). `docs/AUDIT.md`, `docs/AUDIT-REVIEW-2026-12-16.md`,
+  `docs/ROADMAP.md`, and `docs/ASSURANCE.md` record the review and map each
+  finding to the commit that resolved it; a `keyring migrate` command is noted
+  as a roadmap candidate.
+
 ## [0.2.0] - 2026-12-16
 
 **The `adapters/<chain>` modules are source-only in this release.** The tag

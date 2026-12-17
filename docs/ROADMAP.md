@@ -15,6 +15,12 @@ in what order), and the hard gate** that stands before any production use. The
 derivation ground truth is [DERIVATION.md](DERIVATION.md); what has actually
 been tested is [COMPATIBILITY.md](COMPATIBILITY.md).
 
+An internal, AI-assisted pre-audit review ran on 2026-12-16
+([AUDIT-REVIEW-2026-12-16.md](AUDIT-REVIEW-2026-12-16.md)); its findings were
+remediated on the same branch (see the CHANGELOG and
+[AUDIT.md](AUDIT.md#internal-review-findings-2026-12-16-addressed)). It is **not**
+the independent audit the hard gate requires, which is unchanged.
+
 ---
 
 ## 1. What is next, prioritized
@@ -34,6 +40,7 @@ an external blocker; **P3** is a known gap with a concrete obstacle.
 | **N6** | **Ethereum ML-DSA precompile adapter re-point** (EIP-8051 `0x25` / EIP-8355 `0x13`) | P2 | Track → feature | Deferred (checked 2026-12-15): both EIPs are **Draft**, EIP-8355 was **declined for inclusion** in the Hegotá fork, and EIP-8051 is not listed in that fork's meta EIP. **Key format is not a blocker:** both use the standard FIPS 204 encodings chainpq already emits (1952-byte ML-DSA-65 key). **EIP-8051** covers **ML-DSA-65 + ML-DSA-87** at provisional `0x25`/`0x26`, **explicitly excludes ML-DSA-44**, and takes `msg ‖ sig ‖ pk` with a message of exactly 32 bytes and an **empty context**, i.e. `signature.Verify(derivation.MLDSA65, pub, msg32, sig, nil)`. Hashing a longer message with keccak256 belongs to the **EIP-7932** path it requires, not to the precompile. **EIP-8355** covers all three sets, with vectors for each, and takes `pk ‖ sig ‖ msg` with a variable-length message, so the two input layouts are **not interchangeable**. EIP-8052 is a *different* scheme (Falcon-512). Re-point only when an EIP reaches Review/Last Call; do not re-point `adapters/ethereum` now. |
 | **N7** | **NIST sigGen known-answer coverage** | ✓ | Test hardening | **Delivered 2026-12-15.** The 90 deterministic, seed-format cases of NIST's `ML-DSA-sigGen-FIPS204-tr1` set (45 pure, 45 external-mu, ML-DSA-44/65/87) are pinned in `signature/testdata/acvp/ml-dsa-siggen-tr1.json`; `signature.TestACVPSigGen` reproduces every public key and signature byte-for-byte. Hedged groups stay out of reach (`rnd` cannot be injected into `crypto/mldsa`); see [COMPATIBILITY.md](COMPATIBILITY.md). |
 | **N8** | **NEAR `ml_dsa_verify` host-function model** | ✓ | Feature (adapter) | **Delivered 2026-12-15** in `adapters/near` (`SignMessage`, `MLDSAVerify`), verify-in-Go. NEAR contracts can verify ML-DSA-65 through this host function since protocol 87 (nearcore 2.14.0); mainnet reports it enabled (protocol 89, checked 2026-12-15). The model gives the same outcome as nearcore 2.15.1's own host tests on their test vector. **Verified by a contract 2026-12-16:** a minimal contract in nearcore 2.15.1's VM, run locally, accepted chainpq signatures and refused the invalid ones (`interop/nearvm`, opt-in). Not run on a network; the Go model does not cover gas. See [COMPATIBILITY.md](COMPATIBILITY.md). |
+| **N9** | **`keyring migrate` command** | P3 | Feature (CLI) | Candidate, not scheduled. Entries now record `format_version` and `derivation` (PR-3, 2026-12-16), and `Load` refuses a newer format or an unknown derivation, but there is still no re-seal path when a value changes. A `keyring migrate` subcommand (open under the old params, re-`Store` under the new) would close that loop. Low priority — no migration is needed today (format 1, one derivation) — and under the hard gate like everything here. |
 
 **Explicitly out of scope** (not near-term, each for a structural reason):
 

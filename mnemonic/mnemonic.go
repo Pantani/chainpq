@@ -80,6 +80,14 @@ func Validate(phrase string) bool {
 // per BIP-39. Both inputs are NFKD-normalized. Following the specification, the
 // phrase is not validated here; callers that need a valid mnemonic should call
 // Validate first. The returned seed is secret material.
+//
+// Whitespace contract: the phrase is hashed as given after NFKD normalization,
+// exactly as BIP-39 specifies — whitespace is NOT canonicalized. Leading or
+// trailing spaces, tabs, repeated spaces, or non-ASCII spaces (e.g. NBSP,
+// U+00A0) therefore change the seed, even though Validate accepts any
+// whitespace between words. A caller that wants the canonical seed must join the
+// words with single ASCII spaces first, as experimental/pqhdv010 does before
+// calling ToSeed.
 func ToSeed(phrase, passphrase string) ([]byte, error) {
 	normPhrase := norm.NFKD.String(phrase)
 	salt := saltPrefix + norm.NFKD.String(passphrase)

@@ -146,9 +146,9 @@ could fail.
 Found while writing this brief on 2026-12-16. Please assess severity rather than
 rediscover it.
 
-| ID | Observation | Consequence |
-|----|-------------|-------------|
-| **O2** (remainder) | Keyring entries carry no format or derivation version. | After a derivation change, `Load` refuses an old entry because its fingerprint differs, but cannot say which version wrote it. There is no migration path. |
+None remaining open. The one-time remainder — keyring entries carrying no format
+or derivation version (the O2 remainder) — was resolved on 2026-12-16; see the
+table below.
 
 ### Fixed since this brief was written
 
@@ -158,7 +158,7 @@ please check them too.
 | ID | Was | Now |
 |----|-----|-----|
 | **O1** | `keyring.Load("b")` returned wallet `a` after `a.json` was copied over `b.json`. | `Load`, `Get`, and `List` return `ErrNameMismatch`. `Get` and `List` take no KEK, so the metadata they return is still unauthenticated. |
-| **O2** | `Load` did not compare the restored wallet's fingerprint with the stored one. | It destroys the wallet and returns `ErrFingerprintMismatch`. The missing version is still open, above. |
+| **O2** | `Load` did not compare the restored wallet's fingerprint with the stored one, and entries carried no format or derivation version. | `Load` destroys the wallet and returns `ErrFingerprintMismatch`; entries now record `format_version` and `derivation` (AAD-bound), and `Load` refuses a newer format or an unknown derivation before Argon2id (PR-3, `910683f`). |
 | **O3** | The `keyring` library accepted an empty KEK. | `Store` returns `ErrEmptyKEK`. `Load` still opens entries sealed that way earlier. |
 | **O4** | `mnemonic` left the word indices and the decoded entropy in memory. | Both are wiped, best effort. |
 | **O5** | [SECURITY.md](SECURITY.md#side-channel-posture) omitted the secret-dependent steps of mnemonic validation. | They are listed. The code still behaves that way. |
@@ -178,6 +178,40 @@ Known limits that are documented and accepted:
   write to the directory can edit it ([KEYRING.md](KEYRING.md#audit-log)).
 - The keyring does not run on Windows
   ([KEYRING.md](KEYRING.md#where-entries-live)).
+
+### Internal review findings (2026-12-16) addressed
+
+The 2026-12-16 internal, AI-assisted review
+([AUDIT-REVIEW-2026-12-16.md](AUDIT-REVIEW-2026-12-16.md)) raised findings N1–N9
+and A1–A10 and a remediation plan
+([AUDIT-REMEDIATION-2026-12-16.md](AUDIT-REMEDIATION-2026-12-16.md)). The
+behaviour-changing ones were fixed on the same branch; none has had independent
+review, so please check them too.
+
+| ID | Was | Now |
+|----|-----|-----|
+| **N1** | `keyring`/`keys` CLI read the BIP-39 passphrase env var with `os.Getenv`, so an unset variable silently became the empty passphrase. | An unset variable is rejected; empty is accepted only when set explicitly (PR-1, `3a0d16d`). |
+| **N2** | CLI usage errors echoed stray positional arguments, which could be a mnemonic or other secret. | Errors report counts, never the tokens (PR-1, `3a0d16d`). |
+| **N3** | Keyring file I/O used path operations that could follow a symlink planted under an entry name or at `audit.log` out of the directory. | Every read/write/link/remove goes through an `os.Root` handle with `O_NOFOLLOW`; a symlinked entry, log, or directory is refused (`ErrInsecureDir`) (PR-2, `bf6e66f`). |
+| **N6** | A blocked `flock` on `audit.log` could stall a store/load that had already succeeded. | The lock is non-blocking with a bounded retry (~1s); a write that cannot take it is dropped (PR-2, `bf6e66f`). |
+| **N8** | Entry JSON decoding ignored unknown fields and trailing data, so a planted file could smuggle a key this build silently drops. | Decoding uses `DisallowUnknownFields` and rejects trailing values as `ErrCorrupt` (PR-3, `910683f`). |
+| **A1** | The Sui prototype digest could coincide with a native `TransactionDigest` for equal inputs. | The prototype preimage is tag-prefixed (`chainpq/sui/op/v1`), so the two never coincide; golden regenerated (PR-4, `ec82dfb`). |
+| **A2** | A NEAR `SignMessage` host-function signature could, in principle, be read as an operation signature over the same bytes. | Operation paths bind `OperationContext`; the host path keeps the empty context; the two never cross (PR-4, `ec82dfb`). |
+| **A3** | No per-adapter domain separation on prototype operation signatures, and no stated one-key-per-chain rule. | Each prototype `SignOperation`/`VerifyOperation` binds `OperationContext = "chainpq/<chain>/op/v1"`; the one-key-per-chain rule is documented (PR-4 `ec82dfb`, PR-6 docs). |
+| **A4** | A prototype operation signature from one adapter could verify as another's, or as a bare digest signature. | The per-adapter context strings are distinct, so cross-adapter and bare-digest replay are rejected (PR-4, `ec82dfb`). |
+| **A5** | The Cosmos SDK private key bytes were left in memory after signing. | `SignFromSeed`/`PubFromSeed` best-effort wipe `PrivKey.Key` (PR-5, `53b1434`). |
+| **A6** | Cosmos verifiers passed a caller signature straight to the SDK without a length check. | A signature whose length is not 3309 is rejected before the SDK call (PR-5, `53b1434`). |
+| **A7** | Sui `VerifyTransaction` checked self-consistency only, not the signer against an expected sender. | New `VerifyTransactionFrom` binds `Address(pub) == sender` before verifying (PR-5, `53b1434`). |
+| **A8** | Sui native-multisig methods panicked on a nil receiver. | They return `ErrNilMultisig` (PR-5, `53b1434`). |
+| **A9** | Sui `ParseSignature` and the multisig reader returned slices aliasing the caller's envelope. | They return copies (PR-5, `53b1434`). |
+
+Documentation-only findings — the real scope of memory wiping, the BIP-32 scalar
+stack residue, and the `ToSeed` vs `Validate` whitespace contract — were
+addressed by comments and `docs/SECURITY.md` updates in PR-6. The informational
+item A10 (a multisig partial is byte-identical to a single-key signature over the
+same op) needs no code change: it is safe precisely when the signer is bound to
+the authorizing sender, which is exactly what the new domain separation (A3/A4)
+and `VerifyTransactionFrom` (A7) provide. See the review for the rationale.
 
 ## 7. Existing evidence
 
