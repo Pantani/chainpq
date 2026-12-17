@@ -535,3 +535,53 @@ func itoa(i int) string {
 	}
 	return string(b[pos:])
 }
+
+// --- Domain separation (A2/A3/A4) ------------------------------------------
+
+// TestOperationSignatureNotValidUnderEmptyContext proves a signature from
+// SignOperation (bound to OperationContext) does not verify under the empty
+// FIPS 204 context the host-function path uses.
+func TestOperationSignatureNotValidUnderEmptyContext(t *testing.T) {
+	t.Parallel()
+	key := keyFromXi(t, loadXis(t)[0])
+	op := baseOp()
+	sig, digest, err := near.SignOperation(key, op)
+	if err != nil {
+		t.Fatalf("SignOperation: %v", err)
+	}
+	if err := signature.Verify(derivation.MLDSA65, key.PublicKey(), digest, sig, nil); !errors.Is(err, chainpq.ErrVerification) {
+		t.Fatalf("verify under empty context: err = %v, want ErrVerification", err)
+	}
+}
+
+// TestCrossAdapterReplayRejected emulates a raw signer: a bare signature over
+// the near digest under the empty context must not verify as an operation.
+func TestCrossAdapterReplayRejected(t *testing.T) {
+	t.Parallel()
+	key := keyFromXi(t, loadXis(t)[0])
+	op := baseOp()
+	rawSig, err := key.Sign(near.Digest(op), nil)
+	if err != nil {
+		t.Fatalf("raw Sign: %v", err)
+	}
+	if err := near.VerifyOperation(key.PublicKey(), op, rawSig); !errors.Is(err, chainpq.ErrVerification) {
+		t.Fatalf("VerifyOperation on raw signature: err = %v, want ErrVerification", err)
+	}
+}
+
+// TestSignMessageOverDigestIsNotAnOperationSignature proves the host-function
+// SignMessage path (empty context) and the operation path (OperationContext)
+// never cross: a SignMessage signature over Digest(op) does not verify as an
+// operation signature (A2).
+func TestSignMessageOverDigestIsNotAnOperationSignature(t *testing.T) {
+	t.Parallel()
+	key := keyFromXi(t, loadXis(t)[0])
+	op := baseOp()
+	sig, err := near.SignMessage(key, near.Digest(op))
+	if err != nil {
+		t.Fatalf("SignMessage: %v", err)
+	}
+	if err := near.VerifyOperation(key.PublicKey(), op, sig); !errors.Is(err, chainpq.ErrVerification) {
+		t.Fatalf("VerifyOperation of SignMessage signature: err = %v, want ErrVerification", err)
+	}
+}

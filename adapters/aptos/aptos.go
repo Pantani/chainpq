@@ -35,7 +35,9 @@
 //     SHA3-256 to a 32-byte digest, and the domain string is "APTOS::…", not the
 //     "chainpq/aptos/op" used here. The two deviations — the chainpq domain
 //     string and the outer hash — exist only to demonstrate domain separation
-//     for this prototype over a fixed-size digest. No wallet, SDK, or Move
+//     for this prototype over a fixed-size digest, and operation signatures are
+//     additionally bound to the FIPS 204 context OperationContext
+//     ("chainpq/aptos/op/v1"). No wallet, SDK, or Move
 //     module implements this encoding. The Operation fields are serialized
 //     little-endian to mirror BCS, but a real RawTransaction also carries a
 //     TransactionPayload (not a hash) and is not interoperable with this.
@@ -86,6 +88,13 @@ const (
 
 	// SignatureSize is the ML-DSA-65 signature length in bytes.
 	SignatureSize = 3309
+
+	// OperationContext is the FIPS 204 signing context that domain-separates
+	// this adapter's prototype operation signatures; SignOperation and
+	// VerifyOperation pass it so an operation signature never verifies under
+	// the empty context or as another adapter's operation. It is well under
+	// the 255-byte FIPS 204 limit.
+	OperationContext = "chainpq/aptos/op/v1"
 
 	// accountSize is the byte length of an Aptos account address (and of the
 	// 32-byte payload hash). Aptos account addresses are 32-byte values.
@@ -164,8 +173,8 @@ func Digest(op Operation) []byte {
 	return sha3sum(domainPrefix, serialize(op))
 }
 
-// SignOperation computes the digest for op and signs it with key using the empty
-// FIPS 204 context. It returns the signature, the digest that was signed, and an
+// SignOperation computes the digest for op and signs it with key under
+// OperationContext. It returns the signature, the digest that was signed, and an
 // error. It returns ErrNilKey if key is nil and a wrapped
 // chainpq.ErrUnsupportedScheme if key is not an ML-DSA-65 key: signature.Key is
 // scheme-tagged, so a key built for
@@ -180,7 +189,7 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 		return nil, nil, fmt.Errorf("%w: adapter requires ML-DSA-65, got %s", chainpq.ErrUnsupportedScheme, key.Scheme())
 	}
 	digest = Digest(op)
-	sig, err = key.Sign(digest, nil)
+	sig, err = key.Sign(digest, &signature.Options{Context: OperationContext})
 	if err != nil {
 		return nil, nil, fmt.Errorf("chainpq/adapters/aptos: sign operation: %w", err)
 	}
@@ -188,11 +197,12 @@ func SignOperation(key *signature.Key, op Operation) (sig, digest []byte, err er
 }
 
 // VerifyOperation simulates the check a Move verifier module would perform: it
-// recomputes the digest for op and verifies sig against it under pubKey, using
-// the empty FIPS 204 context. It returns nil on success, a wrapped
+// recomputes the digest for op and verifies sig against it under pubKey and
+// OperationContext. It returns nil on success, a wrapped
 // ErrInvalidPubKey or ErrInvalidSignature for malformed inputs, and
-// chainpq.ErrVerification when the signature does not verify. Verification
-// happens ENTIRELY IN GO; it proves nothing about any live Aptos network.
+// chainpq.ErrVerification when the signature does not verify (including a bare
+// digest signature or another adapter's operation). Verification happens
+// ENTIRELY IN GO; it proves nothing about any live Aptos network.
 func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(pubKey) != PubKeySize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidPubKey, PubKeySize, len(pubKey))
@@ -200,7 +210,7 @@ func VerifyOperation(pubKey []byte, op Operation, sig []byte) error {
 	if len(sig) != SignatureSize {
 		return fmt.Errorf("%w: want %d bytes, got %d", ErrInvalidSignature, SignatureSize, len(sig))
 	}
-	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, nil)
+	return signature.Verify(derivation.MLDSA65, pubKey, Digest(op), sig, &signature.Options{Context: OperationContext})
 }
 
 // EstimateTxnBytes returns the raw byte count of carrying a pubKeyLen-byte public

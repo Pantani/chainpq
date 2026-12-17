@@ -34,6 +34,22 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Security
 
+- **Prototype operation signatures are domain-separated (`adapters`, A1–A4).**
+  Every prototype `SignOperation` / `VerifyOperation` (Ethereum, Solana, Bitcoin,
+  Substrate, Aptos, NEAR, and the Sui `Operation` prototype, plus their multisig
+  wrappers) now binds a per-adapter FIPS 204 signing context
+  `OperationContext = "chainpq/<chain>/op/v1"`. An operation signature no longer
+  verifies under the empty context, as a bare digest signature, or as another
+  adapter's operation. The Sui prototype additionally prefixes its BLAKE2b
+  preimage with the same tag, so its digest can never coincide with a native Sui
+  `TransactionDigest` (A1), and its pinned golden digest was regenerated. NEAR's
+  `SignMessage` host-function path keeps the empty context the real
+  `ml_dsa_verify` requires, and its doc now states that a host-function signature
+  and an operation signature never cross (A2). The chain-faithful paths (Sui
+  native, NEAR host function, Cosmos SDK bridge, Stellar's own context) are
+  unchanged. Keys are not stable across adapters that reuse the same derived key;
+  the empty-context chain-faithful signers remain raw-message signers.
+
 - **Keyring entry files reject unknown and trailing content (`keyring`, N8).**
   Entry and metadata decoding now use `DisallowUnknownFields` and reject any
   trailing JSON value, so a planted file cannot smuggle a key this build would

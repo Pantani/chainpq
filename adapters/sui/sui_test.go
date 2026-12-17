@@ -2,6 +2,8 @@ package sui_test
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -90,13 +92,16 @@ func baseOp() sui.Operation {
 // package with python3 -I and hashlib.blake2b(digest_size=32) from the documented
 // layout alone:
 //
-//	message = intent(3) || sender(32) || u64_le(gasBudget) || u64_le(gasPrice)
-//	       || u64_le(epoch) || payloadHash(32)              // 91 bytes
+//	message = OperationContext("chainpq/sui/op/v1") || intent(3) || sender(32)
+//	       || u64_le(gasBudget) || u64_le(gasPrice)
+//	       || u64_le(epoch) || payloadHash(32)              // 17 + 91 = 108 bytes
 //	digest  = blake2b_256(message)
 //
 // Every integer is encoded little-endian (BCS-style). It is a fixed constant, so
-// it does not depend on the implementation under test.
-const goldenBaseDigest = "d13b99f28d618a900c491eae06938727b3184dfe08a2fcb533bf3b160b74a304"
+// it does not depend on the implementation under test. The leading
+// OperationContext tag is what keeps this prototype digest distinct from a
+// native Sui TransactionDigest over the same inputs.
+const goldenBaseDigest = "efb0decbef31ca7955a3217481d1e0e26b376df17bdcd4fe1a92af40628a56a7"
 
 // TestDigestGoldenVector pins Digest(baseOp) to the independently computed value.
 func TestDigestGoldenVector(t *testing.T) {
@@ -502,4 +507,84 @@ func itoa(i int) string {
 		i /= 10
 	}
 	return string(b[pos:])
+}
+
+// --- Domain separation (A1/A3/A4) ------------------------------------------
+
+// TestPrototypeDigestNeverEqualsNativeDigest proves the OperationContext tag in
+// the prototype preimage keeps Digest(op) from ever equaling the native
+// TransactionDigest over the same 88-byte payload, closing A1.
+func TestPrototypeDigestNeverEqualsNativeDigest(t *testing.T) {
+	t.Parallel()
+	for i := 0; i < 256; i++ {
+		var payload [88]byte
+		if _, err := rand.Read(payload[:]); err != nil {
+			t.Fatalf("rand: %v", err)
+		}
+		var op sui.Operation
+		op.Intent = sui.TransactionIntent
+		copy(op.Sender[:], payload[0:32])
+		op.GasBudget = binary.LittleEndian.Uint64(payload[32:40])
+		op.GasPrice = binary.LittleEndian.Uint64(payload[40:48])
+		op.Epoch = binary.LittleEndian.Uint64(payload[48:56])
+		copy(op.PayloadHash[:], payload[56:88])
+		proto := sui.Digest(op)
+		native := sui.TransactionDigest(payload[:])
+		if bytes.Equal(proto, native[:]) {
+			t.Fatalf("prototype digest collided with native digest for payload %x", payload)
+		}
+	}
+}
+
+// TestPrototypeSignatureRejectedByNativeVerify builds a native 0x07 envelope
+// from a prototype signature and asserts the native verifier rejects it: the
+// tag and the FIPS 204 context both stand in the way.
+func TestPrototypeSignatureRejectedByNativeVerify(t *testing.T) {
+	t.Parallel()
+	key := keyFromXi(t, loadXis(t)[0])
+	op := baseOp()
+	sig, _, err := sui.SignOperation(key, op)
+	if err != nil {
+		t.Fatalf("SignOperation: %v", err)
+	}
+	env, err := sui.SerializeSignature(sig, key.PublicKey())
+	if err != nil {
+		t.Fatalf("SerializeSignature: %v", err)
+	}
+	// Any txDataBCS: a prototype signature can never be a valid native one.
+	txDataBCS := make([]byte, 88)
+	if err := sui.VerifyTransaction(txDataBCS, env); !errors.Is(err, chainpq.ErrVerification) {
+		t.Fatalf("native verify of prototype signature: err = %v, want ErrVerification", err)
+	}
+}
+
+// TestOperationSignatureNotValidUnderEmptyContext proves a signature from
+// SignOperation (bound to OperationContext) does not verify under the empty
+// FIPS 204 context the native path uses.
+func TestOperationSignatureNotValidUnderEmptyContext(t *testing.T) {
+	t.Parallel()
+	key := keyFromXi(t, loadXis(t)[0])
+	op := baseOp()
+	sig, digest, err := sui.SignOperation(key, op)
+	if err != nil {
+		t.Fatalf("SignOperation: %v", err)
+	}
+	if err := signature.Verify(derivation.MLDSA65, key.PublicKey(), digest, sig, nil); !errors.Is(err, chainpq.ErrVerification) {
+		t.Fatalf("verify under empty context: err = %v, want ErrVerification", err)
+	}
+}
+
+// TestCrossAdapterReplayRejected emulates a raw signer: a bare signature over
+// the prototype digest under the empty context must not verify as an operation.
+func TestCrossAdapterReplayRejected(t *testing.T) {
+	t.Parallel()
+	key := keyFromXi(t, loadXis(t)[0])
+	op := baseOp()
+	rawSig, err := key.Sign(sui.Digest(op), nil)
+	if err != nil {
+		t.Fatalf("raw Sign: %v", err)
+	}
+	if err := sui.VerifyOperation(key.PublicKey(), op, rawSig); !errors.Is(err, chainpq.ErrVerification) {
+		t.Fatalf("VerifyOperation on raw signature: err = %v, want ErrVerification", err)
+	}
 }
