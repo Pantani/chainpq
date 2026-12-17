@@ -20,7 +20,7 @@ func runKeysShow(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return ExitUsage
 	}
-	params, err := df.params()
+	params, pass, err := resolveDerivation(df)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keys show: %v\n", err)
 		return ExitUsage
@@ -30,7 +30,7 @@ func runKeysShow(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "chainpq keys show: %v\n", err)
 		return ExitFail
 	}
-	w, err := wallet.Restore(phrase, df.passphrase(), params)
+	w, err := wallet.Restore(phrase, pass, params)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keys show: %v\n", err)
 		return ExitFail

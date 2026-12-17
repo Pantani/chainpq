@@ -22,7 +22,7 @@ func runKeysNew(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return ExitUsage
 	}
-	params, err := a.deriv.params()
+	params, pass, err := resolveDerivation(a.deriv)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keys new: %v\n", err)
 		return ExitUsage
@@ -32,7 +32,7 @@ func runKeysNew(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "chainpq keys new: %v\n", err)
 		return ExitFail
 	}
-	w, err := wallet.Restore(phrase, a.deriv.passphrase(), params)
+	w, err := wallet.Restore(phrase, pass, params)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "chainpq keys new: %v\n", err)
 		return ExitFail

@@ -25,7 +25,8 @@ func parseKeyringListFlags(args []string, stderr io.Writer) (*listArgs, error) {
 		return nil, err
 	}
 	if fs.NArg() != 0 {
-		return nil, fmt.Errorf("unexpected positional arguments: %v", fs.Args())
+		// Do not echo the tokens: a pasted mnemonic arrives as positionals.
+		return nil, fmt.Errorf("unexpected %d positional argument(s); list takes none", fs.NArg())
 	}
 	return a, nil
 }

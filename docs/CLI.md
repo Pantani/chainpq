@@ -40,8 +40,10 @@ go build ./cmd/chainpq
   **never** accepted on the command line (process arguments are visible to
   other local users via `/proc` or `ps`).
 - **Passphrases** come from an environment variable named by
-  `--passphrase-env VAR`. If the variable is empty or unset, the BIP-39
-  passphrase is empty.
+  `--passphrase-env VAR`. The named variable **must be set**: an empty value is
+  honored as an explicit empty BIP-39 passphrase, but an **unset** (or
+  misspelled) variable is a usage error, not a silent fall-back to the empty
+  passphrase. The value never appears in any error message.
 - `keys new` writes the mnemonic to **stdout** (surrounded by a warning
   banner) by default. For a safer backup flow, pass `--mnemonic-out PATH` —
   the file is created with mode `0600`, and the command refuses to overwrite
@@ -66,7 +68,7 @@ go build ./cmd/chainpq
 | `--coin-type`      | `1`       | SLIP-44 coin type. Default `1` = all testnets. Must be in `[0, 2^31)`. |
 | `--account`        | `0`       | BIP-44 account index. Must be in `[0, 2^31)`. |
 | `--index`          | `0`       | BIP-44 key index. Must be in `[0, 2^31)`. |
-| `--passphrase-env` | *(unset)* | Name of an environment variable whose value becomes the BIP-39 passphrase. Empty = no passphrase. |
+| `--passphrase-env` | *(unset)* | Name of an environment variable whose value becomes the BIP-39 passphrase. The variable must be set; an empty value means an empty passphrase; an unset variable is a usage error. |
 
 ## `keys new`
 

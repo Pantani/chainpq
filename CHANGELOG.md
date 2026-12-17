@@ -13,6 +13,12 @@ All notable changes to chainpq are recorded here. The format follows
   the scope, threat model, claims to test, open observations, and commands to
   reproduce each check. No independent audit has taken place.
 
+- **Internal security review and remediation plan (docs).**
+  `docs/AUDIT-REVIEW-2026-12-16.md` records an internal, AI-assisted review
+  against the audit brief (a verdict on each claim plus new findings N1–N9 and
+  A1–A10), and `docs/AUDIT-REMEDIATION-2026-12-16.md` is the work order that
+  resolves them. Neither is the independent audit and neither lifts EXPERIMENTAL.
+
 - **32-bit test run (CI).** CI now also runs the `multisig` tests with
   `GOARCH=386`.
 
@@ -39,6 +45,18 @@ All notable changes to chainpq are recorded here. The format follows
   passphrase of hundreds of kilobytes is affected; such an entry no longer loads.
 
 ### Fixed
+
+- **`--passphrase-env` rejects an unset variable (CLI, N1).** `keys show`,
+  `keys sign`, and `keyring add` now fail with a usage error when the named
+  BIP-39 passphrase variable is unset, instead of silently deriving or sealing a
+  wallet under the empty passphrase. A variable set to the empty string is still
+  honored as an explicit empty passphrase. The value never appears in an error.
+
+- **Usage errors no longer echo stray positional arguments (CLI, N2).**
+  `keyring add`, `show`, `list`, and `delete` report the count of unexpected
+  positionals instead of printing the tokens, so a mnemonic pasted as positional
+  words is not written to stderr. `delete` no longer echoes the unvalidated name
+  in its `--yes` refusal.
 
 - **A copied entry file no longer opens as another wallet (`keyring`).** Copying
   `a.json` over `b.json` made `Load("b")` return wallet `a`. `Load`, `Get`, and
