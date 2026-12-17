@@ -153,19 +153,17 @@ func writeAuditRecord(r *os.Root, rec auditRecord) error {
 // this). The directory sync is cheap (dir metadata is tiny) and
 // matters only on the write that creates the file; running it every
 // time avoids the TOCTOU of a "did we just create it?" check without
-// hurting steady-state audit throughput. The file is opened through the
-// keyring's directory handle with O_NOFOLLOW, so a symlink planted at
-// audit.log is refused rather than followed to another file.
+// hurting steady-state audit throughput. A symlink planted at audit.log is
+// refused rather than followed to another file: refuseLeafSymlink is needed
+// because os.Root follows an in-root link even under O_NOFOLLOW, and without
+// it each audit append would corrupt whatever in-keyring entry the link
+// pointed at.
 func writeAuditLine(r *os.Root, line []byte) error {
-	f, err := r.OpenFile(AuditFileName, os.O_APPEND|os.O_CREATE|os.O_WRONLY|openNoFollow, 0o600)
+	f, unlock, err := openLockedAuditFile(r)
 	if err != nil {
-		return fmt.Errorf("keyring: open audit: %w", err)
+		return err
 	}
-	defer f.Close() //nolint:errcheck // the Sync above is the authoritative write; a close failure here does not unflush data.
-	if err := auditFlockEx(int(f.Fd())); err != nil {
-		return fmt.Errorf("keyring: audit flock: %w", err)
-	}
-	defer func() { _ = auditFlockUn(int(f.Fd())) }()
+	defer unlock()
 	if _, err := f.Write(line); err != nil {
 		return fmt.Errorf("keyring: write audit: %w", err)
 	}
@@ -176,4 +174,29 @@ func writeAuditLine(r *os.Root, line []byte) error {
 		return fmt.Errorf("keyring: sync audit dir: %w", err)
 	}
 	return nil
+}
+
+// openLockedAuditFile refuses a symlinked audit.log leaf (os.Root would
+// otherwise follow an in-root link), opens the file for append through the
+// directory handle, and takes the exclusive audit flock. On success it returns
+// the open file and a cleanup that releases the lock and closes the file; the
+// Sync in writeAuditLine is the authoritative write, so a close failure in
+// cleanup does not unflush data.
+func openLockedAuditFile(r *os.Root) (*os.File, func(), error) {
+	if err := refuseLeafSymlink(r, AuditFileName); err != nil {
+		return nil, nil, fmt.Errorf("keyring: open audit: %w", err)
+	}
+	f, err := r.OpenFile(AuditFileName, os.O_APPEND|os.O_CREATE|os.O_WRONLY|openNoFollow, 0o600)
+	if err != nil {
+		return nil, nil, fmt.Errorf("keyring: open audit: %w", err)
+	}
+	if err := auditFlockEx(int(f.Fd())); err != nil {
+		_ = f.Close() //nolint:errcheck // open failed; nothing was written.
+		return nil, nil, fmt.Errorf("keyring: audit flock: %w", err)
+	}
+	cleanup := func() {
+		_ = auditFlockUn(int(f.Fd()))
+		_ = f.Close() //nolint:errcheck // the Sync is the authoritative write; a close failure here does not unflush data.
+	}
+	return f, cleanup, nil
 }

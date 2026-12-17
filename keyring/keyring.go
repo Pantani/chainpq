@@ -135,6 +135,11 @@ func OpenWithOptions(dir string, opts Options) (*File, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("keyring: empty directory path")
 	}
+	// Strip trailing separators before any check: Lstat("link/") follows a
+	// directory symlink (a trailing slash forces directory resolution), which
+	// would slip a symlinked keyring directory past inspectDir and on into
+	// OpenRoot. Clean makes inspectDir and OpenRoot see the link itself.
+	dir = filepath.Clean(dir)
 	if err := checkPlatform(); err != nil {
 		return nil, err
 	}
@@ -653,13 +658,39 @@ func (k *File) readEntry(name string) (entryFile, error) {
 	return e, nil
 }
 
+// refuseLeafSymlink refuses rel when it exists inside r as a symbolic link.
+// os.Root follows an in-root symlink even when OpenFile is given O_NOFOLLOW:
+// the Root does its own per-component resolution and only guarantees the
+// result stays inside the root, so the explicit O_NOFOLLOW the open paths pass
+// stops an out-of-root link but not one whose target is another file in the
+// keyring directory. The leaf must therefore be checked directly. A missing
+// leaf is not an error — callers that open with O_CREATE rely on that. There
+// is a TOCTOU window between this Lstat and the open, but the keyring
+// directory is owner-only (inspectDir), so anyone who could win the race could
+// write the file directly instead.
+func refuseLeafSymlink(r *os.Root, rel string) error {
+	fi, err := r.Lstat(rel)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if fi.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%w: %s is a symbolic link", ErrInsecureDir, rel)
+	}
+	return nil
+}
+
 // readCapped reads the entry file named rel inside the keyring directory,
-// refusing more than maxEntryBytes with ErrCorrupt. It opens the file
-// through the directory handle with O_NOFOLLOW, so a symlink planted
-// under the entry name is refused (ELOOP) rather than followed, and it
-// limits the read itself rather than trusting a Stat, so a file that
+// refusing more than maxEntryBytes with ErrCorrupt. It refuses a symlink at
+// the leaf (refuseLeafSymlink, since os.Root would otherwise follow an in-root
+// link) and limits the read itself rather than trusting a Stat, so a file that
 // grows meanwhile is still bounded.
 func readCapped(r *os.Root, rel string) ([]byte, error) {
+	if err := refuseLeafSymlink(r, rel); err != nil {
+		return nil, err
+	}
 	f, err := r.OpenFile(rel, os.O_RDONLY|openNoFollow, 0)
 	if err != nil {
 		return nil, err

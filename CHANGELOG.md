@@ -78,11 +78,15 @@ All notable changes to chainpq are recorded here. The format follows
   After validating the directory, the keyring opens it once as an `os.Root`
   and performs every read, write, link, and remove through that handle with
   `O_NOFOLLOW`. A symlink planted under an entry name or at `audit.log` is now
-  refused instead of followed outside the directory, and `Open` refuses a
-  keyring directory that is itself a symlink (`ErrInsecureDir`). Parent
-  directories must still be owner-controlled. `File` gains `Close()` (the CLI
-  closes with `defer`); an operation on an unopened or closed `File` fails with
-  the new `ErrNotOpen`.
+  refused instead of followed, whether it points outside the directory (blocked
+  by `os.Root`) or at another file inside it: `os.Root` follows an in-root
+  symlink even under `O_NOFOLLOW`, so the entry-read and audit-write paths
+  `Lstat` the leaf through the root handle and refuse a symlink (`ErrInsecureDir`)
+  before opening. `Open` refuses a keyring directory that is itself a symlink
+  (`ErrInsecureDir`), and now normalizes a trailing slash first, so a symlinked
+  directory cannot slip past the check as `link/`. Parent directories must still
+  be owner-controlled. `File` gains `Close()` (the CLI closes with `defer`); an
+  operation on an unopened or closed `File` fails with the new `ErrNotOpen`.
 
 ### Changed
 
@@ -118,7 +122,9 @@ All notable changes to chainpq are recorded here. The format follows
   `keys sign`, and `keyring add` now fail with a usage error when the named
   BIP-39 passphrase variable is unset, instead of silently deriving or sealing a
   wallet under the empty passphrase. A variable set to the empty string is still
-  honored as an explicit empty passphrase. The value never appears in an error.
+  honored as an explicit empty passphrase. Neither the value nor the variable
+  name appears in the error — a user who passes the passphrase itself where a
+  variable name is expected must not have it echoed back.
 
 - **Usage errors no longer echo stray positional arguments (CLI, N2).**
   `keyring add`, `show`, `list`, and `delete` report the count of unexpected

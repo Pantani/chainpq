@@ -200,7 +200,7 @@ review, so please check them too.
 | **A3** | No per-adapter domain separation on prototype operation signatures, and no stated one-key-per-chain rule. | Each prototype `SignOperation`/`VerifyOperation` binds `OperationContext = "chainpq/<chain>/op/v1"`; the one-key-per-chain rule is documented (PR-4 `ec82dfb`, PR-6 docs). |
 | **A4** | A prototype operation signature from one adapter could verify as another's, or as a bare digest signature. | The per-adapter context strings are distinct, so cross-adapter and bare-digest replay are rejected (PR-4, `ec82dfb`). |
 | **A5** | The Cosmos SDK private key bytes were left in memory after signing. | `SignFromSeed`/`PubFromSeed` best-effort wipe `PrivKey.Key` (PR-5, `53b1434`). |
-| **A6** | Cosmos verifiers passed a caller signature straight to the SDK without a length check. | A signature whose length is not 3309 is rejected before the SDK call (PR-5, `53b1434`). |
+| **A6** | Cosmos verifiers passed a caller signature straight to the SDK without a length check. | The single-key verifiers reject a signature whose length is not 3309 before the SDK call (PR-5, `53b1434`). `VerifyMultisig` still delegates straight to the SDK without per-element checks (no forgery, but malformed data can verify); callers verifying untrusted parts use `VerifyMultisigParts`/`AssembleMultisig`, which validate each part. |
 | **A7** | Sui `VerifyTransaction` checked self-consistency only, not the signer against an expected sender. | New `VerifyTransactionFrom` binds `Address(pub) == sender` before verifying (PR-5, `53b1434`). |
 | **A8** | Sui native-multisig methods panicked on a nil receiver. | They return `ErrNilMultisig` (PR-5, `53b1434`). |
 | **A9** | Sui `ParseSignature` and the multisig reader returned slices aliasing the caller's envelope. | They return copies (PR-5, `53b1434`). |
@@ -209,9 +209,14 @@ Documentation-only findings — the real scope of memory wiping, the BIP-32 scal
 stack residue, and the `ToSeed` vs `Validate` whitespace contract — were
 addressed by comments and `docs/SECURITY.md` updates in PR-6. The informational
 item A10 (a multisig partial is byte-identical to a single-key signature over the
-same op) needs no code change: it is safe precisely when the signer is bound to
-the authorizing sender, which is exactly what the new domain separation (A3/A4)
-and `VerifyTransactionFrom` (A7) provide. See the review for the rationale.
+same op) needs no code change, but its requirement stands and is **not** removed
+by the other fixes: per-adapter domain separation (A3/A4) separates adapters and
+operation-vs-host roles, not the single-key-vs-multisig-partial roles, and A7's
+`VerifyTransactionFrom` binds only native Sui single-key envelopes. The
+prototype verifiers still accept any public key the caller supplies without
+checking it against `op.Sender` (including the prototype multisig paths), so the
+caller must bind the operation's sender to the authorizing single-key or
+multisig identity. See the review for the rationale.
 
 ## 7. Existing evidence
 

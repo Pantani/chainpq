@@ -310,11 +310,11 @@ independent review. Commits:
 | **A3** raw-message cross-use / no separation | Fixed + documented — per-adapter `OperationContext`; one-key-per-chain rule (PR-4 `ec82dfb`, PR-6). |
 | **A4** Substrate payload carries no tag | Fixed — `OperationContext` binds the Substrate operation path (PR-4, `ec82dfb`). |
 | **A5** Cosmos SDK key not wiped | Fixed — best-effort wipe of `PrivKey.Key` (PR-5, `53b1434`). |
-| **A6** cosmos verify skips length check | Fixed — reject non-3309-byte signatures (PR-5, `53b1434`). |
+| **A6** cosmos verify skips length check | Partially fixed — the single-key verifiers (`VerifyWithCosmos`, cosmos-next `Verify`) reject non-3309-byte signatures (PR-5, `53b1434`). `VerifyMultisig` still hands `sigData` to the SDK's `VerifyMultisignature` without checking the signature count or element types/lengths: with SDK v0.55.2 a count that exceeds the set bits still verifies if the bit-indexed members verify (no forgery — the threshold still needs valid member signatures — but malformed data is accepted). Callers verifying untrusted parts must use `AssembleMultisig` / `VerifyMultisigParts`, which validate each part's length before assembly; `VerifyMultisig` alone does not. |
 | **A7** Sui verify lacks sender binding | Fixed — `VerifyTransactionFrom` (PR-5, `53b1434`). |
 | **A8** nil-receiver panic in Sui multisig | Fixed — `ErrNilMultisig` guards (PR-5, `53b1434`). |
 | **A9** `ParseSignature` aliases envelope | Fixed — returns copies (PR-5, `53b1434`). |
-| **A10** multisig partial == single-key sig | No code change — safe under the new sender binding (A7) and domain separation (A3/A4); see the note above. |
+| **A10** multisig partial == single-key sig | No code change, and the requirement stands. Per-adapter domain separation (A3/A4) does not separate the single-key and multisig-partial roles: Aptos still produces a multisig partial with `SignOperation` directly (`adapters/aptos/multisig.go`), so both roles share the digest and the same `OperationContext`. A7's sender binding covers only native Sui single-key envelopes, not the prototype multisig operations. Callers must therefore bind the operation's sender to the authorizing single-key or multisig identity themselves; this holds for every prototype named in A10 (aptos, near, solana, sui). |
 
 The hard gate (stable PQHD v1.0 + an independent audit + dropping EXPERIMENTAL)
 is unchanged: this internal review is not that audit.

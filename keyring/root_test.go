@@ -114,6 +114,69 @@ func TestOpenRefusesSymlinkedDir(t *testing.T) {
 	if _, err := keyring.Open(link); !errors.Is(err, keyring.ErrInsecureDir) {
 		t.Fatalf("Open on symlinked dir: err = %v, want ErrInsecureDir", err)
 	}
+	// A trailing slash must not slip the symlink past the check: Lstat
+	// follows a directory symlink when the path ends in a separator.
+	if _, err := keyring.Open(link + string(os.PathSeparator)); !errors.Is(err, keyring.ErrInsecureDir) {
+		t.Fatalf("Open on symlinked dir with trailing slash: err = %v, want ErrInsecureDir", err)
+	}
+}
+
+// TestReadRefusesInRootSymlinkedEntry proves an entry name that is a symlink
+// to another file INSIDE the keyring directory is refused. os.Root confines
+// but still follows an in-root symlink even under O_NOFOLLOW, so only the
+// explicit leaf-symlink refusal stops Get/Load from reading the link's target.
+func TestReadRefusesInRootSymlinkedEntry(t *testing.T) {
+	t.Parallel()
+	k := newKeyring(t)
+	kek := []byte("pw")
+	if _, err := k.Store("real", defaultParams(), testMnemonic, "", kek); err != nil {
+		t.Fatalf("seed Store: %v", err)
+	}
+	if err := os.Symlink("real.json", filepath.Join(k.Dir, "victim.json")); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	if _, err := k.Get("victim"); !errors.Is(err, keyring.ErrInsecureDir) {
+		t.Fatalf("Get on in-root symlinked entry: err = %v, want ErrInsecureDir", err)
+	}
+	if _, _, err := k.Load("victim", kek); !errors.Is(err, keyring.ErrInsecureDir) {
+		t.Fatalf("Load on in-root symlinked entry: err = %v, want ErrInsecureDir", err)
+	}
+}
+
+// TestAuditRefusesInRootSymlinkedLog proves a symlinked audit.log pointing at
+// another file inside the keyring is not followed: the store still succeeds
+// (audit is best-effort) and the in-keyring entry the link targets is left
+// byte-for-byte unchanged, rather than having an audit line appended to it.
+func TestAuditRefusesInRootSymlinkedLog(t *testing.T) {
+	t.Parallel()
+	k := newKeyring(t) // audit enabled by default
+	kek := []byte("pw")
+	if _, err := k.Store("keep", defaultParams(), testMnemonic, "", kek); err != nil {
+		t.Fatalf("seed Store: %v", err)
+	}
+	entryPath := filepath.Join(k.Dir, "keep.json")
+	before, err := os.ReadFile(entryPath)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	// Seeding "keep" created a real audit.log; remove it so the symlink can
+	// take its place.
+	if err := os.Remove(filepath.Join(k.Dir, keyring.AuditFileName)); err != nil {
+		t.Fatalf("remove audit.log: %v", err)
+	}
+	if err := os.Symlink("keep.json", filepath.Join(k.Dir, keyring.AuditFileName)); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	if _, err := k.Store("e", defaultParams(), testMnemonic, "", kek); err != nil {
+		t.Fatalf("Store should succeed even when the audit write is dropped: %v", err)
+	}
+	after, err := os.ReadFile(entryPath)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if !bytes.Equal(after, before) {
+		t.Fatalf("audit write followed an in-root symlink and corrupted the entry")
+	}
 }
 
 // TestFileCloseIsIdempotent proves Close may be called more than once and

@@ -10,6 +10,12 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 )
 
+// argon2IDKey is the Argon2id KDF seam. Production uses
+// golang.org/x/crypto/argon2's IDKey; tests rebind it to observe whether the
+// KDF ran (e.g. to prove a pre-KDF check fired before the expensive
+// derivation), without timing an audited call whose fsyncs are unpredictable.
+var argon2IDKey = argon2.IDKey
+
 // Cryptographic constants. Argon2id defaults land the per-unlock cost in
 // the neighborhood of one second on current laptops and are written
 // per-entry, so a later Store can raise them without breaking existing
@@ -128,7 +134,7 @@ func seal(plaintext, kek, aad []byte) (sealedBlob, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return sealedBlob{}, fmt.Errorf("keyring: read nonce: %w", err)
 	}
-	dek := argon2.IDKey(kek, salt, argon2Time, argon2MemKiB, argon2Threads, dekLen)
+	dek := argon2IDKey(kek, salt, argon2Time, argon2MemKiB, argon2Threads, dekLen)
 	defer wipe.Bytes(dek)
 	ct, err := encryptXChaCha(dek, nonce, plaintext, aad)
 	if err != nil {
@@ -160,7 +166,7 @@ func open(blob sealedBlob, kek, aad []byte) ([]byte, error) {
 	if err := validateBlob(blob); err != nil {
 		return nil, err
 	}
-	dek := argon2.IDKey(kek, blob.KDF.Salt, blob.KDF.Time, blob.KDF.Memory, blob.KDF.Threads, dekLen)
+	dek := argon2IDKey(kek, blob.KDF.Salt, blob.KDF.Time, blob.KDF.Memory, blob.KDF.Threads, dekLen)
 	defer wipe.Bytes(dek)
 	pt, err := decryptXChaCha(dek, blob.AEAD.Nonce, blob.AEAD.Ciphertext, aad)
 	if err != nil {
