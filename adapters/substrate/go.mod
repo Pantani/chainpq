@@ -6,7 +6,7 @@ replace github.com/Pantani/chainpq => ../..
 
 require (
 	github.com/Pantani/chainpq v0.0.0-00010101000000-000000000000
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 )
 
 require golang.org/x/sys v0.51.0 // indirect
