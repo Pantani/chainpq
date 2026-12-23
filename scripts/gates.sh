@@ -17,6 +17,16 @@ if [ -n "$FMT" ]; then echo "UNFORMATTED:"; echo "$FMT"; FAIL=1; else echo "PASS
 hr "go vet"
 go vet ./... || FAIL=1
 
+hr "go mod tidy -diff"
+# Capture stdout only; stderr carries `go: downloading X` progress lines on a
+# cold module cache (e.g. a fresh CI runner), which are not a tidy diff and
+# must not trip this check. The diff itself goes to stdout. The exit code
+# surfaces any genuine tidy-level error (network, bad module), separately.
+OUT="$(go mod tidy -diff 2>/dev/null)"; RC=$?
+if [ "$RC" -ne 0 ]; then echo "go mod tidy -diff failed (exit $RC)"; FAIL=1
+elif [ -n "$OUT" ]; then echo "STALE go.mod / go.sum (run go mod tidy):"; echo "$OUT"; FAIL=1
+else echo "PASS"; fi
+
 hr "golangci-lint"
 if command -v golangci-lint >/dev/null; then golangci-lint run ./... || FAIL=1; else echo "MISSING golangci-lint (gap)"; FAIL=1; fi
 
