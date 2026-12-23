@@ -62,15 +62,34 @@ built in FIPS mode here.
 | ML-DSA ACVP (sigGen) | FIPS 204 (`FIPS204-tr1`) | NIST `ACVP-Server` commit `c719d09b`, full-file SHA-256 `b2dc5c6a…5421e` | `signature/testdata/acvp/ml-dsa-siggen-tr1.json` (deterministic, seed-format, external/pure + external-mu subset; expanded secret keys stripped) | pinned; public key and deterministic signature byte-identical for **90/90** cases (45 message + 45 external-mu), 30 × ML-DSA-44/65/87, contexts up to 255 B; internal test, no exported deterministic API |
 | ML-DSA signing KAT (seed-keyed) | FIPS 204 | C2SP Wycheproof commit `20b25694`, Apache-2.0; per-file SHA-256 of the three upstream files in the vector file's `_source` | `signature/testdata/wycheproof/ml-dsa-sign-seed.json` (documented subset; `rnd` cases excluded) | pinned; deterministic signing is byte-identical for **133/133** valid cases (91 message + 42 external-mu) and the **12** invalid cases are rejected, across ML-DSA-44/65/87 (38 / 54 / 53 cases); internal test, no exported deterministic API |
 
-**FIPS 204 errata check (2026-12-14).** The standards body's publication page
-for FIPS 204 still lists the final of 2024-08-13 as the current document, with
-no supersession or withdrawal notice. It carries a planning note dated
-2026-07-31 that points to an errata spreadsheet of several minor issues to be
-corrected in a future update or revision. chainpq has read that note but has
-**not** reviewed the spreadsheet item by item, so it makes no claim about
-whether any listed issue touches encodings, key generation, or verification
-acceptance; an erratum in one of those areas would be a reason to re-check the
-pinned known-answer vectors. Nothing in the note changes a pin above.
+**FIPS 204 errata check (2026-12-14, item-by-item re-read 2026-12-23).** The
+standards body's publication page for FIPS 204 still lists the final of
+2024-08-13 as the current document, with no supersession or withdrawal
+notice. It carries a planning note dated 2026-07-31 that points to an
+[errata (potential updates) spreadsheet](https://csrc.nist.gov/files/pubs/fips/204/final/docs/fips-204-potential-updates.xlsx)
+listing minor issues to be corrected in a future update or revision.
+chainpq has now read that spreadsheet item by item (12 items through
+2026-07-31). The spreadsheet's preamble itself states that potential
+corrections "DO NOT introduce new technical requirements" and "ARE NOT
+official changes", and the per-item classification agrees: eleven items are
+editorial / notation / description-only (NTT equation typo in §2.5–7.5,
+`M → M'` variable rename in §6.2–6.3, broken intra-doc links, bolding, the
+`\tilde{c} = w1 ‖ μ` prose that disagrees with the already-correct
+Algorithm 7 `μ ‖ w1`, `NULL → ⊥`, "polynomial" → "polynomial vector",
+Algorithm 28 `w1Encode` text pointing at `*_internal`, App. A Montgomery
+reduction prose vs reference implementation, Algorithm 3 step 2 `⊥ → false`,
+Algorithm 40 UseHint output-bound off-by-one in a comment). The twelfth
+(2026-07-31, §4 + App. C) updates the statistical Repetitions row of Table 1
+to `4.36 / 5.14 / 3.91` for ML-DSA-44/65/87 and bumps the minimum allowable
+loop iteration limit in Table 3 to 821 — a signing-loop-ceiling change in a
+rejection-sampling algorithm whose expected iteration count is ~4–5. **None
+of the twelve items touches encoding, key generation, or verification
+acceptance.** chainpq's pinned ACVP sigVer (45/45), ACVP sigGen-tr1 (90/90)
+and Wycheproof deterministic signing (133/133 valid + 12 invalid) KATs
+remain valid without change, and the signing-loop-ceiling item cannot
+affect them because every pinned signature already succeeds with a small
+reps count. Nothing in the spreadsheet changes a pin above. Re-read this
+check when the spreadsheet's "Last updated" date moves past 2026-07-31.
 
 ## ML-DSA-65 constants (FIPS 204)
 
