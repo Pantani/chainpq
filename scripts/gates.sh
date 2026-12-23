@@ -17,6 +17,10 @@ if [ -n "$FMT" ]; then echo "UNFORMATTED:"; echo "$FMT"; FAIL=1; else echo "PASS
 hr "go vet"
 go vet ./... || FAIL=1
 
+hr "go mod tidy -diff"
+OUT="$(go mod tidy -diff 2>&1 || true)"
+if [ -n "$OUT" ]; then echo "STALE go.mod / go.sum (run go mod tidy):"; echo "$OUT"; FAIL=1; else echo "PASS"; fi
+
 hr "golangci-lint"
 if command -v golangci-lint >/dev/null; then golangci-lint run ./... || FAIL=1; else echo "MISSING golangci-lint (gap)"; FAIL=1; fi
 
