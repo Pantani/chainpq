@@ -9,6 +9,17 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **N2 opt-in-vs-default decision item (D1; docs).** `docs/ROADMAP.md` N2
+  now carries an explicit **D1** block in its table cell that names the two
+  options for `adapters/cosmos/pqhd_parity_test.go` if cosmos-sdk PR #26872
+  lands as an **opt-in flag** rather than as the default for
+  `--key-type ml_dsa_65`: (a) keep the single `pqhdMnemonicParityReady` guard
+  as a default-only predicate and leave `t.Skip` in place for opt-in landings;
+  or (b) accept a second predicate (`pqhdOptInParityReady`) so an opt-in SDK
+  release flips parity under the second predicate. Replaces the earlier soft
+  "may need rewording before the `t.Skip` flip (decision pending the PR's
+  final shape)" sentence. No code changes.
+
 - **External audit brief (docs).** `docs/AUDIT.md` gives an independent auditor
   the scope, threat model, claims to test, open observations, and commands to
   reproduce each check. No independent audit has taken place.
