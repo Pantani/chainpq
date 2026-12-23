@@ -32,6 +32,12 @@ All notable changes to chainpq are recorded here. The format follows
   before versioning open unchanged: the fields are `omitempty`, so a legacy
   entry's metadata — and its AAD — are byte-identical to before.
 
+### Changed
+
+- **Dependency bump (#83).** `golang.org/x/crypto` 0.61.0 → 0.62.0 across the
+  root module and the `ethereum`, `sui`, and `substrate` adapters (the keyring's
+  Argon2id and XChaCha20-Poly1305, and the adapter hashes).
+
 ### Security
 
 - **Adapter length checks, sender binding, nil guards, and key wiping
