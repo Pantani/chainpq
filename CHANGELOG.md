@@ -38,6 +38,11 @@ All notable changes to chainpq are recorded here. The format follows
   root module and the `ethereum`, `sui`, and `substrate` adapters (the keyring's
   Argon2id and XChaCha20-Poly1305, and the adapter hashes).
 
+- **ROADMAP sourcing correction (docs-only; no code change).** Cited the Hegotá
+  meta EIP (**EIP-8081**) as the primary source for EIP-8355's status in
+  `docs/ROADMAP.md` (N6 and the per-chain alignment table): EIP-8081 lists
+  EIP-8355 under "Declined for Inclusion," and EIP-8051 does not appear in it.
+
 ### Security
 
 - **Adapter length checks, sender binding, nil guards, and key wiping
