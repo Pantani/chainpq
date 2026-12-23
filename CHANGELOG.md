@@ -69,6 +69,18 @@ All notable changes to chainpq are recorded here. The format follows
   `make gates-all`. `make gates-all` passes across all eleven gate-harness
   modules.
 
+- **N4 timing harness: K-rotation extension (flips N4 ◐ → ✓).**
+  `experimental/pqhdv010/timing_test.go` (build-tag `timing`, `make
+  test-timing`) now runs `timingRotations = 8` independent Welch rounds, each
+  against a fresh `secretB` drawn from `mnemonic.NewMnemonic24()`. The harness
+  logs every rotation's `|t|` and the maximum across the rotation; the gate
+  fires on the max, not the mean. Observed `max |t| = 3.03` across 320 000
+  measurements, well below the dudect leak threshold of 10. This closes N4's
+  "optional extension" in `docs/ROADMAP.md` and updates `docs/ASSURANCE.md §3`
+  with the rotation design and the eight-rotation result table. The ML-DSA
+  primitive, the two-reject BIP-32 branches that fire below `1/2^127`, and the
+  hard-gate limits of a wall-clock statistical test remain as before.
+
 ### Security
 
 - **Adapter length checks, sender binding, nil guards, and key wiping

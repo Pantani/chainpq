@@ -268,11 +268,10 @@ fixed mnemonic **A** and a second mnemonic **B** generated fresh each run (so it
 is not cherry-picked). Both are valid 24-word BIP-39 mnemonics with the empty
 passphrase, so neither is rejected by validation — the only difference is the
 secret content flowing through normalization, validation, and the primitives.
-40 000
-measurements (after a 2 000-call warmup) are collected, each class cropped to
-its fastest 90 % to drop scheduling spikes, then compared with Welch's t. The
-leak threshold is `|t| > 10` (the dudect "clear leak" bar); the test fails above
-it.
+40 000 measurements (after a 2 000-call warmup) are collected per rotation,
+each class cropped to its fastest 90 % to drop scheduling spikes, then compared
+with Welch's t. The leak threshold is `|t| > 10` (the dudect "clear leak" bar);
+the test fails above it.
 
 A fixed-vs-**random** design was deliberately rejected: repeatedly deriving one
 fixed secret gains a steady branch-predictor/cache advantage a varying-input
@@ -281,19 +280,43 @@ class cannot match. Measured directly, that confound alone produced a spurious
 repeated fixed secrets receive identical microarchitectural treatment, so a
 residual `|t|` reflects genuine content dependence.
 
+**Rotation extension (2026-12-23).** A single `secretB` could be an outlier —
+drawn by luck into a word set whose PBKDF2 / BIP-32 walk is slightly faster or
+slower than the mean. The harness now runs `timingRotations = 8` independent
+Welch rounds, each against a freshly drawn `secretB` from
+`mnemonic.NewMnemonic24()`, and reports the **maximum** `|t|` across the
+rotation. Rotation (a) protects against cherry-picking in the worst direction,
+(b) gives a consistent upper bound rather than a single draw's value, and (c)
+fails on the max, not the mean, so a sufficiently unlucky draw cannot be
+averaged away.
+
 ### 3.2 Result
 
-| Run | secret A mean | secret B mean | Welch \|t\| | Verdict |
-|-----|---------------|---------------|-------------|---------|
-| 1 (fix-vs-fix) | 416 311 ns | 416 408 ns | **1.15** | PASS (≪ 10) |
-| 2 (fix-vs-fix) | 416 375 ns | 416 364 ns | **0.13** | PASS (≪ 10) |
-| control (fix-vs-random) | — | — | ~20 (artifact) | repetition confound, see §3.1 |
+8-rotation run, Apple-silicon macOS, 320 000 total measurements
+(`timingMeasurements = 40000`, `timingWarmup = 2000`, `timingCrop = 0.90`,
+`timingRotations = 8`):
 
-The two secrets derive in statistically indistinguishable time: no
-content-dependent timing is detectable in the derivation path. This is
-consistent with the primitives in play — SHA-512/SHAKE256/HMAC have no
-secret-dependent branches or memory accesses, and the BIP-32 scalar arithmetic
-is delegated to decred's constant-time `ModNScalar` (see §2.3).
+| Rotation | secret A mean | secret B mean | Welch \|t\| | Verdict |
+|:--------:|---------------|---------------|-------------|---------|
+| 1 | 1 021 558 ns | 1 023 749 ns | **2.80** | PASS (≪ 10) |
+| 2 | 1 281 903 ns | 1 281 026 ns | **0.11** | PASS (≪ 10) |
+| 3 | 1 032 860 ns | 1 034 490 ns | **3.03** | PASS (≪ 10) |
+| 4 | 1 252 347 ns | 1 241 113 ns | **1.62** | PASS (≪ 10) |
+| 5 | 1 039 795 ns | 1 039 826 ns | **0.04** | PASS (≪ 10) |
+| 6 | 1 027 117 ns | 1 027 776 ns | **1.34** | PASS (≪ 10) |
+| 7 | 987 621 ns | 988 495 ns | **1.10** | PASS (≪ 10) |
+| 8 | 821 140 ns | 821 712 ns | **0.44** | PASS (≪ 10) |
+| **max across rotation** | — | — | **3.03** | **PASS (≪ 10)** |
+| control (fix-vs-random, 2026-12-09) | — | — | ~20 (artifact) | repetition confound, see §3.1 |
+
+Across eight rotations the two secrets derive in statistically indistinguishable
+time, with `max |t| = 3.03` — well under the dudect leak threshold of 10. The
+earlier two-rotation measurement (`|t| = 1.15` and `0.13`, 2026-12-09) is
+consistent with the wider distribution observed here. No content-dependent
+timing is detectable in the derivation path. This is consistent with the
+primitives in play — SHA-512/SHAKE256/HMAC have no secret-dependent branches or
+memory accesses, and the BIP-32 scalar arithmetic is delegated to decred's
+constant-time `ModNScalar` (see §2.3).
 
 ### 3.3 Honest scope
 
