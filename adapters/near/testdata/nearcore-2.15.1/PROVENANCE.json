@@ -31,6 +31,37 @@
       "https://rpc.mainnet.near.org EXPERIMENTAL_protocol_config"
     ]
   },
+  "re_verifications": [
+    {
+      "date": "2026-12-23",
+      "against_tag": "2.15.3",
+      "released": "2026-12-20",
+      "scope": "No pin bump. Confirm every PROVENANCE-pinned nearcore source file is byte-identical between tag 2.15.1 (this directory's pin) and tag 2.15.3 (latest release); confirm live NEAR mainnet protocol is unchanged.",
+      "method": "Fetched each pinned path via the GitHub Contents API at both tags and compared SHA-256 digests. Confirmed mainnet live state via https://rpc.mainnet.near.org/status and EXPERIMENTAL_protocol_config.",
+      "result": "No chainpq-visible change.",
+      "checks": {
+        "runtime/near-vm-runner/src/logic/host.rs": "sha256=419b19734cb564fec31bffc9cd571273209a4e637e0512cd7928516241167d2c at both 2.15.1 and 2.15.3 (identical)",
+        "runtime/near-vm-runner/src/logic/tests/ml_dsa_verify.rs": "sha256=7e4cf170c107823c6ec00ec10e90dea1bd19ef9762c68b3e7ac082ec97f7dc2b at both 2.15.1 and 2.15.3 (identical)",
+        "core/parameters/res/runtime_configs/87.yaml": "sha256=0a77429ef28189f121adcec59490e1b959e20f253ad7b85f8dcd1ca3424d9d34 at both 2.15.1 and 2.15.3 (identical)",
+        "core/parameters/src/cost.rs": "byte-identical at 2.15.1 / 2.15.2 / 2.15.3; ml_dsa_verify_base = 180_000_000_000 * SAFETY_MULTIPLIER = 540 Ggas, ml_dsa_verify_byte = 3_666_666 * SAFETY_MULTIPLIER ~= 11 Mgas/byte",
+        "core/parameters/src/parameter.rs": "byte-identical across 2.15.x",
+        "runtime/near-vm-runner/src/logic/errors.rs": "byte-identical across 2.15.x (HostError::MlDsaVerifyInvalidInput unchanged)",
+        "runtime/near-vm-runner/src/logic/logic.rs": "byte-identical across 2.15.x",
+        "workspace_crate_version": "0.39.1 (2.15.1) -> 0.39.2 (2.15.2) -> 0.39.3 (2.15.3); only workspace Cargo.toml bumps, no code change"
+      },
+      "network_observation": {
+        "date": "2026-12-23",
+        "chain_id": "mainnet",
+        "node_version": "2.15.2",
+        "protocol_version": 89,
+        "sources": [
+          "https://rpc.mainnet.near.org/status",
+          "https://rpc.mainnet.near.org EXPERIMENTAL_protocol_config"
+        ]
+      },
+      "conclusion": "Pin stays at nearcore 2.15.1. Nothing the `adapters/near` host-function model or `interop/nearvm` relies on has changed a byte; `interop/nearvm/Cargo.toml` stays at `=0.39.1` (the crate version that matches this directory's pin) because bumping it to `=0.39.3` would be a version-string refresh with no behavioral delta against byte-identical source. Re-run this check if a future nearcore release edits any of the pinned files, or if mainnet activates a protocol past 89."
+    }
+  ],
   "files": {
     "ml-dsa-verify.json": {
       "sha256": "14a2143cce82aed397e8f7ae5b1d01612acd077e52ab513056496c814baaab2d",
