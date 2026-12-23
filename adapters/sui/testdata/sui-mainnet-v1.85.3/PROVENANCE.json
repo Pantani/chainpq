@@ -55,6 +55,28 @@
       }
     }
   ],
+  "re_verifications": [
+    {
+      "date": "2026-12-23",
+      "against_tag": "mainnet-v1.86.1",
+      "against_commit": "(not resolved locally; release published 2026-12-16)",
+      "scope": "No pin bump. Confirm every byte-level constant chainpq's native-format mode depends on is unchanged from mainnet-v1.85.3.",
+      "method": "Fetched crates/sui-types/src/crypto.rs, crates/sui-types/src/multisig.rs, crates/shared-crypto/src/intent.rs, and crates/sui-protocol-config/src/lib.rs at both tags via the GitHub Contents API and diff(1)-ed them. Also independently checked the SignatureScheme flag() mapping, the PublicKey / CompressedSignature enum variant order, and MAX_PROTOCOL_VERSION.",
+      "result": "No chainpq-visible byte change.",
+      "checks": {
+        "mldsa65_flag": "SignatureScheme::MLDSA65.flag() = 0x07 (unchanged)",
+        "multisig_flag": "SignatureScheme::MultiSig.flag() = 0x03 (unchanged)",
+        "publickey_bcs_variant_mldsa65": "PublicKey::MLDSA65 at BCS enum index 0x05 (unchanged; enum body byte-identical)",
+        "compressedsignature_bcs_variant_mldsa65": "CompressedSignature::MLDSA65 at BCS enum index 0x05 (unchanged; enum body byte-identical)",
+        "single_key_envelope": "flag 0x07 || signature(3309) || public_key(1952) = 5262 bytes (unchanged; a new docstring on MLDSA65SuiSignature restates the layout but changes no byte)",
+        "intent_rs": "crates/shared-crypto/src/intent.rs byte-identical",
+        "multisig_rs_diff": "Only the Secp256r1 branch changed (switched to verify_params.parse_secp256r1_public_key); the ML-DSA-65 branch is byte-identical.",
+        "crypto_rs_diff": "Docstring-only addition on MLDSA65SuiSignature.",
+        "max_protocol_version": "MAX_PROTOCOL_VERSION: 145 (v1.85.3) -> 147 (v1.86.1); mainnet is not reported past protocol 145 (v1.86.0 was testnet-only at protocol 146). Governance activation of 146 or 147 on mainnet is independent of this byte-level check."
+      },
+      "conclusion": "Pin stays at mainnet-v1.85.3. The native byte formats (0x07 single-key envelope, intent-prefixed digest, address, 0x03 upgraded multisig) remain bit-exact at mainnet-v1.86.1; a pin bump would be cosmetic and is not performed. Re-run this check if Sui mainnet activates a protocol version past 145 or if a future release edits the ML-DSA-65 branch of multisig.rs or the MLDSA65SuiSignature layout in crypto.rs."
+    }
+  ],
   "files_note": "Every file in this directory except PROVENANCE.json itself is listed here with its SHA-256. TestPinnedFileDigests enforces the record in both directions: a changed byte, an unlisted file, or a listed-but-missing file fails the suite (see CLAUDE.md, 'the pin moves as a unit').",
   "files": {
     "vectors.json": {
