@@ -213,7 +213,12 @@ confirmation and sits under the hard gate.)
 Cardano (CIP-0206 draft, plus CIP PRs #1341 ML-DSA-44 KES Leaf / #1371 PQ
 Migration Roadmap / #1346 PQ Credential Migration, all Draft with no CIP number,
 updated 2026-12-22/23), BNB (PoC), Sei (SIP-5 consensus series, PRs #5189–#5194,
-ML-DSA-44, open and updated 2026-12-23).
+ML-DSA-44, open and updated 2026-12-23), Ethereum ML-DSA precompile
+(**EIP-8051** at `0x25`/`0x26`, ML-DSA-65/87, now `Requires: EIP-7932` for
+message framing; **EIP-7932** itself Draft and the gating dependency;
+**EIP-8355** Draft at `0x12`/`0x13`/`0x14`, listed under "Declined for
+Inclusion" in the Hegotá meta EIP **EIP-8081** — all Draft re-verified
+2026-12-23 (see N6)).
 
 **Non-convergent by scheme** (need a Go stdlib backend chainpq will not
 hand-roll): Algorand (Falcon-1024), QRL (XMSS → SLH-DSA), Nervos CKB / Arc /

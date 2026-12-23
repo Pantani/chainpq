@@ -9,6 +9,17 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **Ethereum ML-DSA precompile entry on §3 Watch-only (docs; no code
+  change).** `docs/ROADMAP.md` §3 "Watch-only" paragraph (which previously
+  only named XRPL / Tezos / Cardano / BNB / Sei) now also surfaces Ethereum
+  with the four EIPs the N6 cell already tracks: **EIP-8051** at
+  `0x25`/`0x26` (ML-DSA-65/87, `Requires: EIP-7932`), **EIP-7932** itself
+  the gating dependency, and **EIP-8355** at `0x12`/`0x13`/`0x14` listed
+  under "Declined for Inclusion" in the Hegotá meta EIP **EIP-8081** — all
+  Draft re-verified 2026-12-23. Lifts P2-d from the 2026-12-23 synthesis
+  (no posture change, scan-visible entry under §3). Pointer to N6 for the
+  full narrative.
+
 - **N2 opt-in-vs-default decision item (D1; docs).** `docs/ROADMAP.md` N2
   now carries an explicit **D1** block in its table cell that names the two
   options for `adapters/cosmos/pqhd_parity_test.go` if cosmos-sdk PR #26872
