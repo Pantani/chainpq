@@ -35,6 +35,22 @@ All notable changes to chainpq are recorded here. The format follows
   re-check is recorded under a new `re_verifications` entry in
   `adapters/near/testdata/nearcore-2.15.1/PROVENANCE.json`, and `docs/ROADMAP.md`
   N8 plus `docs/COMPATIBILITY.md` are updated to carry it.
+- **Sui native-format byte-level re-verification against `mainnet-v1.86.1`
+  (docs, no pin bump; `adapters/sui`).** Confirms every ML-DSA-65 byte-level
+  constant the adapter depends on is unchanged between `mainnet-v1.85.3` and
+  `mainnet-v1.86.1` (published 2026-12-16): `SignatureScheme::MLDSA65.flag() =
+  0x07` and `SignatureScheme::MultiSig.flag() = 0x03`; `PublicKey` and
+  `CompressedSignature` enum variant order, with ML-DSA-65 at BCS enum index
+  `0x05` in both; `crates/shared-crypto/src/intent.rs` byte-identical; the
+  `crates/sui-types/src/crypto.rs` diff is a docstring-only addition that
+  restates the `flag || signature || public key` layout and the 5,262-byte
+  envelope; the `crates/sui-types/src/multisig.rs` diff is a Secp256r1
+  verify-path refactor (`parse_secp256r1_public_key`) that does not touch the
+  ML-DSA-65 branch. The upstream `MAX_PROTOCOL_VERSION` moved 145 → 147, but
+  Sui mainnet is not reported past protocol 145. The pin stays at
+  `mainnet-v1.85.3`; the re-check is recorded under a new `re_verifications`
+  entry in `adapters/sui/testdata/sui-mainnet-v1.85.3/PROVENANCE.json` and
+  `docs/ROADMAP.md` N3 is updated to carry it.
 
 - **External audit brief (docs).** `docs/AUDIT.md` gives an independent auditor
   the scope, threat model, claims to test, open observations, and commands to
