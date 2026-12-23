@@ -40,7 +40,7 @@ only when those checks run, by hand or in the weekly `Contract checks` workflow.
 |------------|---------|---------|----------------|
 | `golang.org/x/text` | v0.45.0 | BSD-3-Clause | NFKD normalization of the BIP-39 mnemonic and passphrase (`unicode/norm`), required for spec-correct seed derivation. |
 | `github.com/decred/dcrd/dcrec/secp256k1/v4` | v4.4.1 | ISC | Constant-time secp256k1 scalar arithmetic (`ModNScalar`) for the hardened BIP-32 leaf derivation. The PQHD path is hardened at every level, so chainpq derives it in-tree over the standard-library `crypto/hmac` + `crypto/sha512` (`experimental/pqhdv010/bip32.go`) and delegates only the scalar addition modulo the group order to this reviewed, dependency-light library; **no curve/field point math is performed and none is hand-rolled**. This replaced `btcsuite/btcd` + `btcutil/hdkeychain` (see the govulncheck note below). |
-| `golang.org/x/crypto` | v0.61.0 | BSD-3-Clause | Two subpackages used by the keyring: `golang.org/x/crypto/argon2` supplies the memory-hard Argon2id KDF that stretches the keyring KEK into a 32-byte DEK, and `golang.org/x/crypto/chacha20poly1305` supplies the XChaCha20-Poly1305 AEAD that seals the stored mnemonic + BIP-39 passphrase. Both are reviewed by the Go team and widely deployed; neither introduces a transitive module requirement in root `go.sum` beyond `x/sys` (indirect, for syscall glue the argon2 backend uses via `x/crypto`). |
+| `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | Two subpackages used by the keyring: `golang.org/x/crypto/argon2` supplies the memory-hard Argon2id KDF that stretches the keyring KEK into a 32-byte DEK, and `golang.org/x/crypto/chacha20poly1305` supplies the XChaCha20-Poly1305 AEAD that seals the stored mnemonic + BIP-39 passphrase. Both are reviewed by the Go team and widely deployed; neither introduces a transitive module requirement in root `go.sum` beyond `x/sys` (indirect, for syscall glue the argon2 backend uses via `x/crypto`). |
 
 The root module adds **one** indirect requirement of its own beyond the three
 direct modules above: `golang.org/x/sys` (BSD-3-Clause, transitive of
@@ -90,9 +90,9 @@ Each of these adds exactly one third-party dependency —
 
 | Module | Dependency | Version | License | Why it is used |
 |--------|------------|---------|---------|----------------|
-| `adapters/ethereum` | `golang.org/x/crypto` | v0.61.0 | BSD-3-Clause | Keccak-256 (`crypto/sha3`) for the Ethereum smart-account prototype's sign-bytes. |
-| `adapters/sui` | `golang.org/x/crypto` | v0.61.0 | BSD-3-Clause | BLAKE2b-256 (`crypto/blake2b`) for the Sui Move-verifier prototype's intent-prefixed digest. |
-| `adapters/substrate` | `golang.org/x/crypto` | v0.61.0 | BSD-3-Clause | BLAKE2b (`crypto/blake2b`) for the Substrate signed-extrinsic prototype's payload hash. |
+| `adapters/ethereum` | `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | Keccak-256 (`crypto/sha3`) for the Ethereum smart-account prototype's sign-bytes. |
+| `adapters/sui` | `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | BLAKE2b-256 (`crypto/blake2b`) for the Sui Move-verifier prototype's intent-prefixed digest. |
+| `adapters/substrate` | `golang.org/x/crypto` | v0.62.0 | BSD-3-Clause | BLAKE2b (`crypto/blake2b`) for the Substrate signed-extrinsic prototype's payload hash. |
 | (all three) | `golang.org/x/sys` | v0.51.0 (indirect) | BSD-3-Clause | Transitive dependency of `x/crypto`. |
 | (all three) | `github.com/Pantani/chainpq` | (local `replace`) | — | The core library. |
 
