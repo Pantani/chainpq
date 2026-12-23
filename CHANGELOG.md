@@ -57,6 +57,18 @@ All notable changes to chainpq are recorded here. The format follows
   SLIP PRs #1968 and #2117 / SLIP-0374 (both still open). The hard gate is
   unchanged.
 
+- **Adapter `go.sum` retidy + new gate step.** Ran `go mod tidy` in
+  `adapters/aptos`, `adapters/bitcoin`, and `adapters/solana`, which carried
+  stale `golang.org/x/text v0.44.0` entries (resolved version is v0.45.0 via
+  the root module's `replace`, so builds, `go mod verify`, and `govulncheck`
+  were already clean; the adapters simply declare no direct `x/text`
+  requirement and Dependabot's direct-requirement scope never retouched them
+  after the v0.44.0 → v0.45.0 bump in PR #83). Added a `go mod tidy -diff`
+  step to `scripts/gates.sh`, right after `go vet`, so every module's go.mod
+  and go.sum are now checked for tidy-cleanliness in CI and by `make gates` /
+  `make gates-all`. `make gates-all` passes across all eleven gate-harness
+  modules.
+
 ### Security
 
 - **Adapter length checks, sender binding, nil guards, and key wiping
