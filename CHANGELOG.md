@@ -9,6 +9,17 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **N2 opt-in-vs-default decision item (D1; docs).** `docs/ROADMAP.md` N2
+  now carries an explicit **D1** block in its table cell that names the two
+  options for `adapters/cosmos/pqhd_parity_test.go` if cosmos-sdk PR #26872
+  lands as an **opt-in flag** rather than as the default for
+  `--key-type ml_dsa_65`: (a) keep the single `pqhdMnemonicParityReady` guard
+  as a default-only predicate and leave `t.Skip` in place for opt-in landings;
+  or (b) accept a second predicate (`pqhdOptInParityReady`) so an opt-in SDK
+  release flips parity under the second predicate. Replaces the earlier soft
+  "may need rewording before the `t.Skip` flip (decision pending the PR's
+  final shape)" sentence. No code changes.
+
 - **NEAR `ml_dsa_verify` host-function byte-level re-verification against
   nearcore 2.15.3 (docs, no pin bump; `adapters/near`).** Confirms every
   PROVENANCE-pinned nearcore source file at tag `2.15.3` has the same SHA-256
@@ -84,6 +95,18 @@ All notable changes to chainpq are recorded here. The format follows
   and go.sum are now checked for tidy-cleanliness in CI and by `make gates` /
   `make gates-all`. `make gates-all` passes across all eleven gate-harness
   modules.
+
+- **N4 timing harness: K-rotation extension (flips N4 ◐ → ✓).**
+  `experimental/pqhdv010/timing_test.go` (build-tag `timing`, `make
+  test-timing`) now runs `timingRotations = 8` independent Welch rounds, each
+  against a fresh `secretB` drawn from `mnemonic.NewMnemonic24()`. The harness
+  logs every rotation's `|t|` and the maximum across the rotation; the gate
+  fires on the max, not the mean. Observed `max |t| = 3.03` across 320 000
+  measurements, well below the dudect leak threshold of 10. This closes N4's
+  "optional extension" in `docs/ROADMAP.md` and updates `docs/ASSURANCE.md §3`
+  with the rotation design and the eight-rotation result table. The ML-DSA
+  primitive, the two-reject BIP-32 branches that fire below `1/2^127`, and the
+  hard-gate limits of a wall-clock statistical test remain as before.
 
 ### Security
 
