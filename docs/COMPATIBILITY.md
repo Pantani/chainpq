@@ -1279,6 +1279,13 @@ own host tests through eight of their nine variations and gets the same outcome
 each time. The ninth passes inputs from registers, which are not modeled. Sources
 and hashes are in
 [`PROVENANCE.json`](../adapters/near/testdata/nearcore-2.15.1/PROVENANCE.json).
+**Re-verified 2026-12-23 against nearcore 2.15.3** (released 2026-12-20;
+mainnet live on 2.15.2, protocol 89 unchanged): each of the three
+PROVENANCE-pinned source files has the same SHA-256 at tag `2.15.3` as at the
+pinned `2.15.1`, and the surrounding `core/parameters/src/cost.rs`,
+`runtime/near-vm-runner/src/logic/{errors,logic}.rs` are byte-identical across
+2.15.x too — see `re_verifications` in that same `PROVENANCE.json`. The pin
+stays at `nearcore-2.15.1`.
 
 - **A contract accepts chainpq signatures (run 2026-12-16).** A minimal contract
   in NEAR's VM (`near-vm-runner` 0.39.1, the crate version of nearcore 2.15.1)

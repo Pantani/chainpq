@@ -38,6 +38,38 @@ All notable changes to chainpq are recorded here. The format follows
   "may need rewording before the `t.Skip` flip (decision pending the PR's
   final shape)" sentence. No code changes.
 
+- **NEAR `ml_dsa_verify` host-function byte-level re-verification against
+  nearcore 2.15.3 (docs, no pin bump; `adapters/near`).** Confirms every
+  PROVENANCE-pinned nearcore source file at tag `2.15.3` has the same SHA-256
+  as at the pinned tag `2.15.1`: `runtime/near-vm-runner/src/logic/host.rs`
+  (`419b1973…`), `runtime/near-vm-runner/src/logic/tests/ml_dsa_verify.rs`
+  (`7e4cf170…`), `core/parameters/res/runtime_configs/87.yaml`
+  (`0a77429e…`). The surrounding `core/parameters/src/cost.rs` (gas:
+  `ml_dsa_verify_base = 540 Ggas`, `ml_dsa_verify_byte ~= 11 Mgas/byte`,
+  unchanged) and `runtime/near-vm-runner/src/logic/{errors,logic}.rs` are
+  byte-identical across 2.15.x too; only the workspace crate version bumps
+  (`0.39.1 → 0.39.2 → 0.39.3`). Live NEAR mainnet runs nearcore 2.15.2 at
+  protocol 89 (checked 2026-12-23). Pin stays at `nearcore-2.15.1`; the
+  re-check is recorded under a new `re_verifications` entry in
+  `adapters/near/testdata/nearcore-2.15.1/PROVENANCE.json`, and `docs/ROADMAP.md`
+  N8 plus `docs/COMPATIBILITY.md` are updated to carry it.
+- **Sui native-format byte-level re-verification against `mainnet-v1.86.1`
+  (docs, no pin bump; `adapters/sui`).** Confirms every ML-DSA-65 byte-level
+  constant the adapter depends on is unchanged between `mainnet-v1.85.3` and
+  `mainnet-v1.86.1` (published 2026-12-16): `SignatureScheme::MLDSA65.flag() =
+  0x07` and `SignatureScheme::MultiSig.flag() = 0x03`; `PublicKey` and
+  `CompressedSignature` enum variant order, with ML-DSA-65 at BCS enum index
+  `0x05` in both; `crates/shared-crypto/src/intent.rs` byte-identical; the
+  `crates/sui-types/src/crypto.rs` diff is a docstring-only addition that
+  restates the `flag || signature || public key` layout and the 5,262-byte
+  envelope; the `crates/sui-types/src/multisig.rs` diff is a Secp256r1
+  verify-path refactor (`parse_secp256r1_public_key`) that does not touch the
+  ML-DSA-65 branch. The upstream `MAX_PROTOCOL_VERSION` moved 145 → 147, but
+  Sui mainnet is not reported past protocol 145. The pin stays at
+  `mainnet-v1.85.3`; the re-check is recorded under a new `re_verifications`
+  entry in `adapters/sui/testdata/sui-mainnet-v1.85.3/PROVENANCE.json` and
+  `docs/ROADMAP.md` N3 is updated to carry it.
+
 - **External audit brief (docs).** `docs/AUDIT.md` gives an independent auditor
   the scope, threat model, claims to test, open observations, and commands to
   reproduce each check. No independent audit has taken place.
