@@ -43,6 +43,20 @@ All notable changes to chainpq are recorded here. The format follows
   `docs/ROADMAP.md` (N6 and the per-chain alignment table): EIP-8081 lists
   EIP-8355 under "Declined for Inclusion," and EIP-8051 does not appear in it.
 
+- **ROADMAP 2026-12-23 next-steps synthesis (docs-only; no code change).**
+  Reconciled `docs/ROADMAP.md` with a fresh spec-tracker + code-auditor pass:
+  N1 "No drift" date refreshed to 2026-12-23 (PQHD still `c98c938`, 0 tags,
+  issue #7 unchanged); N2 Celestia note replaced with the 2026-12-14…22
+  shipping-code update (celestia-app PRs #8918 / #8978 / #9016 / #8966–8968
+  landed the v13 ML-DSA-65 consensus-key stack); N6 re-verified against the
+  four Ethereum EIP pages (8051 / 8355 / 8081 / 7932), with EIP-7932 now on the
+  explicit watch list as EIP-8051's gating dependency; N8 adds a nearcore 2.15.3
+  refresh note (mainnet still on 2.15.2, protocol 89 unchanged); §3 "Watch-only"
+  extends with Cardano CIP PRs #1341 / #1371 / #1346 and Sei SIP-5 PRs
+  #5189–#5194; §3 SLIP-0010-style bullet records the 2026-12-23 re-check of
+  SLIP PRs #1968 and #2117 / SLIP-0374 (both still open). The hard gate is
+  unchanged.
+
 ### Security
 
 - **Adapter length checks, sender binding, nil guards, and key wiping
