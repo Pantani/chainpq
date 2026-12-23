@@ -38,11 +38,10 @@ All notable changes to chainpq are recorded here. The format follows
   root module and the `ethereum`, `sui`, and `substrate` adapters (the keyring's
   Argon2id and XChaCha20-Poly1305, and the adapter hashes).
 
-- **ROADMAP wording correction (docs-only; no code change).** Softened the
-  unverifiable "EIP-8355 was declined for inclusion in the Hegotá fork" claim in
-  `docs/ROADMAP.md` (N6 and the per-chain alignment table) to the verifiable
-  "neither EIP-8355 nor EIP-8051 is listed in the Hegotá fork's meta EIP," since
-  the EIP pages record no fork-scheduling decision.
+- **ROADMAP sourcing correction (docs-only; no code change).** Cited the Hegotá
+  meta EIP (**EIP-8081**) as the primary source for EIP-8355's status in
+  `docs/ROADMAP.md` (N6 and the per-chain alignment table): EIP-8081 lists
+  EIP-8355 under "Declined for Inclusion," and EIP-8051 does not appear in it.
 
 ### Security
 
