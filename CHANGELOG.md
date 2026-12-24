@@ -9,6 +9,24 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **FIPS 204 errata spreadsheet item-by-item review (docs; no pin change).**
+  `docs/COMPATIBILITY.md` replaces the "chainpq has read the note but has
+  **not** reviewed the spreadsheet item by item" caveat with a per-item
+  classification of the 12 items currently in NIST's [`fips-204-potential-updates.xlsx`](https://csrc.nist.gov/files/pubs/fips/204/final/docs/fips-204-potential-updates.xlsx)
+  (as of its 2026-07-31 "Last updated" date). The spreadsheet's own preamble
+  says potential corrections "DO NOT introduce new technical requirements"
+  and "ARE NOT official changes"; the per-item read agrees: 11 items are
+  editorial / notation / description, and the 12th (§4 + App. C, dated
+  2026-07-31) updates Table 1 Repetitions to `4.36 / 5.14 / 3.91` for
+  ML-DSA-44/65/87 and bumps the Table 3 minimum allowable signing-loop
+  iteration limit to 821 — a signing-only statistics / loop-ceiling change in
+  a rejection-sampling algorithm whose expected iteration count is ~4–5. None
+  of the 12 items touches encoding, key generation, or verification
+  acceptance, so chainpq's pinned ACVP sigVer (45/45), ACVP sigGen-tr1
+  (90/90) and Wycheproof deterministic signing (133/133 valid + 12 invalid)
+  KATs remain valid without change. Re-read when the spreadsheet's "Last
+  updated" moves past 2026-07-31.
+
 - **N2 opt-in-vs-default decision item (D1; docs).** `docs/ROADMAP.md` N2
   now carries an explicit **D1** block in its table cell that names the two
   options for `adapters/cosmos/pqhd_parity_test.go` if cosmos-sdk PR #26872
