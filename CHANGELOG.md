@@ -10,7 +10,7 @@ All notable changes to chainpq are recorded here. The format follows
 ### Added
 
 - **2026-12-24 deep re-audit (full next-steps harness: spec-tracker +
-  code-auditor + roadmap-synthesizer; docs; no code change).** The deep
+  code-auditor + roadmap-synthesizer; docs + fuzz-corpus test data).** The deep
   re-audit **confirms** the 2026-12-24 synthesis: no pin moved, no gate moved,
   all 11 gate-harness modules green, zero correctness / secret-leak / doc-drift
   findings, and the delivered N3 / N5 / N7 / N8 items re-verified present and
@@ -20,11 +20,16 @@ All notable changes to chainpq are recorded here. The format follows
   `c98c938` (`befdce14…c98c938` is ahead-by-2 / behind-by-0, only the root
   `README.md` differs; `registry/`, `test-vectors/`, `spec/` are identical), so
   the eventual cosmos parity flip gates on **derivation-byte equality, not
-  commit-string equality**. **(E2)** a new **N10** row surfaces the Stellar
-  fuzz-corpus gap — `adapters/stellar` ships 2 corpus files (one seed per
-  target) vs 22–50 in every other adapter and passes the ≥1-seed gate on the
-  minimum — promoting the 2026-12-23 synthesis's **P3-e** (previously recorded
-  only in this CHANGELOG) to a scan-visible §1 row. **(E3)** a §4 hard-gate note
+  commit-string equality**. **(E2)** a new **N10** row, **delivered the
+  same day**: the `adapters/stellar` fuzz corpus — the repo's thinnest
+  regression floor at 2 seed files (one per target) vs 22–50 in every other
+  adapter, passing the ≥1-seed gate on the minimum — now carries **11 committed
+  seed files per target** (10 new boundary seeds each, covering all three
+  parameter sets, off-by-one key/signature lengths, the 0 / 255 / 256 / 1024-byte
+  context boundaries, and empty / binary / embedded-NUL messages). Every seed
+  replays green under `go test` and a 6 s `-fuzz` run per target found no crash;
+  the N10 row reads **✓ Delivered**, resolving the 2026-12-23 synthesis's
+  **P3-e** (previously recorded only in this CHANGELOG). **(E3)** a §4 hard-gate note
   to delete the four deprecated `MLDSA65*` / `DeriveMLDSA65Seed` backward-compat
   aliases (`signature/signer.go`, `experimental/pqhdv010/derive.go`) at the 1.0
   API freeze. No pin bump; nothing implies real-funds readiness.
