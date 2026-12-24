@@ -9,6 +9,20 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **D2 close (FIPS 204 errata: read vs accept gap; docs; no code change).**
+  `docs/COMPATIBILITY.md` records the 2026-12-23 synthesis's **D2**
+  decision item as resolved. D2 framed the choice as a binary: read the
+  NIST errata spreadsheet item by item now, or explicitly accept the
+  residual gap on ACVP + Wycheproof coverage. The per-item classification
+  landed earlier today (PR #92) closes D2 under **read now**, with the
+  explicit outcome **no residual gap** — none of the 12 errata items
+  touches encoding, key generation, or verification acceptance, so the
+  pinned ACVP sigVer (45/45), ACVP sigGen-tr1 (90/90) and Wycheproof
+  deterministic signing (133/133 valid + 12 invalid) KATs cover the FIPS
+  204 surface the errata can reach. Re-open D2 only if the spreadsheet's
+  "Last updated" moves past 2026-07-31 **and** a future item is classified
+  as touching encoding, key-gen, or verification acceptance.
+
 - **Ethereum ML-DSA precompile entry on §3 Watch-only (docs; no code
   change).** `docs/ROADMAP.md` §3 "Watch-only" paragraph (which previously
   only named XRPL / Tezos / Cardano / BNB / Sei) now also surfaces Ethereum

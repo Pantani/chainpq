@@ -91,6 +91,20 @@ affect them because every pinned signature already succeeds with a small
 reps count. Nothing in the spreadsheet changes a pin above. Re-read this
 check when the spreadsheet's "Last updated" date moves past 2026-07-31.
 
+**D2 — FIPS 204 errata: read now vs explicitly accept a residual gap
+(resolved 2026-12-23).** The 2026-12-23 next-steps synthesis listed **D2**
+as an open decision item framed as a binary: either read the NIST errata
+spreadsheet item by item now, or explicitly accept the residual gap on
+ACVP + Wycheproof coverage and record it. The per-item classification
+above closes D2 under **read now**, with the explicit outcome: **no
+residual gap** — none of the 12 errata items touches encoding, key
+generation, or verification acceptance, so the pinned ACVP sigVer
+(45/45), ACVP sigGen-tr1 (90/90) and Wycheproof deterministic signing
+(133/133 valid + 12 invalid) KATs cover the FIPS 204 surface the errata
+can reach. Re-open D2 only if the spreadsheet's "Last updated" moves past
+2026-07-31 and a future item is classified as touching encoding,
+key-gen, or verification acceptance.
+
 ## ML-DSA-65 constants (FIPS 204)
 
 | Quantity | Value | Observed Phase 6 |
