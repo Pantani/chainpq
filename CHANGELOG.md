@@ -33,6 +33,24 @@ All notable changes to chainpq are recorded here. The format follows
   to delete the four deprecated `MLDSA65*` / `DeriveMLDSA65Seed` backward-compat
   aliases (`signature/signer.go`, `experimental/pqhdv010/derive.go`) at the 1.0
   API freeze. No pin bump; nothing implies real-funds readiness.
+- **liboqs interop re-run (option B of the 2026-12-24 re-audit; docs).**
+  `docs/LIBOQS-INTEROP.md` refreshed from a fresh from-source build of liboqs
+  **0.16.0** (commit `5a1a854`) on darwin/arm64 — re-grounding the differential
+  oracle that previously rested only on CI + docs (code-auditor **CODE-4**).
+  Re-confirmed **PASS**: differential 39/39, ACVP sigVer 45/45, ML-DSA-44/65/87
+  cross-verify both directions, FIPS 204 context separation, negatives reject,
+  pk + sig encoding parity; no behavioral drift (the 37→39 differential count is
+  harness enumeration, not a regression). Doc corrections: qualify "no encoding
+  mismatch" to pk + sig only and note the **secret-key encoding differs** (liboqs
+  expanded sk 2560 / 4032 / 4896 vs Go 32-byte seed); fix the stale caveat that
+  called `-extmu` / pre-hash "separate algorithm identities in liboqs" (at 0.16.0
+  they live only in the ACVP test interface, not as `OQS_SIG_alg_*` names);
+  record the mldsa-native backend pin `9b0ee84f` and the exact ACVP
+  (`usnistgov/ACVP-Server@v1.1.0.41`) / Wycheproof
+  (`C2SP/wycheproof@032b56ab…`) vendor coordinates liboqs uses. The benchmark
+  table is left unchanged — the re-run ran on a heavily loaded machine, so its
+  ratios are not a clean same-machine baseline. liboqs stays a test-only oracle,
+  never a runtime dependency; no pin bump.
 - **D3 close (A10 per-role domain separation: schedule now vs defer to
   audit; docs; no code change).**
   `docs/AUDIT-REVIEW-2026-12-16.md` records the 2026-12-23 synthesis's

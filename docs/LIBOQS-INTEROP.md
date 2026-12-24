@@ -14,11 +14,12 @@ linked into the shipped module.
 
 | Item | Value |
 |------|-------|
-| liboqs version | **0.16.0** (released 2026-07-09) |
-| liboqs ML-DSA backend | mldsa-native (pq-code-package), OQS Tier 2, not FIPS-certified |
+| liboqs version | **0.16.0** (released 2026-07-09; commit `5a1a854`) |
+| liboqs ML-DSA backend | mldsa-native (pq-code-package, commit `9b0ee84f`), OQS Tier 2, not FIPS-certified |
 | chainpq backend | Go 1.27 stdlib `crypto/mldsa` via the `signature` package |
 | Platform verified | darwin/arm64 (Apple Silicon) |
-| Differential checks | **37 / 37 pass** |
+| Last re-verified | 2026-12-24 — fresh from-source build (Unix Makefiles, Apple clang) |
+| Differential checks | **39 / 39 pass** (count is harness-enumerated) |
 | NIST ACVP sigVer agreement | **45 / 45 vectors** (both libraries vs expected) |
 
 **Conclusion:** chainpq's stdlib ML-DSA backend and liboqs 0.16.0 are fully
@@ -26,7 +27,8 @@ interoperable for ML-DSA-44/65/87 — each verifies the other's signatures in bo
 directions, with FIPS 204 context domain separation, and both agree with the
 pinned NIST ACVP oracle. The two implement the same FIPS 204 byte encoding (pk
 and signature sizes match exactly), which is what makes cross-verification
-possible at all.
+possible at all. Re-verified 2026-12-24 from a fresh from-source build at commit
+`5a1a854`, with no behavioral drift.
 
 ## Why verification, not signature bytes
 
@@ -39,7 +41,7 @@ comparison is possible by overriding liboqs' `OQS_randombytes` to emit 32 zero
 bytes and comparing against `SignDeterministic`, but it is not needed for interop:
 chainpq's deterministic signing is already checked against NIST ACVP sigGen.)
 
-## Differential checks (37/37)
+## Differential checks (39/39)
 
 Run per scheme for ML-DSA-44, ML-DSA-65, and ML-DSA-87:
 
@@ -93,7 +95,10 @@ both), not throughput or security claims.
 2. **Borrow Wycheproof + ACVP ML-DSA vectors — vendor pinned.** liboqs 0.16.0
    adds Wycheproof ML-DSA coverage of rejection paths that KATs under-cover.
    Vendor a pinned, checksummed snapshot into `signature/testdata/`; do **not**
-   fetch live (liboqs downloads ACVP vectors at test time — a CI integrity risk).
+   fetch live (liboqs 0.16.0 removed its local ACVP copies in PR #2303 and now
+   downloads them at test time — a CI integrity risk). Pin to the exact upstream
+   coordinates liboqs itself uses: ACVP `usnistgov/ACVP-Server@v1.1.0.41` and
+   Wycheproof `C2SP/wycheproof@032b56abd1368843e4def50b4975032ec1ec7ba4`.
 3. **Imitate secure-memory / constant-time discipline — doc-level.**
    `OQS_MEM_cleanse` and liboqs' documented "no branching on secrets" are a
    reference for framing wipe-on-`Destroy` and CT assumptions; imitate the
@@ -112,9 +117,17 @@ both), not throughput or security claims.
   it as a second opinion, not a compliance anchor.
 - **Supply chain:** liboqs pins specific mldsa-native commits and downloads ACVP
   vectors at test time — vendor a checksummed snapshot if borrowing vectors.
-- **Encoding:** no mismatch (both FIPS 204; sizes match). Keep plain vs
-  `-extmu` / pre-hash paths distinct — separate algorithm identities in liboqs
-  and separate code paths in Go.
+- **Encoding:** public-key and signature encodings match byte-for-byte (both
+  FIPS 204; sizes 1312 / 1952 / 2592 pk, 2420 / 3309 / 4627 sig) — which is what
+  makes cross-verification possible. **Secret-key encoding differs:** liboqs
+  exports the expanded FIPS 204 secret key (2560 / 4032 / 4896 bytes) while Go
+  `crypto/mldsa` works from the 32-byte seed, so a raw secret key does **not**
+  round-trip between them (hence the expanded-sk-only ACVP sigGen cases need the
+  seed / `tr` path on the Go side).
+- **Plain vs external-mu / pre-hash:** keep these paths distinct in the Go code.
+  At liboqs 0.16.0 they are **not** separate `OQS_SIG_alg_*` algorithm
+  identities — they exist only inside liboqs' ACVP test interface — so earlier
+  wording calling them "separate algorithm identities in liboqs" was inaccurate.
 
 ## Continuous integration
 
