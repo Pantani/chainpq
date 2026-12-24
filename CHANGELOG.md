@@ -9,6 +9,48 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **2026-12-24 deep re-audit (full next-steps harness: spec-tracker +
+  code-auditor + roadmap-synthesizer; docs + fuzz-corpus test data).** The deep
+  re-audit **confirms** the 2026-12-24 synthesis: no pin moved, no gate moved,
+  all 11 gate-harness modules green, zero correctness / secret-leak / doc-drift
+  findings, and the delivered N3 / N5 / N7 / N8 items re-verified present and
+  passing. Three durable `docs/ROADMAP.md` edits land from it. **(E1)** the
+  **N2** cell records the framework-pin nuance (SPEC-4): cosmos-sdk #26872 pins
+  the PQHD framework at `befdce14`, a byte-identical ancestor of chainpq's
+  `c98c938` (`befdce14…c98c938` is ahead-by-2 / behind-by-0, only the root
+  `README.md` differs; `registry/`, `test-vectors/`, `spec/` are identical), so
+  the eventual cosmos parity flip gates on **derivation-byte equality, not
+  commit-string equality**. **(E2)** a new **N10** row, **delivered the
+  same day**: the `adapters/stellar` fuzz corpus — the repo's thinnest
+  regression floor at 2 seed files (one per target) vs 22–50 in every other
+  adapter, passing the ≥1-seed gate on the minimum — now carries **11 committed
+  seed files per target** (10 new boundary seeds each, covering all three
+  parameter sets, off-by-one key/signature lengths, the 0 / 255 / 256 / 1024-byte
+  context boundaries, and empty / binary / embedded-NUL messages). Every seed
+  replays green under `go test` and a 6 s `-fuzz` run per target found no crash;
+  the N10 row reads **✓ Delivered**, resolving the 2026-12-23 synthesis's
+  **P3-e** (previously recorded only in this CHANGELOG). **(E3)** a §4 hard-gate note
+  to delete the four deprecated `MLDSA65*` / `DeriveMLDSA65Seed` backward-compat
+  aliases (`signature/signer.go`, `experimental/pqhdv010/derive.go`) at the 1.0
+  API freeze. No pin bump; nothing implies real-funds readiness.
+- **liboqs interop re-run (option B of the 2026-12-24 re-audit; docs).**
+  `docs/LIBOQS-INTEROP.md` refreshed from a fresh from-source build of liboqs
+  **0.16.0** (commit `5a1a854`) on darwin/arm64 — re-grounding the differential
+  oracle that previously rested only on CI + docs (code-auditor **CODE-4**).
+  Re-confirmed **PASS**: differential 39/39, ACVP sigVer 45/45, ML-DSA-44/65/87
+  cross-verify both directions, FIPS 204 context separation, negatives reject,
+  pk + sig encoding parity; no behavioral drift (the 37→39 differential count is
+  harness enumeration, not a regression). Doc corrections: qualify "no encoding
+  mismatch" to pk + sig only and note the **secret-key encoding differs** (liboqs
+  expanded sk 2560 / 4032 / 4896 vs Go 32-byte seed); fix the stale caveat that
+  called `-extmu` / pre-hash "separate algorithm identities in liboqs" (at 0.16.0
+  they live only in the ACVP test interface, not as `OQS_SIG_alg_*` names);
+  record the mldsa-native backend pin `9b0ee84f` and the exact ACVP
+  (`usnistgov/ACVP-Server@v1.1.0.41`) / Wycheproof
+  (`C2SP/wycheproof@032b56ab…`) vendor coordinates liboqs uses. The benchmark
+  table is left unchanged — the re-run ran on a heavily loaded machine, so its
+  ratios are not a clean same-machine baseline. liboqs stays a test-only oracle,
+  never a runtime dependency; no pin bump.
 - **D3 close (A10 per-role domain separation: schedule now vs defer to
   audit; docs; no code change).**
   `docs/AUDIT-REVIEW-2026-12-16.md` records the 2026-12-23 synthesis's
