@@ -224,6 +224,32 @@ same bytes as a single-key signature over the same op; safe only while the
 sender is checked against the authorizing key, which is outside these
 prototypes.
 
+**D3 — A10 per-role domain separation: schedule now vs defer to audit
+(resolved 2026-12-23).** The 2026-12-23 next-steps synthesis listed **D3**
+as an open decision item: schedule a context-constant change across every
+adapter (so single-key and multisig-partial signatures are domain-
+separated inside the chainpq envelope rather than by the caller's sender
+check) — a medium-effort code change with a per-adapter test-vector bump —
+**or** keep the documented caller-responsibility limit above and let the
+pre-audit independent review (hard-gate item 2) decide. The resolution is
+**defer to audit**, for three reasons: (1) the adapters are opt-in,
+EXPERIMENTAL prototypes and the A10 contract is already documented as a
+caller requirement in §7 below, (2) a new context constant across adapter
+vectors is a *vectors + pin* change scoped per adapter (not a PQHD re-pin;
+adapter vectors are scoped) and would touch every prototype's signing
+path and every corresponding fixture file in one coordinated move, which
+is work the roadmap should not spend before the audit confirms it is
+needed, and (3) no primary source in the 2026-12-23 synthesis's spec
+tracking showed external pressure to pre-empt it. **Pre-registered plan,
+turnkey if the audit flags A10:** add a one-byte per-role tag
+(`0x01 = single-key`, `0x02 = multisig-partial`) to the adapter-specific
+`OperationContext` constant at the chainpq envelope layer (not at the
+chain's native layer), re-emit every affected adapter's fixture file
+alongside, bump the adapter's CHANGELOG with a vectors+pin note, and keep
+the PQHD pin untouched. Re-open D3 only if the independent audit flags
+A10 as insufficient, or a chain upstream introduces its own per-role
+domain separation that chainpq would need to mirror.
+
 **Not assessed in the adapters:** how the Cosmos SDK handles malformed input
 in `VerifySignature`, `GenPrivKeyFromSeed`, and `VerifyMultisignature`.
 
