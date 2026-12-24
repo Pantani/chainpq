@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Pantani/chainpq/derivation"
@@ -163,6 +164,25 @@ func TestReadKEKEnvEmpty(t *testing.T) {
 	t.Setenv("KR_PW_EMPTY", "")
 	if _, err := readKEK(kekSource{env: "KR_PW_EMPTY"}, nil); err == nil {
 		t.Fatal("readKEK with empty env: want error, got nil")
+	}
+}
+
+// TestReadKEKEnvNameNotEchoed proves the readKEK rejection does not
+// reflect the operand it was handed back into the error. The KEK is the
+// keyring's root secret; an operator who pastes the passphrase itself
+// where a variable name belongs must not have it echoed to stderr or a
+// log. The operand is used as the env-var name in both the unset and
+// empty paths, so a marker that never names a real variable stays unset.
+func TestReadKEKEnvNameNotEchoed(t *testing.T) {
+	// Not parallel: touches the process environment.
+	const marker = "SUPER-SECRET-KEK-MARKER"
+	_ = os.Unsetenv(marker)
+	_, err := readKEK(kekSource{env: marker}, nil)
+	if err == nil {
+		t.Fatal("readKEK with unset env: want error, got nil")
+	}
+	if strings.Contains(err.Error(), marker) {
+		t.Fatalf("readKEK echoed the --kek-env operand: %q", err.Error())
 	}
 }
 

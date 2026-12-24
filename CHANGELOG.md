@@ -192,6 +192,35 @@ All notable changes to chainpq are recorded here. The format follows
   SLIP PRs #1968 and #2117 / SLIP-0374 (both still open). The hard gate is
   unchanged.
 
+- **ROADMAP 2026-12-24 next-steps synthesis (docs-only; no code change).**
+  A fresh spec-tracker + code-auditor pass found **no drift on any pin or gate**
+  one day on — PQHD still `c98c938` / 0 tags (issue #7 dormant), all four
+  Ethereum EIPs Draft, both SLIP PRs open, cosmos-sdk #26872 open with no release
+  past v0.55.2, still no `crypto/slhdsa` (Go 1.28 unreleased), FIPS 204 final
+  unchanged, and all eleven gate-harness modules green. `docs/ROADMAP.md` is
+  refreshed accordingly: N1 "No drift" date → 2026-12-24; N2's **D1 resolved
+  toward option (b)** now that #26872's Go API is visible (`hd.MlDsa65` stays
+  BIP44, a new `hd.MlDsa65BIP85` carries PQHD, SDK CLI default PQHD with
+  `--legacy-bip44`) — the parity flip will add a `pqhdOptInParityReady` predicate
+  that dispatches `sdkAccountPubKey` to `hd.MlDsa65BIP85`, since the earlier
+  default-only option (a) would never flip on merge; N3 confirms `mainnet-v1.86.1`
+  is now Sui's "Latest" release (protocol 147 in-release, ML-DSA-65 constants
+  unchanged, pin stays `mainnet-v1.85.3`); N6 re-confirmed (all four EIPs Draft)
+  and now notes **EIP-8483** (a hash-based leanXMSS consensus-key registration
+  scheduled in EIP-8081, non-convergent); §3 "Watch-only" corrects the Cardano
+  line — **CIP-0206 merged as PR #1300 on 2026-12-08** (a contract-level ML-DSA
+  convergence signal of the Stellar/NEAR shape, kept Watch-only pending a live
+  Cardano hard fork and an unconfirmed ML-DSA-65 framing), companion #1341 now
+  **Confirmed**; §3 SLIP re-check date → 2026-12-24. The hard gate is unchanged.
+
+- **Verified-toolchain markers refreshed go1.27.4 → go1.27.5 (docs).** The
+  "Tested on" / "verified environment" / FIPS-modes markers in `README.md`,
+  `docs/COMPATIBILITY.md`, and `docs/SECURITY.md` now read go1.27.5 — the active
+  toolchain under which this pass re-ran the gates and the `GOFIPS140=v1.26.0`
+  recipe (650 tests) green. Dated point-in-time records (the 2026-12-07
+  `govulncheck` re-run in `docs/DEPENDENCIES.md`, the 2026-12-16 reviews in
+  `docs/ASSURANCE.md`) keep the toolchain they were measured under.
+
 - **Adapter `go.sum` retidy + new gate step.** Ran `go mod tidy` in
   `adapters/aptos`, `adapters/bitcoin`, and `adapters/solana`, which carried
   stale `golang.org/x/text v0.44.0` entries (resolved version is v0.45.0 via
@@ -309,6 +338,19 @@ All notable changes to chainpq are recorded here. The format follows
   honored as an explicit empty passphrase. Neither the value nor the variable
   name appears in the error — a user who passes the passphrase itself where a
   variable name is expected must not have it echoed back.
+
+- **`--kek-env` rejection no longer echoes the variable operand (CLI;
+  secret-handling).** `readKEK` (`internal/cli/keyring_io.go`) formatted the
+  supplied `--kek-env` operand into its "is not set" / "is empty" errors with
+  `%q`, so an operator who pasted the KEK passphrase itself where a variable
+  *name* belongs would see it reflected on stderr or into a log. The messages are
+  now static ("keyring passphrase environment variable named by `--kek-env` is
+  not set / is empty"), mirroring the hardened `--passphrase-env` path in
+  `internal/cli/params.go` above. The KEK is the keyring's root secret — it
+  decrypts every sealed mnemonic and BIP-39 passphrase — so this closes, for the
+  highest-value secret, the same echo vector the `--passphrase-env` fix closed
+  for the lower-value passphrase. A new `TestReadKEKEnvNameNotEchoed` asserts the
+  operand never appears in the error.
 
 - **Usage errors no longer echo stray positional arguments (CLI, N2).**
   `keyring add`, `show`, `list`, and `delete` report the count of unexpected

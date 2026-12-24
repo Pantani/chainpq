@@ -12,10 +12,10 @@ columns with real pass/fail evidence.
 
 | Item | Required | This environment (verified Phase 6) | Notes |
 |------|----------|-------------------------------------|-------|
-| Go | 1.27 (per `go.mod`) | ✅ **go1.27.4** | `crypto/mldsa` was added to the Go stdlib in **Go 1.27** (listed as a New package in the Go 1.27 release notes). `go.mod` pins the floor at `go 1.27`; the verified environment is `go1.27.4`, which brings the Go 1.27.4 toolchain's FIPS 140-3 module (v1.26.0). The *certified* toolchain floor is higher than the build floor — see the FIPS section below |
+| Go | 1.27 (per `go.mod`) | ✅ **go1.27.5** | `crypto/mldsa` was added to the Go stdlib in **Go 1.27** (listed as a New package in the Go 1.27 release notes). `go.mod` pins the floor at `go 1.27`; the verified environment is `go1.27.5`, which brings the Go 1.27.5 toolchain's FIPS 140-3 module (v1.26.0). The *certified* toolchain floor is higher than the build floor — see the FIPS section below |
 | OS / arch (dev) | — | ✅ **darwin/arm64** | macOS Apple Silicon |
 | CI targets | macOS arm64, Linux amd64/arm64 | _pending_ | per plan Fase 9 |
-| `crypto/mldsa` compiles & runs | yes | ✅ confirmed on go1.27.4 darwin/arm64 | both `examples/` build (`go build ./...`), vet clean, and run end to end (create + sign + verify). If unavailable under a FIPS 140-3 module build, chainpq returns `ErrMLDSAUnavailable`; **no** silent CIRCL fallback |
+| `crypto/mldsa` compiles & runs | yes | ✅ confirmed on go1.27.5 darwin/arm64 | both `examples/` build (`go build ./...`), vet clean, and run end to end (create + sign + verify). If unavailable under a FIPS 140-3 module build, chainpq returns `ErrMLDSAUnavailable`; **no** silent CIRCL fallback |
 
 ### FIPS 140-3 mode (primitive only)
 
@@ -29,7 +29,7 @@ GOFIPS140=v1.26.0 go build ./...
 GOFIPS140=v1.26.0 go test ./signature ./experimental/pqhdv010 ./wallet ./mnemonic ./derivation
 ```
 
-The core module builds and passes under this selector on go1.27.4. The validated
+The core module builds and passes under this selector on go1.27.5. The validated
 module ships in the officially certified toolchains **Go 1.27.5 / 1.28 and
 later** (chainpq requires Go 1.27+ because `crypto/mldsa` was added in
 Go 1.27; Go 1.26.x cannot build chainpq even though the 1.26.12 toolchain
@@ -265,7 +265,7 @@ unchanged by Fase 7.
 pointing at a checkout of chainpq, or wait for a published version.
 
 **Version matrix — ML-DSA-65 parity tested across two independent Go module graphs**
-(darwin/arm64, go1.27.4). Only two released cosmos-sdk versions ship
+(darwin/arm64, go1.27.5). Only two released cosmos-sdk versions ship
 `crypto/keys/mldsa65` — v0.55.1 and v0.55.2 (v0.54.5 and earlier do not; no
 release later than v0.55.2 exists yet, so the post-quantum work in cosmos-sdk
 PR #26872 has not landed in a newer tag). Both adapter modules currently pin

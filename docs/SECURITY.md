@@ -144,7 +144,7 @@ derived keys, paths, and byte layout may change between draft revisions.
 
 ## FIPS 140 modes
 
-What chainpq supports, measured on go1.27.4:
+What chainpq supports, measured on go1.27.5:
 
 - **Default build** and **`GODEBUG=fips140=on`**: supported.
 - **`GOFIPS140=v1.26.0`** (the frozen, CMVP-validated module that includes
