@@ -9,6 +9,34 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **D4 close (CODE-1 fold into N1 vs new N10; docs; no code change).**
+  `docs/ROADMAP.md` records the 2026-12-23 synthesis's **D4** decision
+  item as resolved: **fold into N1's maintenance clause** rather than
+  spin out as a visible `N10 "go mod tidy cleanliness gate"` row. One
+  `go mod tidy -diff` fix is lighter than a dedicated N-row deserves,
+  and N1 is already the home for PQHD supply-chain hygiene. The `go mod
+  tidy -diff` gate step itself landed earlier in PR #87 (the P1-a
+  "retidy adapter go.sum files + gate it" commit); this edit makes the
+  N1 cell actually say so, closing the gap between what landed and what
+  the roadmap table reflects. Call it out here so a maintainer can
+  overrule.
+
+  **Synthesis wrap:** with D4 landed the 2026-12-23 next-steps synthesis
+  is fully reconciled with the living docs. P0-a (PQHD watch) remains
+  the gating item above everything; P1-a / P1-b / P1-c / P2-a / P2-b /
+  P2-c / P2-d all landed in main (PRs #87–#94). D1 (cosmos-sdk #26872
+  opt-in-vs-default parity-test wording) stays open pending the PR's
+  final shape. D2 (FIPS 204 errata: read now; no residual gap) closed
+  in PRs #92 + #94. D3 (A10 per-role domain separation) closed in PR
+  #95 with the "defer to audit" verdict and a pre-registered,
+  turnkey-if-flagged plan. D4 closed here. P3-b (Sei SIP-5), P3-c
+  (Cardano PQ CIPs) already surfaced on §3 Watch-only in PR #93.
+  P3-d (SLIP-0010 PR split) and P3-g (A10 per-role separation)
+  trigger-gated on external movement and the independent audit
+  respectively; P3-a (keyring migrate CLI), P3-e (Stellar fuzz corpus
+  thin seeds), P3-f (Cosmos A6 malformed-sigData residue) are "take on
+  the next adjacent change" and remain unscheduled per the synthesis.
+
 - **D2 close (FIPS 204 errata: read vs accept gap; docs; no code change).**
   `docs/COMPATIBILITY.md` records the 2026-12-23 synthesis's **D2**
   decision item as resolved. D2 framed the choice as a binary: read the
