@@ -74,7 +74,7 @@ go build ./cmd/chainpq
 | Backend | `crypto/mldsa` must ship with the toolchain; if it is absent at compile time the build fails. Where the package is present but unavailable at runtime (for example a build against FIPS 140-3 Go Cryptographic Module `v1.0.0`, which predates ML-DSA), chainpq returns `chainpq.ErrMLDSAUnavailable` rather than falling back to another implementation. Callers can branch on that only with `errors.Is` at runtime |
 | Platforms | The library packages (`mnemonic`, `derivation`, `signature`, `wallet`, `multisig`, `experimental/*`) are pure Go and build on every `GOOS`. The `keyring` package and the `chainpq keyring` commands are supported on **Linux, macOS, and the BSDs only**: on any other OS (Windows included) the module still compiles, and the keyring refuses to open with `keyring.ErrUnsupportedPlatform`. CI tests Linux and macOS and cross-compiles for Windows |
 | FIPS modes | Supported: the default build, `GODEBUG=fips140=on`, and `GOFIPS140=v1.26.0`. **Not supported:** `GODEBUG=fips140=only` — see [`docs/SECURITY.md`](docs/SECURITY.md#fips-140-modes) |
-| Tested on | Go 1.27.4, darwin/arm64 — see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
+| Tested on | Go 1.27.5, darwin/arm64 — see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
 
 chainpq does not roll its own cryptography: ML-DSA-65 is `crypto/mldsa`, and
 BIP-39 seed derivation and PQHD expansion use the standard library

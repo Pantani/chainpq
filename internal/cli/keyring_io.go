@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -32,14 +33,20 @@ type kekSource struct {
 // trailing spaces intentionally set by the operator are preserved.
 // Otherwise one line is read from stdin, trimmed of surrounding
 // whitespace, and returned. The caller wipes the result when done.
+//
+// Neither the value nor the variable name is echoed in the error: the
+// KEK is the keyring's root secret, and an operator who fat-fingers the
+// passphrase itself into the --kek-env slot must not have it reflected
+// back onto stderr or into a log. This mirrors the --passphrase-env
+// path in params.go.
 func readKEK(k kekSource, stdin io.Reader) ([]byte, error) {
 	if k.env != "" {
 		v, ok := os.LookupEnv(k.env)
 		if !ok {
-			return nil, fmt.Errorf("keyring passphrase environment variable %q is not set", k.env)
+			return nil, errors.New("keyring passphrase environment variable named by --kek-env is not set")
 		}
 		if v == "" {
-			return nil, fmt.Errorf("keyring passphrase environment variable %q is empty", k.env)
+			return nil, errors.New("keyring passphrase environment variable named by --kek-env is empty")
 		}
 		return []byte(v), nil
 	}
