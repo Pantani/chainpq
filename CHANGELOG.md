@@ -9,6 +9,28 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Added
 
+- **D3 close (A10 per-role domain separation: schedule now vs defer to
+  audit; docs; no code change).**
+  `docs/AUDIT-REVIEW-2026-12-16.md` records the 2026-12-23 synthesis's
+  **D3** decision item as resolved: **defer to audit**. D3 framed the
+  choice as scheduling a context-constant change across every adapter —
+  so single-key and multisig-partial signatures would be domain-separated
+  inside the chainpq envelope rather than by the caller's sender check —
+  versus keeping the documented caller-responsibility limit above §A10
+  and letting the pre-audit independent review decide. The chosen outcome
+  is defer, for three reasons: (1) the adapters are opt-in, EXPERIMENTAL
+  prototypes and the A10 contract is already documented, (2) a new
+  context constant is a vectors+pin change scoped per adapter (not a
+  PQHD re-pin) and would touch every prototype's signing path plus
+  fixture files in one coordinated move — work the roadmap should not
+  spend before the audit confirms it is needed, and (3) no primary
+  source in the 2026-12-23 synthesis showed external pressure to
+  pre-empt it. The audit-review file now also carries a pre-registered,
+  turnkey plan (one-byte per-role tag in the adapter `OperationContext`
+  constant at the chainpq envelope layer, with per-adapter vector
+  re-emission and CHANGELOG + pin bump), to make the fix a
+  find-and-replace instead of a design question if the independent audit
+  (hard-gate item 2) flags A10.
 - **D4 close (CODE-1 fold into N1 vs new N10; docs; no code change).**
   `docs/ROADMAP.md` records the 2026-12-23 synthesis's **D4** decision
   item as resolved: **fold into N1's maintenance clause** rather than
