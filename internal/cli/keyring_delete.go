@@ -34,8 +34,7 @@ func parseKeyringDeleteFlags(args []string, stderr io.Writer) (*deleteArgs, stri
 func runKeyringDelete(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	a, name, err := parseKeyringDeleteFlags(args, stderr)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "chainpq keyring delete: %v\n", err)
-		return ExitUsage
+		return reportParseError(stderr, "chainpq keyring delete", err)
 	}
 	if !a.yes {
 		// The name is not yet validated here (it could be a pasted mnemonic

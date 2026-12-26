@@ -55,10 +55,21 @@ go build ./cmd/chainpq
 
 | Code | Meaning                                                         |
 | ---: | --------------------------------------------------------------- |
-|  `0` | Success.                                                        |
+|  `0` | Success, including help requested with `-h`.                    |
 |  `1` | Runtime error (I/O, derivation failure, invalid mnemonic, etc). |
 |  `2` | Usage error (unknown flag, bad scheme name, index out of range).|
 |  `3` | **`keys verify` only:** the signature does not verify.          |
+
+The `keys` commands take flags only. A stray word anywhere on the command line
+is a usage error (exit `2`), reported without repeating the word, because flag
+parsing would otherwise stop there and ignore every flag after it.
+
+A key, signature, listing, verdict, or version that cannot be written to stdout
+is not reported as success: the command exits `1` with a message on stderr. A
+signature that does not verify keeps exit `3`. `keyring delete` reports the
+deletion itself, so it exits `0` even if its confirmation could not be written.
+
+An unknown `--format` or `--signature-format` is a usage error (exit `2`).
 
 ## Derivation flags (shared by `new`, `show`, `sign`)
 
@@ -173,7 +184,7 @@ Extra flags:
 | `--signature-file PATH` | *required* | Signature in the format named by `--signature-format`; whitespace is ignored. |
 | `--signature-format`    | `hex`     | `hex` or `base64`. |
 | `--message-file PATH`   | *(empty)* | Message source. `-` or empty = stdin. |
-| `--context STRING`      | `""`      | FIPS 204 signing context. Must match the signer. |
+| `--context STRING`      | `""`      | FIPS 204 signing context. ≤ 255 bytes. Must match the signer. No valid signature can exist for a longer context, so one is reported as `INVALID` (exit `3`), not as a usage error. |
 
 ## End-to-end round-trip
 

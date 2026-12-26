@@ -61,8 +61,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		printTopHelp(stdout)
 		return ExitOK
 	case "version", "-v", "--version":
-		_, _ = fmt.Fprintln(stdout, currentVersion())
-		return ExitOK
+		return writeLine(stdout, stderr, "chainpq version", currentVersion(), ExitOK)
 	case "keys":
 		return runKeys(args[1:], stdin, stdout, stderr)
 	case "keyring":
@@ -71,6 +70,16 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	_, _ = fmt.Fprintf(stderr, "chainpq: unknown command %q\n", args[0])
 	printTopHelp(stderr)
 	return ExitUsage
+}
+
+// writeLine prints a one-line result and returns code. If the write fails it
+// says so on stderr, and a code that would claim success becomes ExitFail.
+func writeLine(stdout, stderr io.Writer, cmd, line string, code int) int {
+	if _, err := fmt.Fprintln(stdout, line); err != nil {
+		_, _ = fmt.Fprintf(stderr, "%s: write output: %v\n", cmd, err)
+		return max(code, ExitFail)
+	}
+	return code
 }
 
 // printTopHelp writes top-level usage. It describes the stateless design in one

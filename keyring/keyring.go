@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Pantani/chainpq/derivation"
@@ -278,9 +279,11 @@ func inspectDir(dir string) error {
 // derivation/wallet error when the inputs do not produce a valid wallet (bad mnemonic, scheme unsupported by
 // this build). On success it returns the Metadata written.
 //
-// Failure modes. Before the entry is published under its final name,
-// no file is left behind: the temporary file is removed and the keyring
-// directory is unchanged. Publication is a hard link, which the
+// Failure modes. When Store fails before the entry is published under its
+// final name, no file is left behind: the temporary file is removed and the
+// keyring directory is unchanged. A process killed in that window cannot
+// clean up; its temporary file is never listed or loaded as an entry, and
+// the next Store or Delete of the same name removes it. Publication is a hard link, which the
 // filesystem refuses when the name is already taken, so two concurrent
 // Stores of one name yield exactly one success and one ErrExists and
 // never replace an entry. After publication the entry is visible on disk but may not yet be
@@ -422,7 +425,8 @@ func (k *File) writeEntry(name string, e entryFile) error {
 }
 
 // publish gives the fully written tempfile its final name without ever
-// replacing an existing entry, then removes the temporary name. Both
+// replacing an existing entry, then removes the temporary name, along with
+// any that a killed Store of the same name left behind. Both
 // names are relative to the keyring's directory handle. It uses a hard
 // link rather than a rename because rename(2) silently replaces its
 // target: with a check-then-rename, two concurrent Stores of the same
@@ -435,14 +439,59 @@ func (k *File) writeEntry(name string, e entryFile) error {
 func publish(r *os.Root, tmpRel, nameRel, name string) error {
 	err := osLink(r, tmpRel, nameRel)
 	_ = r.Remove(tmpRel)
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, fs.ErrExist):
-		return fmt.Errorf("%w: %q", ErrExists, name)
-	default:
+	if err != nil && !nameTaken(r, nameRel, err) {
 		return fmt.Errorf("keyring: publish: %w", err)
 	}
+	// The name is taken now, by this Store or an earlier one, so every
+	// other tempfile for it is an orphan or belongs to a Store that can
+	// only end in ErrExists. Removing them here, and not before the link,
+	// is what keeps concurrent Stores of one name from sweeping away the
+	// tempfile of the one that would have won.
+	_ = removeTempFiles(r, name)
+	if err != nil {
+		return fmt.Errorf("%w: %q", ErrExists, name)
+	}
+	return nil
+}
+
+// nameTaken reports whether a failed link means that the entry name is in
+// use. Besides the plain EEXIST, that is the case when the tempfile is gone
+// because a concurrent Store of the same name won and swept it.
+func nameTaken(r *os.Root, nameRel string, linkErr error) bool {
+	if errors.Is(linkErr, fs.ErrExist) {
+		return true
+	}
+	if !errors.Is(linkErr, fs.ErrNotExist) {
+		return false
+	}
+	_, err := r.Lstat(nameRel)
+	return err == nil
+}
+
+// removeTempFiles removes every tempfile written for name. Each holds the
+// sealed wallet, or part of it, and may be a second hard link to the entry,
+// so removing <name>.json alone would leave a copy that still opens. It tries
+// all of them and returns the joined failures.
+func removeTempFiles(r *os.Root, name string) error {
+	entries, err := fs.ReadDir(r.FS(), ".")
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, ent := range entries {
+		if !ent.IsDir() && isTempNameOf(ent.Name(), name) {
+			errs = append(errs, removeIfPresent(r, ent.Name()))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// removeIfPresent removes rel, treating an already missing file as success.
+func removeIfPresent(r *os.Root, rel string) error {
+	if err := r.Remove(rel); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // writeTempFile creates a temp file inside the keyring directory, writes
@@ -477,11 +526,26 @@ func (k *File) writeTempFile(name string, data []byte) (string, error) {
 // random bytes make it unique within the directory, which os.Root cannot
 // do for us.
 func tempName(name string) (string, error) {
-	var b [8]byte
+	var b [tempSuffixBytes]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", fmt.Errorf("keyring: temp name: %w", err)
 	}
 	return "." + name + "." + hex.EncodeToString(b[:]), nil
+}
+
+// tempSuffixBytes is the number of random bytes in a tempfile name.
+const tempSuffixBytes = 8
+
+// isTempNameOf reports whether base is a name tempName could have returned
+// for name. Entry names cannot contain a dot, so a tempfile never matches
+// another entry's name.
+func isTempNameOf(base, name string) bool {
+	suffix, ok := strings.CutPrefix(base, "."+name+".")
+	if !ok || len(suffix) != hex.EncodedLen(tempSuffixBytes) {
+		return false
+	}
+	_, err := hex.DecodeString(suffix)
+	return err == nil
 }
 
 // writeTempContents writes data to tmp, fsyncs, and closes it. On a write
@@ -650,7 +714,7 @@ func (k *File) readEntry(name string) (entryFile, error) {
 	}
 	e, err := unmarshalEntry(data)
 	if err != nil {
-		return entryFile{}, err
+		return entryFile{}, fmt.Errorf("keyring: read %q: %w", name, err)
 	}
 	if e.Metadata.Name != name {
 		return entryFile{}, fmt.Errorf("%w: %q", ErrNameMismatch, name)
@@ -709,7 +773,8 @@ func readCapped(r *os.Root, rel string) ([]byte, error) {
 // List returns every entry's Metadata in deterministic alphabetical
 // order by name. Non-entry files in the directory (temp files,
 // dotfiles, non-.json files) are ignored. One bad file fails the whole
-// call, so it is reported rather than silently left out: ErrCorrupt when
+// call with an error that names the entry, so it is reported rather than
+// silently left out: ErrCorrupt when
 // it cannot be parsed, ErrNameMismatch when it holds an entry stored
 // under another name.
 func (k *File) List() ([]Metadata, error) {
@@ -769,8 +834,12 @@ func entryNameFrom(ent fs.DirEntry) (string, bool) {
 	return name, true
 }
 
-// Delete removes the named entry. It returns ErrNotFound when no such
-// entry exists; a successful Delete removes the file in one syscall.
+// Delete removes the named entry together with any temporary file that a
+// killed Store of the same name left behind, since such a file is another
+// copy of the sealed wallet. The temporary files go first: if one cannot be
+// removed, Delete fails and the entry stays visible, so the caller can retry.
+// It returns ErrNotFound when no such entry exists, also when it removed a
+// leftover temporary file.
 func (k *File) Delete(name string) error {
 	err := k.deleteInner(name)
 	k.appendAudit(auditOpDelete, name, err)
@@ -786,6 +855,9 @@ func (k *File) deleteInner(name string) error {
 	r, err := k.r()
 	if err != nil {
 		return err
+	}
+	if err := removeTempFiles(r, name); err != nil {
+		return fmt.Errorf("keyring: delete %q: remove temporary files: %w", name, err)
 	}
 	if err := r.Remove(name + ".json"); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

@@ -35,7 +35,7 @@ func parseSignFlags(args []string, stderr io.Writer) (*signArgs, error) {
 	fs.StringVar(&a.format, "format", "hex",
 		"signature output format: hex or base64")
 	fs.BoolVar(&a.asJSON, "json", false, "emit output as JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return nil, err
 	}
 	return a, nil
@@ -47,7 +47,7 @@ func parseSignFlags(args []string, stderr io.Writer) (*signArgs, error) {
 func runKeysSign(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	a, err := parseSignFlags(args, stderr)
 	if err != nil {
-		return ExitUsage
+		return parseExit(err)
 	}
 	params, pass, err := resolveDerivation(a.deriv)
 	if err != nil {

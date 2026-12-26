@@ -120,7 +120,7 @@ func parseKeysNewFlags(args []string, stderr io.Writer) (*newKeysArgs, error) {
 	fs.StringVar(&a.mnemonicOut, "mnemonic-out", "",
 		"write the generated mnemonic to this new file (0600) instead of stdout; refuses to overwrite")
 	fs.BoolVar(&a.asJSON, "json", false, "emit output as JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return nil, err
 	}
 	return a, nil

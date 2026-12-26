@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -103,6 +104,44 @@ func resolveDerivation(f *derivFlags) (derivation.Params, string, error) {
 		return derivation.Params{}, "", err
 	}
 	return params, pass, nil
+}
+
+// parseFlagsOnly parses args for a command that takes no positional
+// arguments and refuses any that are left. The flag package stops at the first
+// operand, so without this check every flag after a stray word is silently
+// dropped and the command runs on defaults — possibly on another wallet. Like
+// the flag package itself, it reports the problem on the FlagSet's output.
+func parseFlagsOnly(fs *flag.FlagSet, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() == 0 {
+		return nil
+	}
+	// Do not echo the tokens: a pasted mnemonic arrives as positionals. Do not
+	// count them either: fs.NArg includes the flags after the first one.
+	err := errors.New("unexpected positional argument; the command takes only flags")
+	_, _ = fmt.Fprintf(fs.Output(), "%s: %v\n", fs.Name(), err)
+	return err
+}
+
+// parseExit maps an argument-parsing error to an exit code: help that was
+// asked for with -h is a success, anything else is a usage error.
+func parseExit(err error) int {
+	if errors.Is(err, flag.ErrHelp) {
+		return ExitOK
+	}
+	return ExitUsage
+}
+
+// reportParseError is parseExit for the commands whose parser leaves the
+// message to the caller. The flag package has already printed requested help.
+func reportParseError(stderr io.Writer, cmd string, err error) int {
+	code := parseExit(err)
+	if code != ExitOK {
+		_, _ = fmt.Fprintf(stderr, "%s: %v\n", cmd, err)
+	}
+	return code
 }
 
 // parseScheme maps a user-facing scheme name to a derivation.Scheme. The names

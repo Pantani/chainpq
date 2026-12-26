@@ -44,8 +44,7 @@ func parseKeyringAddFlags(args []string, stderr io.Writer) (*addArgs, string, er
 func runKeyringAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	a, name, err := parseKeyringAddFlags(args, stderr)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "chainpq keyring add: %v\n", err)
-		return ExitUsage
+		return reportParseError(stderr, "chainpq keyring add", err)
 	}
 	params, pass, err := resolveDerivation(a.deriv)
 	if err != nil {

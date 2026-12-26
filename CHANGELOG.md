@@ -373,6 +373,21 @@ All notable changes to chainpq are recorded here. The format follows
 
 ### Fixed
 
+- **`keys new|show|sign|verify` refuse stray operands.** Go's flag parser stops
+  at the first operand, so `keys show x --passphrase-env VAR` ignored the flag
+  and printed the key of another wallet with exit 0. All four commands now exit
+  2 without echoing the operand, as the `keyring` commands already did.
+- **CLI exit codes and messages.** `-h` on any subcommand exits 0 instead of 2.
+  An unknown `keys verify --signature-format` exits 2 instead of 1, before any
+  file is read. `keys verify` and `version` no longer exit 0 when their output
+  could not be written (an undelivered `INVALID` keeps exit 3). `keyring list`
+  names the entry it could not read. `docs/CLI.md` states the 255-byte context
+  limit for `keys verify` too.
+- **`keyring delete` no longer leaves a sealed copy behind.** A `keyring add`
+  killed before it removed its temporary file left `.NAME.<random>`, possibly a
+  second hard link to the entry, which survived `keyring delete`. `Delete` now
+  removes such files too, and so does the next `Store` of the same name.
+  `docs/KEYRING.md` now says what a kill can leave.
 - **`--passphrase-env` rejects an unset variable (CLI, N1).** `keys show`,
   `keys sign`, and `keyring add` now fail with a usage error when the named
   BIP-39 passphrase variable is unset, instead of silently deriving or sealing a

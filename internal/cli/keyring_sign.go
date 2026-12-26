@@ -52,8 +52,7 @@ func parseKeyringSignFlags(args []string, stderr io.Writer) (*keyringSignArgs, s
 func runKeyringSign(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	a, name, err := parseKeyringSignFlags(args, stderr)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "chainpq keyring sign: %v\n", err)
-		return ExitUsage
+		return reportParseError(stderr, "chainpq keyring sign", err)
 	}
 	kek, msg, err := readSignInputs(a, stdin)
 	if err != nil {
