@@ -386,7 +386,9 @@ All notable changes to chainpq are recorded here. The format follows
 - **`keyring delete` no longer leaves a sealed copy behind.** A `keyring add`
   killed before it removed its temporary file left `.NAME.<random>`, possibly a
   second hard link to the entry, which survived `keyring delete`. `Delete` now
-  removes such files too, and so does the next `Store` of the same name.
+  removes such files too, and the next `Store` of the same name tries to.
+  On a case-insensitive filesystem, `Delete` now refuses a name that differs
+  from the entry's only in case (`ErrNameMismatch`) instead of removing it.
   `docs/KEYRING.md` now says what a kill can leave.
 - **`--passphrase-env` rejects an unset variable (CLI, N1).** `keys show`,
   `keys sign`, and `keyring add` now fail with a usage error when the named

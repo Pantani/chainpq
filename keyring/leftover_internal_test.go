@@ -70,7 +70,7 @@ func TestDeleteKeepsUnrelatedFiles(t *testing.T) {
 	if err := storeForLeftover(k, "a"); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
-	keep := []string{".ab" + leftoverSuffix, ".a.0123", ".a.0123456789abcdeg", "a" + leftoverSuffix, "b.json"}
+	keep := []string{".ab" + leftoverSuffix, ".a.0123", ".a.0123456789abcdeg", ".a.0123456789ABCDEF", "a" + leftoverSuffix, "b.json"}
 	for _, base := range keep {
 		plant(t, k, base)
 	}
@@ -86,6 +86,32 @@ func TestDeleteKeepsUnrelatedFiles(t *testing.T) {
 			t.Errorf("Delete removed unrelated %q", base)
 		}
 	}
+}
+
+// TestDeleteOtherSpelling checks that Delete under another capitalization
+// never removes the entry while its leftover copy stays. A case-insensitive
+// filesystem finds the entry and must refuse; a case-sensitive one does not.
+func TestDeleteOtherSpelling(t *testing.T) {
+	t.Parallel()
+	k := newInternalKeyring(t)
+	if err := storeForLeftover(k, "victim"); err != nil {
+		t.Fatalf("Store: %v", err)
+	}
+	plant(t, k, ".victim"+leftoverSuffix)
+	want := ErrNotFound
+	if present(k, "VICTIM.json") {
+		want = ErrNameMismatch
+	}
+	if err := k.Delete("VICTIM"); !errors.Is(err, want) {
+		t.Fatalf("Delete err = %v, want %v", err, want)
+	}
+	if !present(k, "victim.json") {
+		t.Fatal("Delete removed an entry with another spelling")
+	}
+	if err := k.Delete("victim"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	assertDirHasOnlyAudit(t, k.Dir)
 }
 
 // TestDeleteFailsWhenLeftoverStays checks that Delete does not report success,

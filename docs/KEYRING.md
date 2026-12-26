@@ -215,6 +215,8 @@ k, err := keyring.OpenWithOptions(dir, keyring.Options{
   of the sealed wallet (still encrypted under the KEK). It is not an
   entry: `list` does not show it. The next `keyring add` or
   `keyring delete` **of the same name** removes it; until then it stays.
+  For `add` this cleanup is best-effort and a failure is not reported;
+  `delete` fails if it cannot remove the file.
 - An entry is **never replaced**. The final name is created with a
   hard link, which the filesystem refuses when the name is taken, so
   two `keyring add` commands racing for one name yield exactly one
@@ -348,6 +350,9 @@ Removes the entry file, and any temporary file that a killed
 entry stays in the directory. If a temporary file cannot be removed, the
 command fails and keeps the entry. When only a temporary file existed, it
 is removed and the command still reports that there is no such entry.
+`NAME` must match the entry's capitalization: on a case-insensitive
+filesystem (the macOS default), another spelling is refused and the entry
+is kept.
 Backups and copies made elsewhere are not touched. Requires `--yes` so a
 hurried shell completion cannot wipe an entry by accident.
 

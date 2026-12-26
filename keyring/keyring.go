@@ -283,7 +283,9 @@ func inspectDir(dir string) error {
 // final name, no file is left behind: the temporary file is removed and the
 // keyring directory is unchanged. A process killed in that window cannot
 // clean up; its temporary file is never listed or loaded as an entry, and
-// the next Store or Delete of the same name removes it. Publication is a hard link, which the
+// the next Store or Delete of the same name removes it. For Store that
+// cleanup is best-effort and a failure is not reported; Delete reports it.
+// Publication is a hard link, which the
 // filesystem refuses when the name is already taken, so two concurrent
 // Stores of one name yield exactly one success and one ErrExists and
 // never replace an entry. After publication the entry is visible on disk but may not yet be
@@ -447,6 +449,8 @@ func publish(r *os.Root, tmpRel, nameRel, name string) error {
 	// only end in ErrExists. Removing them here, and not before the link,
 	// is what keeps concurrent Stores of one name from sweeping away the
 	// tempfile of the one that would have won.
+	// The sweep is best-effort: a failure does not change whether the entry
+	// was published, and the next Store or Delete of the name tries again.
 	_ = removeTempFiles(r, name)
 	if err != nil {
 		return fmt.Errorf("%w: %q", ErrExists, name)
@@ -544,8 +548,9 @@ func isTempNameOf(base, name string) bool {
 	if !ok || len(suffix) != hex.EncodedLen(tempSuffixBytes) {
 		return false
 	}
-	_, err := hex.DecodeString(suffix)
-	return err == nil
+	raw, err := hex.DecodeString(suffix)
+	// DecodeString also accepts uppercase, which tempName never writes.
+	return err == nil && hex.EncodeToString(raw) == suffix
 }
 
 // writeTempContents writes data to tmp, fsyncs, and closes it. On a write
@@ -839,7 +844,9 @@ func entryNameFrom(ent fs.DirEntry) (string, bool) {
 // copy of the sealed wallet. The temporary files go first: if one cannot be
 // removed, Delete fails and the entry stays visible, so the caller can retry.
 // It returns ErrNotFound when no such entry exists, also when it removed a
-// leftover temporary file.
+// leftover temporary file. On a case-insensitive filesystem it returns
+// ErrNameMismatch, and keeps the entry, when name differs from the entry's
+// name only in case: the temporary files carry the entry's own spelling.
 func (k *File) Delete(name string) error {
 	err := k.deleteInner(name)
 	k.appendAudit(auditOpDelete, name, err)
@@ -859,6 +866,15 @@ func (k *File) deleteInner(name string) error {
 	if err := removeTempFiles(r, name); err != nil {
 		return fmt.Errorf("keyring: delete %q: remove temporary files: %w", name, err)
 	}
+	return removeEntry(r, name)
+}
+
+// removeEntry removes the entry file of name, provided the directory holds
+// it under exactly that spelling.
+func removeEntry(r *os.Root, name string) error {
+	if err := checkSpelling(r, name); err != nil {
+		return err
+	}
 	if err := r.Remove(name + ".json"); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("%w: %q", ErrNotFound, name)
@@ -866,6 +882,26 @@ func (k *File) deleteInner(name string) error {
 		return fmt.Errorf("keyring: delete %q: %w", name, err)
 	}
 	return nil
+}
+
+// checkSpelling returns ErrNameMismatch when name reaches an entry file that
+// the directory lists under another spelling, as a case-insensitive
+// filesystem allows. A missing entry is left for the caller to report.
+func checkSpelling(r *os.Root, name string) error {
+	base := name + ".json"
+	if _, err := r.Lstat(base); err != nil {
+		return nil //nolint:nilerr // the removal that follows reports it.
+	}
+	entries, err := fs.ReadDir(r.FS(), ".")
+	if err != nil {
+		return fmt.Errorf("keyring: delete %q: %w", name, err)
+	}
+	for _, ent := range entries {
+		if ent.Name() == base {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: %q", ErrNameMismatch, name)
 }
 
 // pathOf returns the entry file path for a name. Callers must have
