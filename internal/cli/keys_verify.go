@@ -41,13 +41,30 @@ func parseVerifyFlags(args []string, stderr io.Writer) (*verifyArgs, error) {
 		"file to read the message from; default or '-' = stdin")
 	fs.StringVar(&a.context, "context", "",
 		"FIPS 204 signing context (<=255 bytes); must match the signer")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return nil, err
 	}
 	if a.pubkeyFile == "" || a.signatureFile == "" {
-		return nil, fmt.Errorf("--pubkey-file and --signature-file are required")
+		err := errors.New("--pubkey-file and --signature-file are required")
+		_, _ = fmt.Fprintf(stderr, "chainpq keys verify: %v\n", err)
+		return nil, err
+	}
+	if _, err := signatureDecoder(a.sigFormat); err != nil {
+		_, _ = fmt.Fprintf(stderr, "chainpq keys verify: %v\n", err)
+		return nil, err
 	}
 	return a, nil
+}
+
+// signatureDecoder returns the decoder for a --signature-format value.
+func signatureDecoder(format string) (func(string) ([]byte, error), error) {
+	switch format {
+	case "hex":
+		return hex.DecodeString, nil
+	case "base64":
+		return base64.StdEncoding.DecodeString, nil
+	}
+	return nil, fmt.Errorf("unknown signature format %q (want hex or base64)", format)
 }
 
 // runKeysVerify verifies sig over message under pub for the chosen scheme.
@@ -56,8 +73,7 @@ func parseVerifyFlags(args []string, stderr io.Writer) (*verifyArgs, error) {
 func runKeysVerify(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	a, err := parseVerifyFlags(args, stderr)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "chainpq keys verify: %v\n", err)
-		return ExitUsage
+		return parseExit(err)
 	}
 	sch, err := parseScheme(a.scheme)
 	if err != nil {
@@ -93,17 +109,15 @@ func loadVerifyInputs(a *verifyArgs, stdin io.Reader) ([]byte, []byte, []byte, e
 // readSignatureFile reads the signature file and decodes it as hex or base64,
 // ignoring surrounding whitespace.
 func readSignatureFile(path, format string) ([]byte, error) {
+	decode, err := signatureDecoder(format)
+	if err != nil {
+		return nil, err
+	}
 	data, err := readSignatureBytes(path)
 	if err != nil {
 		return nil, err
 	}
-	switch format {
-	case "hex":
-		return hex.DecodeString(data)
-	case "base64":
-		return base64.StdEncoding.DecodeString(data)
-	}
-	return nil, fmt.Errorf("unknown signature format %q (want hex or base64)", format)
+	return decode(data)
 }
 
 // readSignatureBytes reads the raw text of the signature file with whitespace
@@ -116,16 +130,16 @@ func readSignatureBytes(path string) (string, error) {
 	return strings.Join(strings.Fields(string(data)), ""), nil
 }
 
-// reportVerify runs the backend verification and prints the outcome.
+// reportVerify runs the backend verification and prints the outcome. An "OK"
+// that could not be written is ExitFail; an undelivered "INVALID" stays
+// ExitMismatch, since that code already tells the caller not to trust it.
 func reportVerify(sch derivation.Scheme, pub, sig, msg []byte, context string, stdout, stderr io.Writer) int {
 	err := signature.Verify(sch, pub, msg, sig, &signature.Options{Context: context})
 	if err == nil {
-		_, _ = fmt.Fprintln(stdout, "OK")
-		return ExitOK
+		return writeLine(stdout, stderr, "chainpq keys verify", "OK", ExitOK)
 	}
 	if errors.Is(err, chainpq.ErrVerification) {
-		_, _ = fmt.Fprintln(stdout, "INVALID")
-		return ExitMismatch
+		return writeLine(stdout, stderr, "chainpq keys verify", "INVALID", ExitMismatch)
 	}
 	_, _ = fmt.Fprintf(stderr, "chainpq keys verify: %v\n", err)
 	return ExitFail

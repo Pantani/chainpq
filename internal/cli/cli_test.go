@@ -565,7 +565,7 @@ func TestRun_KeysVerify_BadSigFormat(t *testing.T) {
 			"--signature-format", "octal"},
 		"",
 	)
-	if code != ExitFail {
+	if code != ExitUsage {
 		t.Fatalf("exit code: got %d", code)
 	}
 	if !strings.Contains(stderr, "unknown signature format") {

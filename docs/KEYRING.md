@@ -208,8 +208,15 @@ k, err := keyring.OpenWithOptions(dir, keyring.Options{
 - Writes are atomic and fsynced: the tempfile is written, synced,
   hard-linked to its final name, and the containing directory is
   synced before the call returns. A power loss after `Store` returns
-  leaves the entry intact; a crash during the write leaves no
-  half-written file behind.
+  leaves the entry intact, and a crash during the write never leaves a
+  partial entry.
+- A process killed during `keyring add` can leave its temporary file,
+  `.NAME.<16 hex digits>`, behind. It may be partial, or a complete copy
+  of the sealed wallet (still encrypted under the KEK). It is not an
+  entry: `list` does not show it. The next `keyring add` or
+  `keyring delete` **of the same name** removes it; until then it stays.
+  For `add` this cleanup is best-effort and a failure is not reported;
+  `delete` fails if it cannot remove the file.
 - An entry is **never replaced**. The final name is created with a
   hard link, which the filesystem refuses when the name is taken, so
   two `keyring add` commands racing for one name yield exactly one
@@ -314,7 +321,9 @@ chainpq keyring list
 
 Prints one row per entry (name, scheme, fingerprint, created_at). Use
 `--json` for a machine-readable array. Non-entry files in the
-directory (dotfiles, temp files, `audit.log`) are ignored.
+directory (dotfiles, temp files, `audit.log`) are ignored. One unreadable
+entry fails the whole listing (exit `1`) with an error that names it; the
+other entries can still be used by name.
 
 ### `chainpq keyring show NAME`
 
@@ -336,8 +345,16 @@ printf '%s\n%s' "$KEK" "$MESSAGE" | chainpq keyring sign primary
 
 ### `chainpq keyring delete NAME`
 
-Removes the entry file. Requires `--yes` so a hurried shell completion
-cannot wipe an entry by accident.
+Removes the entry file, and any temporary file that a killed
+`keyring add` of the same name left behind, so no sealed copy of the
+entry stays in the directory. If a temporary file cannot be removed, the
+command fails and keeps the entry. When only a temporary file existed, it
+is removed and the command still reports that there is no such entry.
+`NAME` must match the entry's capitalization: on a case-insensitive
+filesystem (the macOS default), another spelling is refused and the entry
+is kept.
+Backups and copies made elsewhere are not touched. Requires `--yes` so a
+hurried shell completion cannot wipe an entry by accident.
 
 ## Programmatic use
 

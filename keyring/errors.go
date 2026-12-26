@@ -39,8 +39,9 @@ var (
 	// ErrNameMismatch reports that an entry file holds an entry stored
 	// under a different name: the file was copied or renamed inside the
 	// keyring directory, or its metadata was edited. Load, Get, and List
-	// refuse it so a request for one wallet never returns another. The
-	// error names the requested entry only.
+	// refuse it so a request for one wallet never returns another. Delete
+	// returns it when a case-insensitive filesystem resolves the name to an
+	// entry spelled differently. The error names the requested entry only.
 	ErrNameMismatch = errors.New("keyring: entry file was stored under a different name")
 
 	// ErrFingerprintMismatch reports that an entry decrypted correctly

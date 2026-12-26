@@ -20,7 +20,7 @@ var newMnemonic24 = mnemonic.NewMnemonic24
 func runKeysNew(args []string, stdout, stderr io.Writer) int {
 	a, err := parseKeysNewFlags(args, stderr)
 	if err != nil {
-		return ExitUsage
+		return parseExit(err)
 	}
 	params, pass, err := resolveDerivation(a.deriv)
 	if err != nil {

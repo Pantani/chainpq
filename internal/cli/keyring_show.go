@@ -35,8 +35,7 @@ func parseKeyringShowFlags(args []string, stderr io.Writer) (*showArgs, string, 
 func runKeyringShow(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	a, name, err := parseKeyringShowFlags(args, stderr)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "chainpq keyring show: %v\n", err)
-		return ExitUsage
+		return reportParseError(stderr, "chainpq keyring show", err)
 	}
 	md, err := loadMetadata(a.keyringDir, name, a.noAudit)
 	if err != nil {

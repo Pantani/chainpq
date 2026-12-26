@@ -17,8 +17,8 @@ func runKeysShow(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	mnemonicFile := fs.String("mnemonic-file", "",
 		"file to read mnemonic from (one line); default or '-' = stdin")
 	asJSON := fs.Bool("json", false, "emit output as JSON")
-	if err := fs.Parse(args); err != nil {
-		return ExitUsage
+	if err := parseFlagsOnly(fs, args); err != nil {
+		return parseExit(err)
 	}
 	params, pass, err := resolveDerivation(df)
 	if err != nil {

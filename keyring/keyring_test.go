@@ -262,6 +262,9 @@ func TestListCorruptEntry(t *testing.T) {
 	if !errors.Is(err, keyring.ErrCorrupt) {
 		t.Fatalf("List err = %v, want ErrCorrupt", err)
 	}
+	if !strings.Contains(err.Error(), `"broken"`) {
+		t.Fatalf("List err = %v, want it to name the corrupt entry", err)
+	}
 }
 
 // TestDelete proves Delete removes the file and then reports ErrNotFound.

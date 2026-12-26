@@ -35,8 +35,7 @@ func parseKeyringListFlags(args []string, stderr io.Writer) (*listArgs, error) {
 func runKeyringList(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	a, err := parseKeyringListFlags(args, stderr)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "chainpq keyring list: %v\n", err)
-		return ExitUsage
+		return reportParseError(stderr, "chainpq keyring list", err)
 	}
 	k, err := openKeyring(a.keyringDir, a.noAudit)
 	if err != nil {
